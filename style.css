@@ -187,7 +187,7 @@ p, h1, h2, ul { margin: 0; }
 .portrait-wrap canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
 .dialogue-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding-top: 2px; }
 .dialogue-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
-#speaker-name { font-family: var(--font-display); font-size: 19px; font-weight: 700; letter-spacing: .04em; color: var(--gold); text-shadow: 0 0 18px rgba(255, 205, 110, .3); }
+#speaker-name { font-family: var(--font-display); font-size: 19px; font-weight: 700; letter-spacing: .04em; color: var(--gold); text-shadow: 0 0 18px rgba(255, 205, 110, .3); white-space: nowrap; }
 #speaker-role { font-size: 9.5px; font-weight: 900; letter-spacing: .2em; text-transform: uppercase; color: var(--ink-faint); }
 #dialogue-text { font-size: 16.5px; line-height: 1.5; font-weight: 600; color: var(--ink); min-height: 3em; }
 #dialogue-text .em { color: var(--gold); font-weight: 800; }

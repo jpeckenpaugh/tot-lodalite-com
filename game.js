@@ -94,7 +94,7 @@
   let cam = { x: 576, y: 384, ready: false };
   let view = { scale: 1, camX: 576, camY: 384, top: 84, availH: 600, W: 1000, H: 700 };
   let tileCache = null, roomCache = null, crystalCache = null;
-  let saveTimer = null, pendingConfirm = false, titleTimer = null;
+  let saveTimer = null, pendingConfirm = false, titleHideTimer = null, introTimer = null, restoreTimer = null;
   let lastRewards = { xp: 0, gold: 0 };
 
   function makeWalker(tx, ty, facing) {
@@ -850,7 +850,11 @@
     const m = walkers.island;
     let allow = false, pending = false;
     if (tx === ELDER.x && ty === ELDER.y) { allow = true; pending = true; }
-    else if (inTowerTiles(tx, ty)) { allow = true; pending = true; }
+    else if (inTowerTiles(tx, ty)) {
+      const doorX = tx <= 11 ? 11 : 12;
+      beginPath(findPath('island', m.tx, m.ty, doorX, 5, false), true);
+      return;
+    }
     else if (isWalkableIsland(tx, ty)) { allow = false; }
     else return;
     beginPath(findPath('island', m.tx, m.ty, tx, ty, allow), pending);
@@ -937,8 +941,9 @@
       };
     } catch (err) { return null; }
   }
-  function writeSave() {
-    if (G.title || G.battle || G.ending || G.cutscene) return;
+  function writeSave(force) {
+    if (G.title) return;
+    if (!force && (G.battle || G.ending || G.cutscene)) return;
     try {
       const m = walkers.island;
       localStorage.setItem(SAVE_KEY, JSON.stringify({
@@ -1796,14 +1801,15 @@
     closeBattle();
     setStage('return');
     beginRestoration();
+    writeSave(true); /* safe boundary: crystal lit, even if reloaded during the ending */
   }
   function beginRestoration() {
     G.cutscene = true; G.scene = 'tower';
     placeWalker(walkers.room, 6, 6, 'up');
     cam.ready = true; updateView(0, true);
     updateLocation(); updatePrompt(); updateStageClass(); saveSoon();
-    clearTimeout(titleTimer);
-    titleTimer = setTimeout(function () { G.cutscene = false; showEnding(); }, 1750);
+    clearTimeout(restoreTimer);
+    restoreTimer = setTimeout(function () { G.cutscene = false; showEnding(); }, 1750);
   }
   function showEnding() {
     G.ending = true;
@@ -1923,8 +1929,8 @@
   }
   function hideTitle() {
     el.title.classList.add('is-leaving');
-    clearTimeout(titleTimer);
-    titleTimer = setTimeout(function () { if (!G.title) el.title.classList.add('is-hidden'); }, 470);
+    clearTimeout(titleHideTimer);
+    titleHideTimer = setTimeout(function () { if (!G.title) el.title.classList.add('is-hidden'); }, 470);
   }
   function confirmOrStartNew() {
     if (G.title && !el.title.classList.contains('is-leaving')) {
@@ -1950,8 +1956,8 @@
     updateHUD(); updateLocation(); hideTitle(); updateStageClass();
     cam.ready = false; updateView(0, true); updatePrompt();
     clearInputs();
-    clearTimeout(titleTimer);
-    titleTimer = setTimeout(function () { if (!G.title) beginIntro(); }, 430);
+    clearTimeout(introTimer);
+    introTimer = setTimeout(function () { if (!G.title) beginIntro(); }, 430);
   }
   function continueGame() {
     const data = readSave();
@@ -1964,7 +1970,7 @@
     updateHUD(); updateLocation(); hideTitle(); updateStageClass();
     cam.ready = false; updateView(0, true); updatePrompt();
     clearInputs();
-    clearTimeout(titleTimer); titleTimer = null;
+    clearTimeout(introTimer);
     if (data.crystalRestored) toast(data.stage === 'done' ? 'Welcome back to Driftwood' : 'The crystal is lit — tell the Elder', 2600);
     else if (data.stage === 'accepted') toast('The tower awaits to the north', 2400);
     else toast('Welcome back to South Harbor', 2200);

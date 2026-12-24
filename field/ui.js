@@ -525,8 +525,8 @@
     box(ctx, 14, 33, 228, 36);
     drawGem(ctx, 21, 44, 1);
     text(ctx, 'REMINDER', 27, 41, COL.gold);
-    var reminder = state.accepted ? 'GO NORTH. WAKE THE CRYSTAL.' : 'FIND MAREN IN DRIFTWOOD.';
-    text(ctx, reminder, 21, 54, COL.text);
+    var reminder = state.objective || 'FIND MAREN IN DRIFTWOOD.';
+    text(ctx, reminder, 18, 54, COL.text);
 
     /* party table heading */
     text(ctx, 'HERO', 30, 78, COL.muted);
@@ -535,26 +535,31 @@
     text(ctx, 'MP', 210, 78, COL.muted);
     rect(ctx, COL.divider, 18, 88, 220, 1);
 
-    for (var i = 0; i < PARTY.length; i++) {
+    var party = (state.party && state.party.length) ? state.party : PARTY;
+    for (var i = 0; i < party.length && i < 4; i++) {
       var top = 94 + i * 25;
-      drawPartyRow(ctx, PARTY[i], top);
+      drawPartyRow(ctx, party[i], top);
       rect(ctx, COL.divider, 18, top + 20, 220, 1);
     }
 
     /* experience, potions and purse */
+    var xp = Math.max(0, Math.floor(Number(state.xp) || 0));
+    var potionCount = Math.max(0, Math.floor(Number(state.potions) || 0));
+    var gold = Math.max(0, Math.floor(Number(state.gold) || 0));
+
     drawIcon(ctx, 'xp', 20, 193);
     text(ctx, 'XP', 30, 194, COL.gold);
-    text(ctx, ' 0', 46, 194, COL.text);
+    rightText(ctx, String(xp), 82, 194, COL.text);
 
-    drawIcon(ctx, 'potion', 82, 193);
-    text(ctx, 'POTIONS', 92, 194, COL.gold);
-    text(ctx, ' 3', 148, 194, COL.text);
+    drawIcon(ctx, 'potion', 88, 193);
+    text(ctx, 'POTIONS', 98, 194, COL.gold);
+    rightText(ctx, String(potionCount), 186, 194, COL.text);
 
-    drawIcon(ctx, 'coin', 180, 193);
-    text(ctx, 'GOLD', 190, 194, COL.gold);
-    text(ctx, ' 0', 222, 194, COL.text);
+    drawIcon(ctx, 'coin', 20, 207);
+    text(ctx, 'GOLD', 30, 208, COL.gold);
+    text(ctx, String(gold), 70, 208, COL.text);
 
-    rect(ctx, COL.divider, 18, 205, 220, 1);
+    rect(ctx, COL.divider, 18, 217, 220, 1);
 
     var hint = 'START: RESUME   B: BACK';
     var hx = centerX(hint);
@@ -564,7 +569,7 @@
       ['   ', COL.text],
       ['B', COL.gold],
       [': BACK', COL.text]
-    ], hx, 214);
+    ], hx, 220);
   }
 
   /* ------------------------------------------------------------------ *
@@ -628,12 +633,41 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Compact victory reward window
+   * ------------------------------------------------------------------ */
+  function drawReward(ctx, state, t) {
+    var reward = state.reward || {};
+    var xp = Math.max(0, Math.floor(Number(reward.xp) || 0));
+    var gold = Math.max(0, Math.floor(Number(reward.gold) || 0));
+
+    var bx = 56;
+    var by = 154;
+    var bw = 144;
+    var bh = 64;
+    rect(ctx, '#03070f', bx + 3, by + 3, bw, bh);
+    box(ctx, bx, by, bw, bh);
+
+    centerText(ctx, 'LIGHT RESTORED', by + 7, COL.gold);
+    rect(ctx, COL.rule, bx + 12, by + 17, bw - 24, 1);
+
+    drawIcon(ctx, 'xp', bx + 42, by + 24);
+    text(ctx, '+' + xp + ' XP', bx + 53, by + 24, COL.text);
+
+    drawIcon(ctx, 'coin', bx + 42, by + 36);
+    text(ctx, '+' + gold + ' GOLD', bx + 53, by + 36, COL.text);
+
+    if (blink(t, 0.9, 0.6)) {
+      centerText(ctx, 'A: CONTINUE', by + 49, COL.muted);
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
    * Public FieldUI API
    * ------------------------------------------------------------------ */
   function draw(ctx, state, t) {
     if (!ctx || !state) return;
     var mode = state.mode;
-    if (mode === 'field') return; /* the world is the whole picture */
+    if (mode === 'field' || mode === 'sanctuary' || mode === 'battle' || mode === 'beam') return;
 
     var time = Number(t);
     if (!isFinite(time)) time = 0;
@@ -641,7 +675,8 @@
     if (mode === 'title') drawTitle(ctx, state, time);
     else if (mode === 'menu') drawMenu(ctx, state);
     else if (mode === 'confirm') drawConfirm(ctx);
-    else if (mode === 'intro' || mode === 'talk' || mode === 'locked' || mode === 'tower') {
+    else if (mode === 'reward') drawReward(ctx, state, time);
+    else if (mode === 'dialogue' || mode === 'intro' || mode === 'talk' || mode === 'locked' || mode === 'tower') {
       drawDialogue(ctx, state, time);
     }
   }

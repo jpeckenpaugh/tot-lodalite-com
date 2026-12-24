@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d17">
-<title>The Tower of Tides - Field Preview</title>
+<title>The Tower of Tides</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -165,7 +165,7 @@
 </head>
 <body>
   <main id="stage">
-    <canvas id="game" width="256" height="240" role="img" aria-label="The Tower of Tides field preview. Arrow keys or W A S D move. E or Space interacts and confirms. Escape cancels. Enter opens the menu."></canvas>
+    <canvas id="game" width="256" height="240" role="img" aria-label="The Tower of Tides. Arrow keys or W A S D move. E or Space interacts and confirms. Escape cancels. Enter opens the menu."></canvas>
     <div id="touch-controls" role="group" aria-label="Touch controls">
       <div class="dpad" role="group" aria-label="Direction pad">
         <button type="button" class="tbtn dir up" data-dir="up" aria-label="Move up">^</button>
@@ -180,8 +180,10 @@
       </div>
     </div>
   </main>
-  <script src="world.js"></script>
-  <script src="ui.js"></script>
-  <script src="main.js"></script>
+  <script src="world.js?v=2"></script>
+  <script src="ui.js?v=2"></script>
+  <script src="../battle.js?v=2"></script>
+  <script src="duel.js?v=2"></script>
+  <script src="main.js?v=2"></script>
 </body>
 </html>

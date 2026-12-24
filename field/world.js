@@ -59,6 +59,31 @@
     }
   }
 
+  /* lit=true warm golden-hour palette remap for pre-rendered art.
+     Unlit canvases are never modified; lit copies are graded once at init. */
+  function warmGrade(src) {
+    var c = mkCanvas(src.width, src.height), g = c.getContext('2d');
+    g.drawImage(src, 0, 0);
+    if (!g || typeof g.getImageData !== 'function') return c;
+    try {
+      var img = g.getImageData(0, 0, src.width, src.height);
+      var d = img.data;
+      for (var i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
+        d[i] = clamp(Math.round(d[i] * 1.08 + 13), 0, 255);
+        d[i + 1] = clamp(Math.round(d[i + 1] * 1.03 + 9), 0, 255);
+        d[i + 2] = clamp(Math.round(d[i + 2] * 0.87 + 5), 0, 255);
+      }
+      g.putImageData(img, 0, 0);
+    } catch (err) {}
+    return c;
+  }
+  function warmGradeList(list) {
+    var out = [];
+    for (var i = 0; i < list.length; i++) out.push(warmGrade(list[i]));
+    return out;
+  }
+
   /* ------------------------------------------------------------------ */
   /*  world layout + walkability                                         */
   /* ------------------------------------------------------------------ */
@@ -122,7 +147,7 @@
   /* ------------------------------------------------------------------ */
   /*  terrain tiles (pre-rendered)                                       */
   /* ------------------------------------------------------------------ */
-  var TILES = null;
+  var TILES = null, TILES_LIT = null;
 
   function paintGrass(g, v) {
     var bases = ['#3f9c56', '#399252', '#43a25a', '#3a9654'];
@@ -265,6 +290,8 @@
         TILES[type].push(c);
       }
     }
+    TILES_LIT = { grass: [], sand: [], road: [], plaza: [], dock: [] };
+    for (var lt in TILES_LIT) TILES_LIT[lt] = warmGradeList(TILES[lt]);
   }
 
   /* ------------------------------------------------------------------ */
@@ -285,8 +312,8 @@
   function drawWaterFrame(g, f, lit) {
     var base, patch, shadow, mid, light, crest, spark;
     if (lit) {
-      base = '#1f7ea3'; patch = '#1b7197'; shadow = '#145c86';
-      mid = '#39a2bd'; light = '#77d2df'; crest = '#c4f4f2'; spark = '#fff4c2';
+      base = '#1e90ad'; patch = '#187f9f'; shadow = '#106c90';
+      mid = '#45b8cf'; light = '#8ce3e4'; crest = '#d7fbf2'; spark = '#fff6c8';
     } else {
       base = '#1b5c91'; patch = '#185488'; shadow = '#124a7b';
       mid = '#2b7fb4'; light = '#5fb6dd'; crest = '#a6e6f5'; spark = '#e9fcff';
@@ -760,7 +787,7 @@
   /* ------------------------------------------------------------------ */
   /*  trees, bushes, flowers (pre-rendered)                              */
   /* ------------------------------------------------------------------ */
-  var SPR = {};
+  var SPR = {}, SPR_LIT = null;
 
   function makePine(w, h, seed) {
     var c = mkCanvas(w, h), g = c.getContext('2d');
@@ -915,6 +942,16 @@
     ];
     SPR.flowers = [];
     for (var i = 0; i < FLOWER_SETS.length; i++) SPR.flowers.push(makeFlowerClump(FLOWER_SETS[i]));
+  }
+
+  function buildNatureLit() {
+    SPR_LIT = {
+      pineT: warmGradeList(SPR.pineT),
+      pineS: warmGradeList(SPR.pineS),
+      broad: warmGradeList(SPR.broad),
+      bush: warmGradeList(SPR.bush),
+      flowers: warmGradeList(SPR.flowers)
+    };
   }
 
   /* ------------------------------------------------------------------ */
@@ -1261,6 +1298,8 @@
       paintLeftHouse(HOUSE_L[lit].getContext('2d'), lit === 1);
       paintRightHouse(HOUSE_R[lit].getContext('2d'), lit === 1);
     }
+    HOUSE_L[1] = warmGrade(HOUSE_L[1]);
+    HOUSE_R[1] = warmGrade(HOUSE_R[1]);
   }
 
   /* ------------------------------------------------------------------ */
@@ -1445,12 +1484,14 @@
     TOWER = [mkCanvas(160, 104), mkCanvas(160, 104)];
     paintTower(TOWER[0].getContext('2d'), false);
     paintTower(TOWER[1].getContext('2d'), true);
+    TOWER[1] = warmGrade(TOWER[1]);
   }
 
   /* ------------------------------------------------------------------ */
   /*  Boats, pilings, bollards, props                                    */
   /* ------------------------------------------------------------------ */
   var BOAT = null, SKIFF = null, CRATE = null, BARREL = null;
+  var BOAT_LIT = null, SKIFF_LIT = null, CRATE_LIT = null, BARREL_LIT = null;
 
   function paintBoat(g) {
     /* canvas 72 x 76, origin world (234, 340), local waterline y = 58 */
@@ -1545,6 +1586,8 @@
     SKIFF = mkCanvas(48, 34); paintSkiff(SKIFF.getContext('2d'));
     CRATE = mkCanvas(14, 14); paintCrate(CRATE.getContext('2d'), 14, 14);
     BARREL = mkCanvas(12, 14); paintBarrel(BARREL.getContext('2d'), 12, 14);
+    BOAT_LIT = warmGrade(BOAT); SKIFF_LIT = warmGrade(SKIFF);
+    CRATE_LIT = warmGrade(CRATE); BARREL_LIT = warmGrade(BARREL);
   }
 
   /* ------------------------------------------------------------------ */
@@ -1566,11 +1609,25 @@
   function drawTowerBeam(g, t, lit) {
     if (!lit) return;
     var pulse = 0.5 + 0.5 * Math.sin(t * 2.6);
+    var tw = 0.5 + 0.5 * Math.sin(t * 4.2);
     /* crystal sits at world (200, 5); beams climb off the top of the screen */
     P(g, 198, 0, 4, 5, '#fff8d0'); P(g, 194, 0, 3, 12, '#ffe884'); P(g, 203, 0, 3, 12, '#ffe884');
     P(g, 190, 0, 2, 18, '#ffd05a'); P(g, 208, 0, 2, 18, '#ffd05a');
     P(g, 186, 0, 1, 24, '#ffb13b'); P(g, 213, 0, 1, 24, '#ffb13b');
     if (pulse > 0.45) { P(g, 197, 1, 6, 2, '#ffffff'); P(g, 199, 0, 2, 3, '#ffffff'); }
+    /* pulsing halo ring + star rays around the relit tower top */
+    var halo = ['#ffd05a', '#ffe884', '#fff3b5'];
+    for (var h = 0; h < 18; h++) {
+      if ((h + Math.floor(t * 5)) % 3 === 0) continue;
+      var ang = h * Math.PI / 9 + t * 0.35;
+      var hx = Math.round(200 + Math.cos(ang) * (11 + (h % 3)));
+      var hy = Math.round(5 + Math.sin(ang) * (7 + (h % 2)));
+      if (hx >= 0 && hx < WORLD_W && hy >= 0 && hy < 22) P(g, hx, hy, 1, 1, halo[h % halo.length]);
+    }
+    P(g, 187, 5, 7, 1, '#ffd05a'); P(g, 207, 5, 7, 1, '#ffd05a');
+    P(g, 200, 14, 1, 9, '#ffe884');
+    if (tw > 0.45) { P(g, 191, 5, 5, 1, '#fff8d0'); P(g, 205, 5, 5, 1, '#fff8d0'); P(g, 200, 0, 1, 5, '#fff8d0'); }
+    if (tw > 0.7) { P(g, 194, 0, 13, 2, '#fff8d0'); P(g, 199, 1, 3, 6, '#ffffff'); }
     /* drifting motes of light */
     for (var i = 0; i < 6; i++) {
       var ph = ((t * 0.55 + i * 0.17) % 1);
@@ -1591,12 +1648,17 @@
       var yy = wl + 2 + i * 3;
       var ph = Math.floor((t * 2 + i * 0.7) * 2) % 4;
       var x0 = 248 + i * 2 + ph, w = 42 - i * 5;
-      P(g, x0, yy, w, 1, i % 2 === 0 ? '#164a66' : '#1a5878');
-      P(g, x0 + 4, yy + 1, Math.max(4, w - 10), 1, i % 2 === 0 ? '#113b56' : '#154d6c');
+      if (lit) {
+        P(g, x0, yy, w, 1, i % 2 === 0 ? '#1f6f80' : '#248892');
+        P(g, x0 + 4, yy + 1, Math.max(4, w - 10), 1, i % 2 === 0 ? '#185a6e' : '#1b6b7c');
+      } else {
+        P(g, x0, yy, w, 1, i % 2 === 0 ? '#164a66' : '#1a5878');
+        P(g, x0 + 4, yy + 1, Math.max(4, w - 10), 1, i % 2 === 0 ? '#113b56' : '#154d6c');
+      }
     }
     /* red hull reflection flecks */
-    P(g, 254 + (Math.floor(t * 3) % 5), wl + 4, 5, 1, '#7c2334'); P(g, 276 + (Math.floor(t * 2.3) % 7), wl + 8, 7, 1, '#6c1e30');
-    g.drawImage(BOAT, 234, 340 + bob);
+    P(g, 254 + (Math.floor(t * 3) % 5), wl + 4, 5, 1, lit ? '#a6333a' : '#7c2334'); P(g, 276 + (Math.floor(t * 2.3) % 7), wl + 8, 7, 1, lit ? '#8f2b34' : '#6c1e30');
+    g.drawImage(lit ? BOAT_LIT : BOAT, 234, 340 + bob);
     /* pennant on the mast */
     var tipX = 272, tipY = 344 + bob;
     var flutter = Math.round(Math.sin(t * 6.5) * 1.2);
@@ -1616,6 +1678,8 @@
       P(g, 250 + Math.floor((t * 5) % 6), wl + 1 + bob, 3, 1, '#fff3b5');
       P(g, 280 + Math.floor((t * 4) % 8), wl + 1 + bob, 2, 1, '#ffe884');
       P(g, 266, wl + 5, 2, 1, '#ffd05a');
+      P(g, 256 + Math.floor((t * 3) % 9), wl + 8, 4, 1, '#ffd05a');
+      P(g, 286, wl + 11, 3, 1, '#ffe884');
     }
   }
 
@@ -1624,129 +1688,158 @@
     var bob = Math.round(Math.sin(t * 2.1 + 1.2) * 0.9);
     for (var i = 0; i < 4; i++) {
       var yy = wl + 2 + i * 2;
-      P(g, 91 + i * 2 + (Math.floor(t * 2 + i) % 3), yy, 30 - i * 5, 1, i % 2 === 0 ? '#164a66' : '#1b5b7b');
+      if (lit) P(g, 91 + i * 2 + (Math.floor(t * 2 + i) % 3), yy, 30 - i * 5, 1, i % 2 === 0 ? '#1f6f80' : '#248892');
+      else P(g, 91 + i * 2 + (Math.floor(t * 2 + i) % 3), yy, 30 - i * 5, 1, i % 2 === 0 ? '#164a66' : '#1b5b7b');
     }
-    g.drawImage(SKIFF, 84, 384 + bob);
+    g.drawImage(lit ? SKIFF_LIT : SKIFF, 84, 384 + bob);
     for (var fx = 88; fx <= 126; fx += 4) {
       var ff = Math.floor((fx + t * 7) / 4) % 3;
       if (ff !== 1) P(g, fx, wl + bob, 3, 1, COL.foam);
       if (ff === 0) P(g, fx + 1, wl + 2 + bob, 2, 1, COL.shallow);
     }
     P(g, 86, wl + 2 + bob, 4, 1, COL.white); P(g, 124, wl + 3, 4, 1, COL.foam);
-    if (lit) P(g, 98 + Math.floor((t * 4) % 6), wl + 1 + bob, 2, 1, '#ffe884');
+    if (lit) {
+      P(g, 98 + Math.floor((t * 4) % 6), wl + 1 + bob, 2, 1, '#ffe884');
+      P(g, 108 + Math.floor((t * 3) % 8), wl + 4, 3, 1, '#ffd05a');
+    }
   }
 
   function drawCrateBarrel(g, t, lit) {
+    var rc = lit ? '#ffe2a0' : '#e9d3a0', rl = lit ? '#fff6d2' : '#fff0c4', rd = lit ? '#966635' : '#7f5a37';
+    var rk = lit ? '#4c2b1a' : '#3a2118';
     /* dock-head barrel (on the sand beside the pier) */
-    g.drawImage(BARREL, 244, 320);
+    g.drawImage(lit ? BARREL_LIT : BARREL, 244, 320);
     /* T-head crate stack, animated water glint handled elsewhere */
-    g.drawImage(CRATE, 146, 452);
-    P(g, 148, 452, 10, 1, '#f3c986');
-    g.drawImage(CRATE, 148, 440);   /* small crate perched on top */
-    g.drawImage(BARREL, 243, 458);
+    g.drawImage(lit ? CRATE_LIT : CRATE, 146, 452);
+    P(g, 148, 452, 10, 1, lit ? '#ffe29a' : '#f3c986');
+    g.drawImage(lit ? CRATE_LIT : CRATE, 148, 440);   /* small crate perched on top */
+    g.drawImage(lit ? BARREL_LIT : BARREL, 243, 458);
     /* rope coil on the top crate */
-    P(g, 149, 442, 5, 2, '#e9d3a0'); P(g, 150, 441, 3, 1, '#fff0c4'); P(g, 153, 444, 1, 1, '#7f5a37');
+    P(g, 149, 442, 5, 2, rc); P(g, 150, 441, 3, 1, rl); P(g, 153, 444, 1, 1, rd);
     /* flat rope coil at the dock head */
-    P(g, 163, 326, 10, 5, '#3a2118'); P(g, 164, 325, 8, 1, '#3a2118'); P(g, 164, 331, 8, 1, '#3a2118');
-    P(g, 164, 326, 8, 5, '#b08d5c'); P(g, 165, 325, 6, 1, '#e9d3a0'); P(g, 166, 328, 4, 2, '#3a2118'); P(g, 166, 327, 4, 1, '#e9d3a0');
-    P(g, 170, 330, 2, 1, '#7f5a37');
-    if (lit) { P(g, 247, 322, 2, 1, '#ffe884'); P(g, 152, 442, 2, 1, '#ffe884'); }
+    P(g, 163, 326, 10, 5, rk); P(g, 164, 325, 8, 1, rk); P(g, 164, 331, 8, 1, rk);
+    P(g, 164, 326, 8, 5, lit ? '#d1a35c' : '#b08d5c'); P(g, 165, 325, 6, 1, rc); P(g, 166, 328, 4, 2, rk); P(g, 166, 327, 4, 1, rc);
+    P(g, 170, 330, 2, 1, rd);
+    if (lit) { P(g, 247, 322, 2, 1, '#ffe884'); P(g, 152, 442, 2, 1, '#ffe884'); P(g, 246, 458, 3, 1, '#ffd05a'); }
   }
 
   function drawPiling(g, x, yWater, h, t, lit) {
     /* post standing in the water, top h px above the waterline */
     var top = yWater - h;
+    var reflA = lit ? '#1c6a7c' : '#164a66', reflB = lit ? '#165668' : '#123b56';
+    var pOut = lit ? '#3f2516' : '#2e1b14', pBase = lit ? '#a26634' : '#8a5a36';
+    var pL = lit ? '#e6994f' : '#c98b55', pHi = lit ? '#ffc671' : '#e8b77c';
+    var pD = lit ? '#804e29' : '#6a4329', pCap = lit ? '#fff2c2' : '#fff0c4', pK = lit ? '#4c2b1a' : '#3a2118';
     /* reflection */
-    P(g, x - 2, yWater + 2, 5, 5, '#164a66'); P(g, x - 1, yWater + 5, 3, 4, '#123b56');
+    P(g, x - 2, yWater + 2, 5, 5, reflA); P(g, x - 1, yWater + 5, 3, 4, reflB);
     /* post */
-    P(g, x - 3, top, 7, h + 6, '#2e1b14');
-    P(g, x - 2, top + 1, 5, h + 4, '#8a5a36');
-    P(g, x - 2, top + 1, 2, h + 4, '#c98b55');
-    P(g, x - 2, top + 2, 1, h - 2, '#e8b77c');
-    P(g, x + 1, top + 2, 2, h + 3, '#6a4329');
+    P(g, x - 3, top, 7, h + 6, pOut);
+    P(g, x - 2, top + 1, 5, h + 4, pBase);
+    P(g, x - 2, top + 1, 2, h + 4, pL);
+    P(g, x - 2, top + 2, 1, h - 2, pHi);
+    P(g, x + 1, top + 2, 2, h + 3, pD);
     /* cap */
-    P(g, x - 3, top, 7, 2, '#e8b77c'); P(g, x - 2, top, 5, 1, '#fff0c4'); P(g, x - 3, top + 2, 7, 1, '#3a2118');
+    P(g, x - 3, top, 7, 2, pHi); P(g, x - 2, top, 5, 1, pCap); P(g, x - 3, top + 2, 7, 1, pK);
     /* wood bands + rope wraps */
-    P(g, x - 2, top + 7, 5, 1, '#6a4329');
-    P(g, x - 3, top + Math.round(h * 0.45), 7, 2, '#d7b77f'); P(g, x - 3, top + Math.round(h * 0.45), 7, 1, '#f7e4b6');
-    P(g, x - 3, top + Math.round(h * 0.45) + 2, 7, 1, '#8a6a40');
+    P(g, x - 2, top + 7, 5, 1, pD);
+    P(g, x - 3, top + Math.round(h * 0.45), 7, 2, lit ? '#f2cf8e' : '#d7b77f'); P(g, x - 3, top + Math.round(h * 0.45), 7, 1, lit ? '#fff2c2' : '#f7e4b6');
+    P(g, x - 3, top + Math.round(h * 0.45) + 2, 7, 1, lit ? '#a37444' : '#8a6a40');
     /* barnacles */
     P(g, x - 1, top + h - 5, 1, 1, '#d5dee5'); P(g, x + 1, top + h - 8, 1, 1, '#aab8c8');
     /* waterline foam */
     var ph = Math.floor((t * 3.5 + x * 0.13) * 2) % 3;
-    P(g, x - 5, yWater, 3, 1, COL.foam); P(g, x + 3, yWater + 1, 4, 1, COL.foam);
-    P(g, x - 4, yWater + 2, 2, 1, COL.shallow); P(g, x + 2, yWater + 2, 3, 1, COL.shallow);
-    if (ph === 0) { P(g, x - 6, yWater - 1, 2, 1, COL.white); P(g, x + 5, yWater, 2, 1, COL.white); }
-    if (ph === 1) P(g, x - 5, yWater + 1, 2, 1, COL.white);
-    if (lit) P(g, x - 1 + (ph), yWater - 1, 2, 1, '#ffe884');
+    P(g, x - 5, yWater, 3, 1, lit ? '#fff6cf' : COL.foam); P(g, x + 3, yWater + 1, 4, 1, lit ? '#fff6cf' : COL.foam);
+    P(g, x - 4, yWater + 2, 2, 1, lit ? '#66d6dc' : COL.shallow); P(g, x + 2, yWater + 2, 3, 1, lit ? '#66d6dc' : COL.shallow);
+    if (ph === 0) { P(g, x - 6, yWater - 1, 2, 1, lit ? '#fffbe0' : COL.white); P(g, x + 5, yWater, 2, 1, lit ? '#fffbe0' : COL.white); }
+    if (ph === 1) P(g, x - 5, yWater + 1, 2, 1, lit ? '#fffbe0' : COL.white);
+    if (lit) {
+      P(g, x - 1 + (ph), yWater - 1, 2, 1, '#ffe884');
+      if (ph === 0) P(g, x - 2, top + 2, 1, 2, '#fff8d0');
+    }
   }
 
   function drawBollard(g, x, y, t, lit) {
     /* short post with rope coil, feet at y */
-    P(g, x - 4, y - 1, 9, 2, '#3a2118');
-    P(g, x - 3, y - 9, 7, 9, '#2e1b14');
-    P(g, x - 2, y - 8, 5, 8, '#8a5a36');
-    P(g, x - 2, y - 8, 2, 8, '#c98b55'); P(g, x - 2, y - 7, 1, 6, '#e8b77c');
-    P(g, x + 1, y - 6, 2, 5, '#6a4329');
-    P(g, x - 4, y - 10, 9, 2, '#e8b77c'); P(g, x - 3, y - 10, 7, 1, '#fff0c4'); P(g, x - 4, y - 8, 9, 1, '#3a2118');
+    var bOut = lit ? '#3f2516' : '#2e1b14', bBase = lit ? '#a26634' : '#8a5a36';
+    var bL = lit ? '#e6994f' : '#c98b55', bHi = lit ? '#ffc671' : '#e8b77c';
+    var bD = lit ? '#804e29' : '#6a4329', bCap = lit ? '#fff2c2' : '#fff0c4', bK = lit ? '#4c2b1a' : '#3a2118';
+    var rc = lit ? '#ffe2a0' : '#e9d3a0', rl = lit ? '#fff6d2' : '#fff0c4', rd = lit ? '#966635' : '#7f5a37';
+    P(g, x - 4, y - 1, 9, 2, bK);
+    P(g, x - 3, y - 9, 7, 9, bOut);
+    P(g, x - 2, y - 8, 5, 8, bBase);
+    P(g, x - 2, y - 8, 2, 8, bL); P(g, x - 2, y - 7, 1, 6, bHi);
+    P(g, x + 1, y - 6, 2, 5, bD);
+    P(g, x - 4, y - 10, 9, 2, bHi); P(g, x - 3, y - 10, 7, 1, bCap); P(g, x - 4, y - 8, 9, 1, bK);
     /* rope wraps */
-    P(g, x - 3, y - 6, 7, 2, '#e9d3a0'); P(g, x - 3, y - 6, 7, 1, '#fff0c4'); P(g, x - 3, y - 4, 7, 1, '#7f5a37');
-    P(g, x - 2, y - 5, 1, 1, '#b99464'); P(g, x + 2, y - 5, 1, 1, '#b99464');
-    if (lit) P(g, x - 1, y - 11, 2, 1, '#ffe884');
+    P(g, x - 3, y - 6, 7, 2, rc); P(g, x - 3, y - 6, 7, 1, rl); P(g, x - 3, y - 4, 7, 1, rd);
+    P(g, x - 2, y - 5, 1, 1, lit ? '#d1a35c' : '#b99464'); P(g, x + 2, y - 5, 1, 1, lit ? '#d1a35c' : '#b99464');
+    if (lit) {
+      P(g, x - 1, y - 11, 2, 1, '#ffe884');
+      if ((Math.floor(t * 2 + x * 0.2) % 4) === 0) P(g, x + 3, y - 8, 1, 1, '#fff8d0');
+    }
   }
 
-  function drawRope(g, x0, y0, x1, y1, sag) {
+  function drawRope(g, x0, y0, x1, y1, sag, lit) {
     var dx = x1 - x0, dy = y1 - y0;
     var n = Math.max(Math.abs(dx), Math.abs(dy), 1);
+    var rc = lit ? '#ffe2a0' : COL.rope, rl = lit ? '#fff6d2' : COL.ropeL, rd = lit ? '#966635' : COL.ropeD;
     for (var i = 0; i <= n; i++) {
       var u = i / n;
       var x = Math.round(x0 + dx * u);
       var y = Math.round(y0 + dy * u + sag * 4 * u * (1 - u));
-      P(g, x, y, 1, 1, COL.rope);
-      if (i % 3 === 0) P(g, x, y, 1, 1, COL.ropeL);
-      if (i % 4 === 2) P(g, x, y + 1, 1, 1, COL.ropeD);
+      P(g, x, y, 1, 1, rc);
+      if (i % 3 === 0) P(g, x, y, 1, 1, rl);
+      if (i % 4 === 2) P(g, x, y + 1, 1, 1, rd);
     }
   }
 
-  function drawBuoy(g, x, y, t, phase, body) {
+  function drawBuoy(g, x, y, t, phase, body, lit) {
     var bob = Math.round(Math.sin(t * 1.9 + phase) * 1.2);
     var yy = y + bob;
     P(g, x - 3, yy + 3, 6, 5, '#40151f'); P(g, x - 2, yy + 1, 5, 8, body);
     P(g, x - 2, yy + 1, 2, 5, '#ff7a6e'); P(g, x - 2, yy + 4, 5, 2, '#fff3d0'); P(g, x + 1, yy + 2, 2, 6, '#7a1f2b');
     P(g, x - 1, yy - 1, 2, 2, '#26324a');
     /* reflection + foam ring */
-    P(g, x - 2, yy + 9, 5, 3, '#5a1d2a'); P(g, x - 3, yy + 11, 6, 2, '#3a1622');
-    P(g, x - 5, yy + 7, 2, 1, COL.foam); P(g, x + 4, yy + 7, 2, 1, COL.foam);
-    P(g, x - 4, yy + 8, 2, 1, COL.shallow); P(g, x + 3, yy + 8, 2, 1, COL.shallow);
-    if (Math.floor((t * 2.4 + phase) * 2) % 3 === 0) { P(g, x - 5, yy + 6, 2, 1, COL.white); P(g, x + 3, yy + 6, 2, 1, COL.white); }
+    P(g, x - 2, yy + 9, 5, 3, lit ? '#7a2a33' : '#5a1d2a'); P(g, x - 3, yy + 11, 6, 2, lit ? '#4e1e29' : '#3a1622');
+    P(g, x - 5, yy + 7, 2, 1, lit ? '#fff6cf' : COL.foam); P(g, x + 4, yy + 7, 2, 1, lit ? '#fff6cf' : COL.foam);
+    P(g, x - 4, yy + 8, 2, 1, lit ? '#66d6dc' : COL.shallow); P(g, x + 3, yy + 8, 2, 1, lit ? '#66d6dc' : COL.shallow);
+    if (Math.floor((t * 2.4 + phase) * 2) % 3 === 0) { P(g, x - 5, yy + 6, 2, 1, lit ? '#fffbe0' : COL.white); P(g, x + 3, yy + 6, 2, 1, lit ? '#fffbe0' : COL.white); }
+    if (lit && Math.floor((t * 3 + phase) * 2) % 4 === 0) P(g, x + 2, yy + 11, 2, 1, '#ffe884');
   }
 
   function drawRock(g, x, y, w, h, seed, t, lit) {
     /* x,y = center & waterline */
     var i;
-    P(g, x - w / 2 + 2, y + 2, w - 4, 3, '#123e59');
+    var rA = lit ? '#1a6d7c' : '#123e59', rB = lit ? '#248b92' : '#175270', rC = lit ? '#145a6a' : '#103652';
+    var sA = lit ? '#5c5348' : '#2a3549', sB = lit ? '#8a7a66' : '#48566c';
+    var sC = lit ? '#b8a487' : '#6f8094', sD = lit ? '#3e3830' : '#1d2638';
+    var foamC = lit ? '#fff6cf' : COL.foam;
+    P(g, x - w / 2 + 2, y + 2, w - 4, 3, rA);
     for (i = 0; i < 6; i++) {
       var lx = x - w / 2 + 3 + Math.floor(hash(i, 2, seed) * (w - 8));
-      P(g, lx + (Math.floor(t * 2 + i) % 3), y + 3 + (i % 3) * 2, 4, 1, i % 2 ? '#175270' : '#103652');
+      P(g, lx + (Math.floor(t * 2 + i) % 3), y + 3 + (i % 3) * 2, 4, 1, i % 2 ? rB : rC);
     }
     for (var row = 0; row < h; row++) {
       var tt = row / h;
       var half = Math.max(2, Math.round((w / 2) * (0.55 + 0.45 * tt)));
       var yy = y - h + row;
-      P(g, x - half, yy, half * 2, 1, '#2a3549');
-      P(g, x - half, yy, Math.max(2, Math.round(half * 0.7)), 1, '#48566c');
-      P(g, x - half + 1, yy, Math.max(1, Math.round(half * 0.35)), 1, '#6f8094');
-      P(g, x + Math.round(half * 0.4), yy, Math.max(1, Math.round(half * 0.5)), 1, '#1d2638');
+      P(g, x - half, yy, half * 2, 1, sA);
+      P(g, x - half, yy, Math.max(2, Math.round(half * 0.7)), 1, sB);
+      P(g, x - half + 1, yy, Math.max(1, Math.round(half * 0.35)), 1, sC);
+      P(g, x + Math.round(half * 0.4), yy, Math.max(1, Math.round(half * 0.5)), 1, sD);
     }
     /* moss cap + foam */
-    P(g, x - 4, y - h, 5, 2, '#3f8f5c'); P(g, x - 3, y - h, 3, 1, '#7fd486');
-    P(g, x + 2, y - h + 1, 4, 1, '#27344a');
+    P(g, x - 4, y - h, 5, 2, lit ? '#58a85f' : '#3f8f5c'); P(g, x - 3, y - h, 3, 1, lit ? '#a4e27f' : '#7fd486');
+    P(g, x + 2, y - h + 1, 4, 1, lit ? '#463f36' : '#27344a');
     for (i = 0; i < w; i += 4) {
       var ff = Math.floor((i + t * 8) / 4) % 3;
-      if (ff !== 1) P(g, x - w / 2 + i, y + (ff === 0 ? 0 : 1), 3, 1, COL.foam);
-      if (ff === 0) P(g, x - w / 2 + i + 1, y - 1, 2, 1, COL.white);
+      if (ff !== 1) P(g, x - w / 2 + i, y + (ff === 0 ? 0 : 1), 3, 1, foamC);
+      if (ff === 0) P(g, x - w / 2 + i + 1, y - 1, 2, 1, lit ? '#fffbe0' : COL.white);
     }
-    if (lit) P(g, x - 2 + (Math.floor(t * 3) % 5), y, 2, 1, '#ffe884');
+    if (lit) {
+      P(g, x - 2 + (Math.floor(t * 3) % 5), y, 2, 1, '#ffe884');
+      if ((Math.floor(t * 2) % 3) === 0) P(g, x + 3, y - h + 2, 1, 1, '#fff3b5');
+    }
   }
 
   function drawGull(g, x, y, facingLeft, t) {
@@ -1931,9 +2024,9 @@
     add(486, function (g, t, lit) { drawRock(g, 354, 486, 34, 20, 73, t, lit); });
 
     /* buoys */
-    add(376, function (g, t) { drawBuoy(g, 116, 372, t, 0.4, '#e04a3e'); });
-    add(428, function (g, t) { drawBuoy(g, 316, 426, t, 1.7, '#f1dfb2'); });
-    add(470, function (g, t) { drawBuoy(g, 64, 466, t, 2.6, '#e04a3e'); });
+    add(376, function (g, t, lit) { drawBuoy(g, 116, 372, t, 0.4, '#e04a3e', lit); });
+    add(428, function (g, t, lit) { drawBuoy(g, 316, 426, t, 1.7, '#f1dfb2', lit); });
+    add(470, function (g, t, lit) { drawBuoy(g, 64, 466, t, 2.6, '#e04a3e', lit); });
 
     /* gulls perched on dock furniture */
     add(336, function (g, t) { drawGull(g, 234, 326, true, t); });
@@ -1960,7 +2053,8 @@
     for (var fi = 0; fi < flowerSpots.length; fi++) {
       (function (fx, fy, fv) {
         add(fy, function (g, t, lit) {
-          var spr = SPR.flowers[fv % SPR.flowers.length];
+          var list = lit ? SPR_LIT.flowers : SPR.flowers;
+          var spr = list[fv % list.length];
           g.drawImage(spr, fx - 7, fy - 10);
           if (lit && (fx + fv) % 3 === 0) P(g, fx - 2, fy - 8, 1, 1, '#fff7c4');
         });
@@ -1977,7 +2071,10 @@
     ];
     for (var bi = 0; bi < bushes.length; bi++) {
       (function (bx, by, bv) {
-        add(by, function (g) { g.drawImage(SPR.bush[bv % SPR.bush.length], bx - 13, by - 15); });
+        add(by, function (g, t, lit) {
+          var list = lit ? SPR_LIT.bush : SPR.bush;
+          g.drawImage(list[bv % list.length], bx - 13, by - 15);
+        });
       })(bushes[bi][0], bushes[bi][1], bushes[bi][2]);
     }
 
@@ -2018,7 +2115,8 @@
     for (var ti = 0; ti < trees.length; ti++) {
       (function (tx, ty, kind, tv) {
         var spr = SPR[kind][tv % SPR[kind].length];
-        add(ty, function (g) { g.drawImage(spr, tx - (spr.width >> 1), ty - spr.height); });
+        var sprLit = SPR_LIT[kind][tv % SPR_LIT[kind].length];
+        add(ty, function (g, t, lit) { g.drawImage(lit ? sprLit : spr, tx - (spr.width >> 1), ty - spr.height); });
       })(trees[ti][0], trees[ti][1], trees[ti][2], trees[ti][3]);
     }
 
@@ -2031,33 +2129,35 @@
   /* ------------------------------------------------------------------ */
   /*  flat dock & surf details                                           */
   /* ------------------------------------------------------------------ */
-  function drawDockEdges(g, tx, ty) {
+  function drawDockEdges(g, tx, ty, lit) {
     var x = tx * TS, y = ty * TS;
     var L = !isDock(tx - 1, ty), R = !isDock(tx + 1, ty), T = !isDock(tx, ty - 1), B = !isDock(tx, ty + 1);
-    if (L) { P(g, x, y, 2, 16, '#3a2118'); P(g, x + 2, y, 1, 16, '#e9ba7f'); }
-    if (R) { P(g, x + 14, y, 2, 16, '#3a2118'); P(g, x + 13, y, 1, 16, '#8f5a35'); }
-    if (T) { P(g, x, y, 16, 2, '#3a2118'); P(g, x, y + 2, 16, 1, '#e9ba7f'); }
-    if (B) { P(g, x, y + 14, 16, 2, '#3a2118'); P(g, x, y + 13, 16, 1, '#8f5a35'); }
-    if (L && T) P(g, x, y, 3, 3, '#2a1710');
-    if (R && T) P(g, x + 13, y, 3, 3, '#2a1710');
-    if (L && B) P(g, x, y + 13, 3, 3, '#2a1710');
-    if (R && B) P(g, x + 13, y + 13, 3, 3, '#2a1710');
+    var eD = lit ? '#4c2b1a' : '#3a2118', eL = lit ? '#ffc974' : '#e9ba7f';
+    var eR = lit ? '#a86534' : '#8f5a35', eK = lit ? '#3b2013' : '#2a1710';
+    if (L) { P(g, x, y, 2, 16, eD); P(g, x + 2, y, 1, 16, eL); }
+    if (R) { P(g, x + 14, y, 2, 16, eD); P(g, x + 13, y, 1, 16, eR); }
+    if (T) { P(g, x, y, 16, 2, eD); P(g, x, y + 2, 16, 1, eL); }
+    if (B) { P(g, x, y + 14, 16, 2, eD); P(g, x, y + 13, 16, 1, eR); }
+    if (L && T) P(g, x, y, 3, 3, eK);
+    if (R && T) P(g, x + 13, y, 3, 3, eK);
+    if (L && B) P(g, x, y + 13, 3, 3, eK);
+    if (R && B) P(g, x + 13, y + 13, 3, 3, eK);
   }
 
-  function drawDockRopes(g) {
+  function drawDockRopes(g, lit) {
     /* ropes between bollards along the pier + mooring line to the boat */
-    drawRope(g, 166, 326, 179, 351, 3);
-    drawRope(g, 179, 351, 179, 409, 2);
-    drawRope(g, 179, 409, 220, 428, 0);
-    drawRope(g, 220, 355, 220, 387, 3);
-    drawRope(g, 220, 387, 220, 419, 3);
-    drawRope(g, 150, 433, 150, 465, 2);
-    drawRope(g, 250, 433, 250, 465, 2);
-    drawRope(g, 150, 475, 250, 475, 4);
+    drawRope(g, 166, 326, 179, 351, 3, lit);
+    drawRope(g, 179, 351, 179, 409, 2, lit);
+    drawRope(g, 179, 409, 220, 428, 0, lit);
+    drawRope(g, 220, 355, 220, 387, 3, lit);
+    drawRope(g, 220, 387, 220, 419, 3, lit);
+    drawRope(g, 150, 433, 150, 465, 2, lit);
+    drawRope(g, 250, 433, 250, 465, 2, lit);
+    drawRope(g, 150, 475, 250, 475, 4, lit);
     /* bow line from the pier to the fishing boat, and a slack stern line */
-    drawRope(g, 220, 396, 249, 383, 5);
-    drawRope(g, 220, 430, 298, 397, 9);
-    drawRope(g, 234, 326, 166, 326, 2);
+    drawRope(g, 220, 396, 249, 383, 5, lit);
+    drawRope(g, 220, 430, 298, 397, 9, lit);
+    drawRope(g, 234, 326, 166, 326, 2, lit);
   }
 
   function drawPlazaDecal(g, camX, camY) {
@@ -2089,10 +2189,10 @@
   function drawSurf(g, camX, camY, t, lit) {
     if (camY > 372 || camY + 240 < 322) return;
     var x0 = Math.floor(camX / 2) * 2, x1 = camX + 256;
-    var shallowA = lit ? '#6fd0da' : '#57b6cf';
-    var shallowB = lit ? '#4fb9cf' : '#3a9fc2';
-    var shallowD = lit ? '#2f92b4' : '#2c85b5';
-    var foamA = lit ? '#fff6d2' : '#e6fbff';
+    var shallowA = lit ? '#9bf0e4' : '#57b6cf';
+    var shallowB = lit ? '#66d6dc' : '#3a9fc2';
+    var shallowD = lit ? '#3aaac4' : '#2c85b5';
+    var foamA = lit ? '#fff6cf' : '#e6fbff';
     for (var x = x0; x < x1; x += 2) {
       if (x < 0 || x >= WORLD_W) continue;
       var m = ((x % 16) + 16) % 16;
@@ -2101,8 +2201,9 @@
       var wave = Math.sin(x * 0.115 + t * 2.3) * 1.5 + Math.sin(x * 0.33 - t * 1.6) * 0.9;
       var foamY = 336 + Math.round(wave);
       /* wet sand lip just above the water */
-      P(g, x, 334, 2, 1, (m < 6) ? '#c59a63' : '#d2ab74');
-      if (m < 10) P(g, x, 335, 2, 1, '#b98d5a');
+      if (lit) P(g, x, 334, 2, 1, (m < 6) ? '#e8b877' : '#f2c98a');
+      else P(g, x, 334, 2, 1, (m < 6) ? '#c59a63' : '#d2ab74');
+      if (m < 10) P(g, x, 335, 2, 1, lit ? '#d19c5e' : '#b98d5a');
       /* first shallow ripple */
       P(g, x, 336 + (m % 3 === 0 ? 0 : 1), 2, 1, shallowB);
       if (m % 4 === 0) P(g, x, 338 + ((x / 2) % 2), 2, 1, shallowA);
@@ -2122,23 +2223,129 @@
     P(g, 238, 337 - curl, 4, 1, COL.foam); P(g, 240, 340 + curl, 3, 1, COL.shallow);
   }
 
-  function drawLitWater(g, camX, camY, t) {
-    /* warm beacon glints scattered across the harbor when the light is restored */
+  function drawLitWater(g, camX, camY, t, lit) {
     if (camY + 240 <= SEA_Y) return;
     var x0 = Math.floor(camX / 4) * 4, x1 = camX + 256;
+    if (lit) {
+      /* restored harbor: dense warm radiant flecks twinkling across the sea */
+      for (var lx = x0; lx < x1; lx += 4) {
+        if (lx < 0 || lx >= WORLD_W) continue;
+        for (var row = 0; row < 11; row++) {
+          var ph = hash(lx, row, 92);
+          var yy = SEA_Y + 3 + row * 18 + Math.floor(hash(lx, row, 91) * 12);
+          if (yy < camY - 2 || yy > camY + VIEW_H + 2 || yy > WORLD_H - 2) continue;
+          if (isDock(Math.floor(lx / 16), Math.floor(yy / 16))) continue;
+          var speed = 0.9 + ph * 1.3;
+          var cyc = Math.floor((t * speed + ph * 9) * 3.5);
+          var sh = ((cyc % 12) + 12) % 12;
+          if (sh === 0 || sh === 1) {
+            var bob = Math.round(Math.sin(t * 2 + ph * 12) * 1);
+            var len = 2 + Math.floor(ph * 4);
+            var fx = lx + ((cyc & 1) ? 1 : 0);
+            P(g, fx, yy + bob, len + 1, 1, sh === 0 ? '#ffe884' : '#ffd05a');
+            if (sh === 0) {
+              P(g, fx + 1, yy + bob, Math.max(1, len - 2), 1, '#fff8d0');
+              if (ph > 0.55) {
+                P(g, fx + (len >> 1), yy + bob - 1, 1, 3, '#ffffff');
+                P(g, fx + (len >> 1) - 1, yy + bob, 3, 1, '#ffffff');
+              }
+            }
+          } else if (sh === 2 && ph > 0.35) {
+            P(g, lx + 1, yy, 2, 1, '#f4b748');
+          } else if (sh === 7 && ph < 0.3) {
+            P(g, lx, yy + 1, 1, 1, '#fff3b5');
+          }
+        }
+      }
+      return;
+    }
+    /* unlit: original sparse cool glints, preserved as approved art */
     for (var x = x0; x < x1; x += 4) {
       if (x < 0 || x >= WORLD_W || isDock(Math.floor(x / 16), 22)) { /* still draw over open water only */ }
-      for (var row = 0; row < 6; row++) {
-        var yy = SEA_Y + 6 + row * 16 + Math.floor(hash(x, row, 91) * 10);
-        if (yy > camY + 240 || yy > WORLD_H - 2) continue;
-        if (isDock(Math.floor(x / 16), Math.floor(yy / 16))) continue;
-        var ph = hash(x, row, 92);
-        var sh = Math.floor((t * (0.9 + ph * 0.8) + ph * 4) * 4 + ph * 13) % 9;
-        if (sh < 2) {
-          var len = 2 + Math.floor(ph * 4);
-          P(g, x + ((sh) % 2), yy, len, 1, sh === 0 ? '#fff3b5' : '#ffd05a');
-          if (sh === 0 && ph > 0.55) P(g, x + 1, yy, 1, 1, '#ffffff');
+      for (var ur = 0; ur < 6; ur++) {
+        var uy = SEA_Y + 6 + ur * 16 + Math.floor(hash(x, ur, 91) * 10);
+        if (uy > camY + 240 || uy > WORLD_H - 2) continue;
+        if (isDock(Math.floor(x / 16), Math.floor(uy / 16))) continue;
+        var uph = hash(x, ur, 92);
+        var ush = Math.floor((t * (0.9 + uph * 0.8) + uph * 4) * 4 + uph * 13) % 9;
+        if (ush < 2) {
+          var ulen = 2 + Math.floor(uph * 4);
+          P(g, x + ((ush) % 2), uy, ulen, 1, ush === 0 ? '#fff3b5' : '#ffd05a');
+          if (ush === 0 && uph > 0.55) P(g, x + 1, uy, 1, 1, '#ffffff');
         }
+      }
+    }
+  }
+
+  function drawLitShafts(g, camX, camY, t) {
+    /* broad rippling golden columns of reflected beacon light flanking the pier */
+    if (camY + VIEW_H <= SEA_Y) return;
+    var shafts = [
+      { x: 34, w: 15, y0: 342, y1: 520, ph: 5.1, sp: 1.0 },
+      { x: 100, w: 18, y0: 342, y1: 526, ph: 0.3, sp: 1.0 },
+      { x: 138, w: 11, y0: 342, y1: 496, ph: 1.9, sp: 1.25 },
+      { x: 262, w: 14, y0: 342, y1: 512, ph: 2.8, sp: 1.1 },
+      { x: 302, w: 19, y0: 342, y1: 534, ph: 4.2, sp: 0.9 },
+      { x: 366, w: 16, y0: 342, y1: 524, ph: 1.1, sp: 1.05 },
+      { x: 430, w: 15, y0: 342, y1: 514, ph: 3.4, sp: 0.95 }
+    ];
+    for (var s = 0; s < shafts.length; s++) {
+      var sh = shafts[s];
+      if (sh.x + sh.w < camX - 12 || sh.x - sh.w > camX + VIEW_W + 12) continue;
+      for (var y = sh.y0; y < sh.y1; y += 3) {
+        if (y < camY - 2 || y > camY + VIEW_H + 2) continue;
+        var seg = (y - sh.y0) / 3;
+        var v = (y - sh.y0) / (sh.y1 - sh.y0);
+        var flow = y * 0.12 - t * 2.8 * sh.sp + sh.ph;
+        var wob = Math.sin(flow) * (1.4 + v * 3.2) + Math.sin(flow * 0.55 + sh.ph * 1.4) * 1.3;
+        var spread = Math.sin(y * 0.18 + t * 2.2 * sh.sp + sh.ph * 1.7);
+        var half = Math.max(1, Math.round(sh.w * (0.26 + 0.6 * v) * (0.55 + 0.45 * spread)));
+        var cx = Math.round(sh.x + wob);
+        var yy = Math.round(y);
+        var gate = Math.sin(seg * 1.31 + t * 3.2 * sh.sp + sh.ph);
+        if (gate < -0.86) {
+          P(g, cx, yy, 2, 1, '#ffd05a');
+          continue;
+        }
+        var pulse = Math.sin(seg * 1.9 - t * 3.8 * sh.sp + sh.ph);
+        var w1 = Math.max(2, Math.round(half * (0.85 + 0.22 * Math.sin(seg * 2.2 - t * 4.1 * sh.sp))));
+        /* amber rim, gold body, cream core, white glint */
+        P(g, cx - w1 - 1, yy, w1 * 2 + 2, 1, '#c98534');
+        P(g, cx - w1, yy, w1 * 2, 1, pulse > 0.2 ? '#f7c24f' : '#e6a840');
+        var w2 = Math.max(1, Math.round(w1 * 0.64));
+        var ox = Math.round(Math.sin(seg * 0.7 + sh.ph) * 1.2);
+        P(g, cx - w2 + ox, yy, Math.max(1, w2), 1, pulse > 0.1 ? '#ffe27a' : '#ffd15c');
+        if (pulse > 0.42) {
+          P(g, cx - w2 + ox, yy, Math.max(1, Math.round(w2 * 0.55)), 1, '#fff6c8');
+        }
+        if (pulse > 0.76) P(g, cx - 1 + ox, yy, 2, 1, '#ffffff');
+        if (seg % 2 === 0) {
+          var tx = cx + w1 + 2 + Math.round(Math.sin(seg * 1.17 + t * 2.4) * 2);
+          P(g, tx, yy, 2 + (Math.floor(seg) % 3), 1, '#e2a94a');
+          P(g, tx, yy, 1, 1, '#ffe27a');
+        }
+      }
+    }
+  }
+
+  function drawLitMotes(g, camX, camY, t) {
+    /* drifting warm golden motes over the restored harbor */
+    if (camY + VIEW_H < 150) return;
+    for (var i = 0; i < 28; i++) {
+      var bx = hash(i, 1, 221) * WORLD_W;
+      var mx = bx + Math.sin(t * (0.5 + hash(i, 5, 226) * 0.5) + i * 1.7) * 11;
+      if (mx < camX - 4 || mx > camX + VIEW_W + 4) continue;
+      var span = 240;
+      var my = 250 + ((((hash(i, 3, 223) * span - t * (4 + hash(i, 4, 224) * 5) + i * 37) % span) + span) % span);
+      if (my < camY - 4 || my > camY + VIEW_H + 4) continue;
+      var tw = Math.sin(t * (2.2 + hash(i, 6, 227) * 2) + i * 2.3);
+      if (tw < -0.35) continue;
+      var rx = Math.round(mx), ry = Math.round(my);
+      if (tw > 0.72) {
+        P(g, rx - 1, ry, 3, 1, '#ffe27a'); P(g, rx, ry - 1, 1, 3, '#ffe27a');
+        P(g, rx, ry, 1, 1, '#fffbe0');
+      } else {
+        P(g, rx, ry, tw > 0.3 ? 2 : 1, 1, tw > 0.45 ? '#fff3b5' : (i % 2 === 0 ? '#ffd05a' : '#ffb64a'));
       }
     }
   }
@@ -2446,6 +2653,7 @@
     buildTiles();
     buildAldric();
     buildNature();
+    buildNatureLit();
     buildHouses();
     buildTower();
     buildProps();
@@ -2508,17 +2716,19 @@
           ctx.drawImage(wf, wx, wy);
         }
       }
-      drawLitWater(ctx, camX, camY, t);
+      if (lit) drawLitShafts(ctx, camX, camY, t);
+      drawLitWater(ctx, camX, camY, t, lit);
       drawSurf(ctx, camX, camY, t, lit);
     }
 
     /* 2 — shore + village ground tiles */
+    var tileSet = lit ? TILES_LIT : TILES;
     for (ty2 = ty0; ty2 <= ty1; ty2++) {
       for (tx2 = tx0; tx2 <= tx1; tx2++) {
         var tt = tileAt(tx2, ty2);
         if (!tt || tt === 'water') continue;
         if (tt === 'dock' && ty2 < 20) continue;
-        var arr = TILES[tt];
+        var arr = tileSet[tt];
         var vi = Math.floor(hash(tx2, ty2, 97 + tt.charCodeAt(0)) * arr.length);
         ctx.drawImage(arr[vi], tx2 * TS, ty2 * TS);
       }
@@ -2526,14 +2736,14 @@
     /* 2b — dock tile edge trim */
     for (ty2 = Math.max(ty0, 20); ty2 <= ty1; ty2++) {
       for (tx2 = tx0; tx2 <= tx1; tx2++) {
-        if (isDock(tx2, ty2)) drawDockEdges(ctx, tx2, ty2);
+        if (isDock(tx2, ty2)) drawDockEdges(ctx, tx2, ty2, lit);
       }
     }
     /* 2c — square medallion, dock rope lines */
     drawPlazaDecal(ctx, camX, camY);
     if (camY + VIEW_H > 318 && camY < 500) {
       /* only worth drawing when pier region can be seen */
-      if (camX + VIEW_W > 140 && camX < 310) drawDockRopes(ctx);
+      if (camX + VIEW_W > 140 && camX < 310) drawDockRopes(ctx, lit);
     }
 
     /* 3 — Maren and the player get sorted into the prop list by baseline */
@@ -2553,6 +2763,8 @@
       prop.draw(ctx, t, lit);
     }
     while (ai < actors.length) { actors[ai].draw(ctx, t, lit); ai++; }
+
+    if (lit) drawLitMotes(ctx, camX, camY, t);
 
     ctx.restore();
   }

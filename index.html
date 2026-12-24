@@ -1,151 +1,189 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#071528">
-  <meta name="description" content="The Tower of Tides — a short retro island RPG. Relight the crystal, calm the sea, and save Driftwood.">
-  <title>The Tower of Tides</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Nunito:ital,wght@0,400;0,600;0,700;0,800;0,900;1,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d17">
+<title>The Tower of Tides</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #0b0d17;
+    color: #c0cbdc;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #stage {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 8px;
+    touch-action: none;
+  }
+  #game {
+    display: block;
+    width: 768px;
+    height: 720px;
+    background: #0b0d17;
+    image-rendering: crisp-edges;
+    image-rendering: pixelated;
+    outline: none;
+    touch-action: none;
+    flex: none;
+  }
+  #touch-controls {
+    display: none;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 22px;
+    padding: 0 10px;
+    width: 374px;
+    max-width: 100%;
+    touch-action: none;
+  }
+  .touch #touch-controls { display: flex; }
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 46px);
+    grid-template-rows: repeat(3, 46px);
+    gap: 4px;
+    flex: none;
+  }
+  .tbtn {
+    -webkit-appearance: none;
+    appearance: none;
+    margin: 0;
+    padding: 0;
+    border: 2px solid #56688a;
+    border-radius: 0;
+    background: #1c2233;
+    color: #d7e0f0;
+    font: 700 14px/1 ui-monospace, Menlo, Consolas, monospace;
+    letter-spacing: 0.5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    outline: none;
+  }
+  .tbtn.active,
+  .tbtn:active {
+    background: #8fa3c8;
+    color: #0b0d17;
+    border-color: #d7e0f0;
+  }
+  .tbtn.dir.up { grid-column: 2; grid-row: 1; }
+  .tbtn.dir.left { grid-column: 1; grid-row: 2; }
+  .tbtn.dir.right { grid-column: 3; grid-row: 2; }
+  .tbtn.dir.down { grid-column: 2; grid-row: 3; }
+  .actions {
+    display: grid;
+    grid-template-columns: 54px 54px;
+    grid-template-rows: 36px 54px;
+    gap: 8px 12px;
+    align-items: center;
+    justify-items: center;
+    flex: none;
+  }
+  .tbtn.act { width: 54px; height: 54px; font-size: 16px; }
+  .tbtn.start {
+    grid-column: 1 / span 2;
+    grid-row: 1;
+    width: 84px;
+    height: 36px;
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+  .tbtn.cancel { grid-column: 1; grid-row: 2; }
+  .tbtn.confirm { grid-column: 2; grid-row: 2; }
+  @media (max-width: 350px) {
+    #touch-controls {
+      gap: 12px;
+      padding: 0 2px;
+    }
+    .touch .dpad {
+      grid-template-columns: repeat(3, 42px);
+      grid-template-rows: repeat(3, 42px);
+    }
+    .touch .actions {
+      grid-template-columns: 50px 50px;
+      gap: 8px;
+    }
+    .touch .tbtn.act { width: 50px; height: 50px; }
+    .touch .tbtn.start { width: 80px; }
+  }
+  @media (max-height: 520px) {
+    .touch #stage {
+      flex-direction: row;
+      gap: 14px;
+      padding: 6px;
+    }
+    #touch-controls {
+      width: auto;
+      flex-direction: column;
+      gap: 12px;
+      padding: 0;
+    }
+    .touch .dpad {
+      grid-template-columns: repeat(3, 40px);
+      grid-template-rows: repeat(3, 40px);
+    }
+    .touch .actions {
+      grid-template-columns: 48px 48px;
+      grid-template-rows: 30px 48px;
+      gap: 6px 10px;
+    }
+    .touch .tbtn.act { width: 48px; height: 48px; }
+    .touch .tbtn.start { width: 76px; height: 30px; }
+  }
+</style>
 </head>
 <body>
-<div id="game-shell" class="shell is-title">
-  <canvas id="island" aria-label="The island of Driftwood and the Tower of Tides"></canvas>
-  <div class="scene-shade" aria-hidden="true"></div>
-
-  <!-- ── Top HUD ───────────────────────────────────────────── -->
-  <header id="hud" class="hud" aria-live="polite">
-    <div class="hud-brand">
-      <span class="brand-glyph" aria-hidden="true">✦</span>
-      <div class="brand-copy">
-        <span class="brand-eyebrow">The Tower of Tides</span>
-        <strong id="loc-name">South Harbor</strong>
+  <main id="stage">
+    <canvas id="game" width="256" height="240" role="img" aria-label="The Tower of Tides. Arrow keys or W A S D move. E or Space interacts and confirms. Escape cancels. Enter opens the menu."></canvas>
+    <div id="touch-controls" role="group" aria-label="Touch controls">
+      <div class="dpad" role="group" aria-label="Direction pad">
+        <button type="button" class="tbtn dir up" data-dir="up" aria-label="Move up">^</button>
+        <button type="button" class="tbtn dir left" data-dir="left" aria-label="Move left">&lt;</button>
+        <button type="button" class="tbtn dir right" data-dir="right" aria-label="Move right">&gt;</button>
+        <button type="button" class="tbtn dir down" data-dir="down" aria-label="Move down">v</button>
+      </div>
+      <div class="actions" role="group" aria-label="Actions">
+        <button type="button" class="tbtn start" data-act="start" aria-label="Menu">START</button>
+        <button type="button" class="tbtn act cancel" data-act="cancel" aria-label="Cancel">B</button>
+        <button type="button" class="tbtn act confirm" data-act="confirm" aria-label="Confirm">A</button>
       </div>
     </div>
-    <div class="hud-quest" id="quest-box">
-      <span class="quest-compass" aria-hidden="true">❖</span>
-      <div class="quest-copy">
-        <span class="quest-label">Journal</span>
-        <span id="quest-text">Find the elder in Driftwood Village.</span>
-      </div>
-    </div>
-    <div class="hud-purse" aria-label="Party purse">
-      <span class="purse-chip"><i class="coin" aria-hidden="true"></i><span id="gold-count">0</span><small>gold</small></span>
-      <span class="purse-chip potion-chip"><i class="flask" aria-hidden="true"></i><span id="potion-count">3</span><small>potions</small></span>
-    </div>
-  </header>
-
-  <!-- ── Context prompt ────────────────────────────────────── -->
-  <button id="prompt" class="prompt is-hidden" type="button" tabindex="-1">
-    <kbd id="prompt-key">E</kbd><span id="prompt-text">Talk to Elder</span>
-  </button>
-
-  <!-- ── Dialogue ──────────────────────────────────────────── -->
-  <section id="dialogue" class="dialogue is-hidden" role="dialog" aria-live="polite">
-    <div class="dialogue-frame">
-      <div class="portrait-wrap"><canvas id="dialogue-portrait" width="160" height="160" aria-hidden="true"></canvas></div>
-      <div class="dialogue-body">
-        <div class="dialogue-head"><span id="speaker-name">Elder</span><span id="speaker-role">Driftwood Village</span></div>
-        <p id="dialogue-text"></p>
-        <div class="dialogue-foot"><span id="dialogue-hint">Space / Tap to continue</span><span class="dialogue-arrow" aria-hidden="true">▾</span></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ── Touch controls ────────────────────────────────────── -->
-  <div id="touch-controls" class="touch-controls" aria-label="Touch controls">
-    <div class="dpad" role="group" aria-label="Move">
-      <button class="dpad-btn up" data-dir="up" type="button" aria-label="Move up">▲</button>
-      <button class="dpad-btn left" data-dir="left" type="button" aria-label="Move left">◀</button>
-      <span class="dpad-hub" aria-hidden="true"></span>
-      <button class="dpad-btn right" data-dir="right" type="button" aria-label="Move right">▶</button>
-      <button class="dpad-btn down" data-dir="down" type="button" aria-label="Move down">▼</button>
-    </div>
-    <div class="touch-actions">
-      <button id="btn-action" class="touch-btn action" type="button"><span class="btn-glyph" aria-hidden="true">✦</span><span id="btn-action-label">Interact</span></button>
-    </div>
-  </div>
-
-  <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
-
-  <!-- ── Title screen ──────────────────────────────────────── -->
-  <section id="title-screen" class="title-screen" aria-label="Title screen">
-    <div class="title-panel">
-      <p class="title-kicker"><span></span> A Lodalite Adventure <span></span></p>
-      <h1 class="title-logo">
-        <small>The</small>
-        <span class="logo-line">Tower</span>
-        <span class="logo-line"><em>of</em>Tides</span>
-      </h1>
-      <p class="title-sub">For a hundred years the crystal held back the sea.<br>Three nights ago, its light went out.</p>
-      <div class="title-cta">
-        <button id="btn-continue" class="btn btn-primary is-hidden" type="button">
-          <span>Continue Journey</span><small id="continue-detail">South Harbor</small>
-        </button>
-        <button id="btn-new" class="btn btn-primary" type="button"><span id="btn-new-label">Begin the Journey</span></button>
-        <button id="btn-confirm-cancel" class="btn btn-ghost is-hidden" type="button">Keep my save</button>
-      </div>
-      <p id="title-warning" class="title-warning is-hidden">Starting anew will overwrite your saved journey.</p>
-      <ul class="title-features" aria-label="Adventure highlights">
-        <li>Walk the island</li><li>Four heroes</li><li>One fallen crystal</li>
-      </ul>
-      <p class="title-help">Arrows / WASD to walk · E or Space to interact · Tap the island to travel</p>
-    </div>
-    <footer class="title-foot">An original retro party RPG · Keyboard &amp; touch · About five minutes</footer>
-  </section>
-  <!-- ── Battle ────────────────────────────────────────────── -->
-  <section id="battle" class="battle is-hidden" aria-label="Battle">
-    <div class="battle-bg" aria-hidden="true">
-      <div class="battle-glow"></div>
-      <div class="battle-pillar"></div>
-      <div class="battle-floor"></div>
-      <div class="battle-mist m1"></div>
-      <div class="battle-mist m2"></div>
-    </div>
-    <header class="battle-head">
-      <div class="battle-title">
-        <small>Crystal Sanctuary</small>
-        <strong id="battle-foe-title">The Tidebound Trio</strong>
-      </div>
-      <div class="battle-round"><span>Round</span><b id="battle-round">1</b></div>
-    </header>
-    <div class="battle-stage">
-      <div class="battle-side enemies" id="enemy-row" aria-label="Enemies"></div>
-      <div class="battle-versus" aria-hidden="true"><span>⚔</span></div>
-      <div class="battle-side heroes" id="hero-row" aria-label="Party"></div>
-    </div>
-    <div class="battle-bottom">
-      <div class="battle-log-wrap">
-        <div class="battle-log-head"><span class="log-dot"></span><span>Battle Chronicle</span></div>
-        <div id="battle-log" class="battle-log" role="log" aria-live="polite"></div>
-      </div>
-      <div id="battle-panel" class="battle-panel" aria-live="polite"></div>
-    </div>
-    <div id="battle-flash" class="battle-flash" aria-hidden="true"></div>
-  </section>
-  <!-- ── Ending ────────────────────────────────────────────── -->
-  <section id="ending" class="ending is-hidden" role="dialog" aria-modal="true" aria-labelledby="ending-title">
-    <div class="ending-card">
-      <p class="ending-kicker">The Tower of Tides</p>
-      <div class="ending-sigil" aria-hidden="true"><i></i><b>✦</b></div>
-      <h2 id="ending-title">The Light Returns</h2>
-      <p id="ending-text" class="ending-text"></p>
-      <div class="ending-stats">
-        <div><small>Foes bested</small><strong>3</strong></div>
-        <div><small>Experience</small><strong id="ending-xp">+0 XP</strong></div>
-        <div><small>Gold earned</small><strong id="ending-gold">+0</strong></div>
-      </div>
-      <p class="ending-note">Driftwood's lanterns are lit once more — the village is waiting to thank you.</p>
-      <button id="btn-ending-return" class="btn btn-primary" type="button"><span>Return to Driftwood</span></button>
-    </div>
-  </section>
-</div>
-
-<script src="art.js"></script>
-<script src="battle.js"></script>
-<script src="game.js"></script>
+  </main>
+  <script src="field/world.js?v=2"></script>
+  <script src="field/ui.js?v=2"></script>
+  <script src="battle.js?v=2"></script>
+  <script src="field/duel.js?v=2"></script>
+  <script src="field/main.js?v=2"></script>
 </body>
 </html>

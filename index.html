@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#071528">
+  <meta name="description" content="The Tower of Tides — a short retro island RPG. Relight the crystal, calm the sea, and save Driftwood.">
+  <title>The Tower of Tides</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Nunito:ital,wght@0,400;0,600;0,700;0,800;0,900;1,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game-shell" class="shell is-title">
+  <canvas id="island" aria-label="The island of Driftwood and the Tower of Tides"></canvas>
+  <div class="scene-shade" aria-hidden="true"></div>
+
+  <!-- ── Top HUD ───────────────────────────────────────────── -->
+  <header id="hud" class="hud" aria-live="polite">
+    <div class="hud-brand">
+      <span class="brand-glyph" aria-hidden="true">✦</span>
+      <div class="brand-copy">
+        <span class="brand-eyebrow">The Tower of Tides</span>
+        <strong id="loc-name">South Harbor</strong>
+      </div>
+    </div>
+    <div class="hud-quest" id="quest-box">
+      <span class="quest-compass" aria-hidden="true">❖</span>
+      <div class="quest-copy">
+        <span class="quest-label">Journal</span>
+        <span id="quest-text">Find the elder in Driftwood Village.</span>
+      </div>
+    </div>
+    <div class="hud-purse" aria-label="Party purse">
+      <span class="purse-chip"><i class="coin" aria-hidden="true"></i><span id="gold-count">0</span><small>gold</small></span>
+      <span class="purse-chip potion-chip"><i class="flask" aria-hidden="true"></i><span id="potion-count">3</span><small>potions</small></span>
+    </div>
+  </header>
+
+  <!-- ── Context prompt ────────────────────────────────────── -->
+  <button id="prompt" class="prompt is-hidden" type="button" tabindex="-1">
+    <kbd id="prompt-key">E</kbd><span id="prompt-text">Talk to Elder</span>
+  </button>
+
+  <!-- ── Dialogue ──────────────────────────────────────────── -->
+  <section id="dialogue" class="dialogue is-hidden" role="dialog" aria-live="polite">
+    <div class="dialogue-frame">
+      <div class="portrait-wrap"><canvas id="dialogue-portrait" width="160" height="160" aria-hidden="true"></canvas></div>
+      <div class="dialogue-body">
+        <div class="dialogue-head"><span id="speaker-name">Elder</span><span id="speaker-role">Driftwood Village</span></div>
+        <p id="dialogue-text"></p>
+        <div class="dialogue-foot"><span id="dialogue-hint">Space / Tap to continue</span><span class="dialogue-arrow" aria-hidden="true">▾</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Touch controls ────────────────────────────────────── -->
+  <div id="touch-controls" class="touch-controls" aria-label="Touch controls">
+    <div class="dpad" role="group" aria-label="Move">
+      <button class="dpad-btn up" data-dir="up" type="button" aria-label="Move up">▲</button>
+      <button class="dpad-btn left" data-dir="left" type="button" aria-label="Move left">◀</button>
+      <span class="dpad-hub" aria-hidden="true"></span>
+      <button class="dpad-btn right" data-dir="right" type="button" aria-label="Move right">▶</button>
+      <button class="dpad-btn down" data-dir="down" type="button" aria-label="Move down">▼</button>
+    </div>
+    <div class="touch-actions">
+      <button id="btn-action" class="touch-btn action" type="button"><span class="btn-glyph" aria-hidden="true">✦</span><span id="btn-action-label">Interact</span></button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
+
+  <!-- ── Title screen ──────────────────────────────────────── -->
+  <section id="title-screen" class="title-screen" aria-label="Title screen">
+    <div class="title-panel">
+      <p class="title-kicker"><span></span> A Lodalite Adventure <span></span></p>
+      <h1 class="title-logo">
+        <small>The</small>
+        <span class="logo-line">Tower</span>
+        <span class="logo-line"><em>of</em>Tides</span>
+      </h1>
+      <p class="title-sub">For a hundred years the crystal held back the sea.<br>Three nights ago, its light went out.</p>
+      <div class="title-cta">
+        <button id="btn-continue" class="btn btn-primary is-hidden" type="button">
+          <span>Continue Journey</span><small id="continue-detail">South Harbor</small>
+        </button>
+        <button id="btn-new" class="btn btn-primary" type="button"><span id="btn-new-label">Begin the Journey</span></button>
+        <button id="btn-confirm-cancel" class="btn btn-ghost is-hidden" type="button">Keep my save</button>
+      </div>
+      <p id="title-warning" class="title-warning is-hidden">Starting anew will overwrite your saved journey.</p>
+      <ul class="title-features" aria-label="Adventure highlights">
+        <li>Walk the island</li><li>Four heroes</li><li>One fallen crystal</li>
+      </ul>
+      <p class="title-help">Arrows / WASD to walk · E or Space to interact · Tap the island to travel</p>
+    </div>
+    <footer class="title-foot">An original retro party RPG · Keyboard &amp; touch · About five minutes</footer>
+  </section>
+  <!-- ── Battle ────────────────────────────────────────────── -->
+  <section id="battle" class="battle is-hidden" aria-label="Battle">
+    <div class="battle-bg" aria-hidden="true">
+      <div class="battle-glow"></div>
+      <div class="battle-pillar"></div>
+      <div class="battle-floor"></div>
+      <div class="battle-mist m1"></div>
+      <div class="battle-mist m2"></div>
+    </div>
+    <header class="battle-head">
+      <div class="battle-title">
+        <small>Crystal Sanctuary · Guardian Battle</small>
+        <strong id="battle-foe-title">The Tidebound Trio</strong>
+      </div>
+      <div class="battle-round"><span>Round</span><b id="battle-round">1</b></div>
+    </header>
+    <div class="battle-stage">
+      <div class="battle-side enemies" id="enemy-row" aria-label="Enemies"></div>
+      <div class="battle-versus" aria-hidden="true"><span>⚔</span></div>
+      <div class="battle-side heroes" id="hero-row" aria-label="Party"></div>
+    </div>
+    <div class="battle-bottom">
+      <div class="battle-log-wrap">
+        <div class="battle-log-head"><span class="log-dot"></span><span>Battle Chronicle</span></div>
+        <div id="battle-log" class="battle-log" role="log" aria-live="polite"></div>
+      </div>
+      <div id="battle-panel" class="battle-panel" aria-live="polite"></div>
+    </div>
+    <div id="battle-flash" class="battle-flash" aria-hidden="true"></div>
+  </section>
+  <!-- ── Ending ────────────────────────────────────────────── -->
+  <section id="ending" class="ending is-hidden" role="dialog" aria-modal="true" aria-labelledby="ending-title">
+    <div class="ending-card">
+      <p class="ending-kicker">The Tower of Tides</p>
+      <div class="ending-sigil" aria-hidden="true"><i></i><b>✦</b></div>
+      <h2 id="ending-title">The Light Returns</h2>
+      <p id="ending-text" class="ending-text"></p>
+      <div class="ending-stats">
+        <div><small>Foes bested</small><strong>3</strong></div>
+        <div><small>Experience</small><strong id="ending-xp">+0 XP</strong></div>
+        <div><small>Gold earned</small><strong id="ending-gold">+0</strong></div>
+      </div>
+      <p class="ending-note">Driftwood's lanterns are lit once more — the village is waiting to thank you.</p>
+      <button id="btn-ending-return" class="btn btn-primary" type="button"><span>Return to Driftwood</span></button>
+    </div>
+  </section>
+</div>
+
+<script src="art.js"></script>
+<script src="battle.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

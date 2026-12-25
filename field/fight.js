@@ -82,7 +82,8 @@
       lv = intv(root.RPG.levelForXp(B.g.xp), 1);
     }
     if (lv < 1) lv = 1;
-    if (lv > 10) lv = 10;
+    var cap = catalogModel().maxLevel || 10;
+    if (lv > cap) lv = cap;
     return lv;
   }
   function lvlHalf(B) { return Math.floor(levelOf(B) / 2); }
@@ -106,81 +107,187 @@
   }
 
   /* ------------------------------------------------------------------ *
-   *  Hero abilities (start with two, unlock at 3 / 5 / 7 / 9)
+   *  Shared catalog (window.Book.catalog loaded before runtime scripts)
    * ------------------------------------------------------------------ */
-  var HERO_DEFS = {
-    aldric: { name: 'Aldric', cls: 'Warrior', color: '#d94a3d' },
-    mira: { name: 'Mira', cls: 'Monk', color: '#4fbd68' },
-    orin: { name: 'Orin', cls: 'Mage', color: '#8f58e3' },
-    rowan: { name: 'Rowan', cls: 'Archer', color: '#eab040' }
-  };
-
-  function ab(id, name, short, level, cost, target, desc, extra) {
-    var o = {
-      id: id, name: name, short: short, level: level, cost: cost || 0,
-      target: target, desc: desc
-    };
-    if (extra) {
-      for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) o[k] = extra[k];
-    }
-    return o;
+  var EMPTY_CATALOG = {};
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function copyFields(src, dst) {
+    if (!src || typeof src !== 'object') return dst;
+    for (var k in src) if (own(src, k)) dst[k] = src[k];
+    return dst;
   }
+  function rawCatalog() {
+    var book = root.Book;
+    if (book && book.catalog && typeof book.catalog === 'object') return book.catalog;
+    if (typeof require === 'function') {
+      try { return require('../content/catalog.json'); } catch (err) {}
+    }
+    return EMPTY_CATALOG;
+  }
+  function buildCatalogModel(cat) {
+    cat = cat && typeof cat === 'object' ? cat : EMPTY_CATALOG;
+    var i, k;
+    var xpTable = Array.isArray(cat.xpTable) && cat.xpTable.length ? cat.xpTable.slice() : [0];
+    var maxLevel = Math.max(1, intv(cat.maxLevel, xpTable.length));
+    if (maxLevel > xpTable.length) maxLevel = xpTable.length;
 
-  var ABILITIES = {
-    aldric: [
-      ab('protect', 'Protect', 'PROTECT', 1, 0, 'allyOther', 'INTERCEPT A HIT FOR AN ALLY.'),
-      ab('power_strike', 'Power Strike', 'POWER STRIKE', 1, 0, 'enemy', 'HEAVY BLOW. LOWER ACCURACY.'),
-      ab('brace', 'Brace', 'BRACE', 3, 0, 'self', 'PARTY TAKES LESS DAMAGE THIS ROUND.'),
-      ab('protect2', 'Improved Protect', 'IMP PROTECT', 5, 0, 'allyOther', 'GUARD TWO HITS. BLUNT DAMAGE.'),
-      ab('power_strike2', 'Improved Power Strike', 'IMP POWER', 7, 0, 'enemy', 'DEVASTATING BLOW. BETTER AIM.'),
-      ab('oath', 'Guardian Oath', 'GUARD OATH', 9, 0, 'self', 'BRACE ALL AND SHIELD AN ALLY.')
-    ],
-    mira: [
-      ab('heal', 'Heal', 'HEAL', 1, 6, 'allyLiving', 'RESTORE HP TO AN ALLY. 6 MP.'),
-      ab('meditate', 'Meditate', 'MEDITATE', 1, 0, 'self', 'RESTORE MP.'),
-      ab('purify', 'Purify', 'PURIFY', 3, 4, 'allyAilment', 'CLEAR AILMENTS ON AN ALLY. 4 MP.'),
-      ab('revive', 'Revive', 'REVIVE', 5, 12, 'allyFallen', 'REVIVE A FALLEN ALLY. 12 MP.'),
-      ab('heal2', 'Improved Heal', 'IMP HEAL', 7, 8, 'allyLiving', 'RESTORE MORE HP. 8 MP.'),
-      ab('blessing', 'Tide Blessing', 'TIDE BLESS', 9, 16, 'self', 'HEAL AND CLEANSE THE PARTY. 16 MP.')
-    ],
-    orin: [
-      ab('fire', 'Fire', 'FIRE', 1, 6, 'enemy', 'FIRE MAGIC. 6 MP.'),
-      ab('lightning', 'Lightning', 'LIGHTNING', 1, 7, 'enemy', 'STORM MAGIC. 7 MP.'),
-      ab('ice', 'Ice', 'ICE', 3, 6, 'enemy', 'ICE MAGIC. SLOWS THE FOE. 6 MP.'),
-      ab('inferno', 'Inferno', 'INFERNO', 5, 14, 'allEnemies', 'FIRE STRIKES ALL FOES. 14 MP.'),
-      ab('lightning2', 'Improved Lightning', 'IMP LIGHT', 7, 9, 'enemy', 'GREAT STORM MAGIC. 9 MP.'),
-      ab('starfall', 'Starfall', 'STARFALL', 9, 18, 'allEnemies', 'STARS STRIKE ALL FOES. 18 MP.')
-    ],
-    rowan: [
-      ab('double_shot', 'Double Shot', 'DOUBLE SHOT', 1, 0, 'enemy', 'FIRE TWO ARROWS AT A FOE.'),
-      ab('aim', 'Aim', 'AIM', 1, 0, 'self', 'NEXT SHOT IS A CRITICAL HIT.'),
-      ab('poison_arrow', 'Poison Arrow', 'POISON ARROW', 3, 0, 'enemy', 'ARROW THAT POISONS OVER TIME.'),
-      ab('volley', 'Volley', 'VOLLEY', 5, 0, 'allEnemies', 'ARROWS RAIN ON ALL FOES.'),
-      ab('aim2', 'Improved Aim', 'IMP AIM', 7, 0, 'self', 'NEXT SHOT CRITS HARDER.'),
-      ab('eagle_eye', 'Eagle Eye', 'EAGLE EYE', 9, 0, 'self', 'NEXT TWO SHOTS CRIT HARD.')
-    ]
-  };
+    var heroDefs = {}, heroList = [];
+    var rawHeroes = Array.isArray(cat.heroes) ? cat.heroes : [];
+    for (i = 0; i < rawHeroes.length; i++) {
+      var h = rawHeroes[i];
+      if (!h || typeof h !== 'object') continue;
+      var hd = copyFields(h, {});
+      hd.id = String(h.id == null ? 'hero' + i : h.id);
+      hd.name = String(h.name == null ? hd.id : h.name);
+      hd.cls = String(h.cls == null ? '' : h.cls);
+      hd.color = h.color || '#8ea6c8';
+      heroDefs[hd.id] = hd;
+      heroList.push(hd);
+    }
 
-  var ABILITY_INDEX = {};
-  (function () {
-    for (var id in ABILITIES) {
-      if (!Object.prototype.hasOwnProperty.call(ABILITIES, id)) continue;
-      for (var i = 0; i < ABILITIES[id].length; i++) {
-        ABILITY_INDEX[ABILITIES[id][i].id] = ABILITIES[id][i];
+    var abilityById = {}, abilitiesByHero = {};
+    function addAbility(a, ownerKey, idx) {
+      if (!a || typeof a !== 'object') return;
+      var id = a.id != null ? String(a.id) : (ownerKey != null && idx != null ? String(ownerKey) + '_' + idx : '');
+      if (!id) return;
+      var hero = a.hero != null ? a.hero : (a.owner != null ? a.owner : (a.heroId != null ? a.heroId : a.who));
+      if (Array.isArray(hero)) hero = hero.length ? hero[0] : '';
+      if ((hero == null || hero === '') && ownerKey != null && heroDefs[ownerKey]) hero = ownerKey;
+      var copy = copyFields(a, {});
+      copy.id = id;
+      copy.hero = hero == null ? '' : String(hero);
+      copy.name = String(a.name == null ? id : a.name);
+      copy.short = String(a.short == null ? copy.name.toUpperCase() : a.short);
+      copy.level = Math.max(1, intv(a.level, 1));
+      copy.cost = Math.max(0, intv(a.cost, 0));
+      copy.target = String(a.target == null ? 'enemy' : a.target);
+      copy.desc = String(a.desc == null ? '' : a.desc);
+      copy.order = typeof a.order === 'number' && isFinite(a.order) ? a.order : (idx || 0);
+      if (abilityById[id]) return;
+      abilityById[id] = copy;
+      if (!abilitiesByHero[copy.hero]) abilitiesByHero[copy.hero] = [];
+      abilitiesByHero[copy.hero].push(copy);
+    }
+    var rawAbs = cat.abilities;
+    if (Array.isArray(rawAbs)) {
+      for (i = 0; i < rawAbs.length; i++) addAbility(rawAbs[i], null, i);
+    } else if (rawAbs && typeof rawAbs === 'object') {
+      for (k in rawAbs) {
+        if (!own(rawAbs, k)) continue;
+        var av = rawAbs[k];
+        if (Array.isArray(av)) {
+          for (i = 0; i < av.length; i++) addAbility(av[i], k, i);
+        } else if (av && typeof av === 'object') {
+          var withId = av.id != null ? av : copyFields(av, { id: k });
+          addAbility(withId, null, abilityById[idCount(abilityById)]);
+        }
       }
     }
-  })();
+    function idCount(o) { var n = 0; for (var q in o) if (own(o, q)) n++; return n; }
+    for (k in abilitiesByHero) {
+      if (!own(abilitiesByHero, k)) continue;
+      abilitiesByHero[k].sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+    }
 
+    var items = {}, itemOrder = [];
+    function addItem(id, raw) {
+      if (!raw || typeof raw !== 'object' || !id) return;
+      var name = raw.battleName != null ? String(raw.battleName)
+        : (raw.title != null ? String(raw.title)
+          : (raw.name != null ? String(raw.name) : String(id).toUpperCase()));
+      var copy = copyFields(raw, {});
+      copy.id = String(id);
+      copy.name = name;
+      copy.short = raw.short != null ? String(raw.short) : name.toUpperCase();
+      copy.desc = raw.desc != null ? String(raw.desc) : (raw.effect != null ? String(raw.effect) : '');
+      if (raw.heal !== undefined) copy.heal = Math.max(0, intv(raw.heal, 0));
+      if (raw.mp !== undefined) copy.mp = Math.max(0, intv(raw.mp, 0));
+      if (raw.revive !== undefined) copy.revive = !!raw.revive;
+      items[copy.id] = copy;
+    }
+    var rawItems = cat.items;
+    if (Array.isArray(rawItems)) {
+      for (i = 0; i < rawItems.length; i++) if (rawItems[i] && typeof rawItems[i] === 'object') addItem(rawItems[i].id, rawItems[i]);
+    } else if (rawItems && typeof rawItems === 'object') {
+      for (k in rawItems) if (own(rawItems, k)) addItem(k, rawItems[k]);
+    }
+    if (Array.isArray(cat.itemKeys)) {
+      for (i = 0; i < cat.itemKeys.length; i++) if (items[cat.itemKeys[i]]) itemOrder.push(cat.itemKeys[i]);
+    } else {
+      itemOrder = Object.keys(items);
+    }
+
+    var enemies = {};
+    function addEnemy(id, raw) {
+      if (!raw || typeof raw !== 'object' || !id) return;
+      var e = copyFields(raw, {});
+      e.id = String(id);
+      e.name = String(raw.name == null ? id : raw.name);
+      e.short = String(raw.short == null ? e.name : raw.short);
+      e.hp = intv(raw.hp, 1);
+      e.attack = intv(raw.attack !== undefined ? raw.attack : raw.atk, 0);
+      e.defense = intv(raw.defense !== undefined ? raw.defense : raw.def, 0);
+      e.agility = Math.max(1, intv(raw.agility !== undefined ? raw.agility : raw.agi, 1));
+      e.mag = intv(raw.mag, 0);
+      e.xp = Math.max(0, intv(raw.xp, 0));
+      e.gold = Math.max(0, intv(raw.gold, 0));
+      e.weak = Array.isArray(raw.weak) ? raw.weak.slice() : [];
+      e.resist = copyFields(raw.resist, {});
+      e.ai = String(raw.ai == null ? 'basic' : raw.ai);
+      e.height = intv(raw.height, 28);
+      e.drop = raw.drop && typeof raw.drop === 'object' && raw.drop.item
+        ? { item: String(raw.drop.item), chance: Number(raw.drop.chance) || 0 } : null;
+      e.boss = !!raw.boss;
+      e.blocksEscape = !!raw.blocksEscape;
+      e.reserve = !!raw.reserve;
+      enemies[e.id] = e;
+    }
+    var rawEnemies = cat.enemies;
+    if (Array.isArray(rawEnemies)) {
+      for (i = 0; i < rawEnemies.length; i++) if (rawEnemies[i] && typeof rawEnemies[i] === 'object') addEnemy(rawEnemies[i].id, rawEnemies[i]);
+    } else if (rawEnemies && typeof rawEnemies === 'object') {
+      for (k in rawEnemies) if (own(rawEnemies, k)) addEnemy(k, rawEnemies[k]);
+    }
+
+    return {
+      maxLevel: maxLevel, xpTable: xpTable,
+      heroDefs: heroDefs, heroList: heroList,
+      abilityById: abilityById, abilitiesByHero: abilitiesByHero,
+      items: items, itemOrder: itemOrder, enemies: enemies,
+      enemyAliases: cat.enemyAliases && typeof cat.enemyAliases === 'object'
+        ? copyFields(cat.enemyAliases, {}) : {}
+    };
+  }
+  var _catRaw = null, _catModel = null;
+  function catalogModel() {
+    var raw = rawCatalog();
+    if (!_catModel || raw !== _catRaw) {
+      _catRaw = raw;
+      _catModel = buildCatalogModel(raw);
+    }
+    return _catModel;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Hero abilities (start with two, unlock at 3 / 5 / 7 / 9)
+   * ------------------------------------------------------------------ */
   function abilitiesFor(hero, level) {
-    var list = ABILITIES[hero.id] || ABILITIES.aldric;
+    var M = catalogModel();
+    var list = M.abilitiesByHero[hero && hero.id] || M.abilitiesByHero.aldric ||
+      (M.heroList.length ? (M.abilitiesByHero[M.heroList[0].id] || []) : []);
     var out = [];
     for (var i = 0; i < list.length; i++) if (level >= list[i].level) out.push(list[i]);
     return out;
   }
   function abilityDef(heroId, abilityId) {
-    var list = ABILITIES[heroId] || ABILITIES.aldric;
-    for (var i = 0; i < list.length; i++) if (list[i].id === abilityId) return list[i];
-    return null;
+    var M = catalogModel();
+    var d = M.abilityById[abilityId];
+    if (!d) return null;
+    if (d.hero && heroId && d.hero !== heroId) {
+      var list = M.abilitiesByHero[heroId];
+      if (list && list.indexOf(d) < 0) return null;
+    }
+    return d;
   }
   function hasAbility(B, hero, abilityId) {
     var d = abilityDef(hero.id, abilityId);
@@ -193,109 +300,60 @@
     return 'double_shot';
   }
 
-  var ITEMS = {
-    potion:   { name: 'Potion',         short: 'POTION',   desc: 'RESTORE 30 HP.' },
-    greater:  { name: 'Greater Potion', short: 'GREATER',  desc: 'RESTORE 100 HP.' },
-    ether:    { name: 'Ether',          short: 'ETHER',    desc: 'RESTORE 15 MP.' },
-    antidote: { name: 'Antidote',       short: 'ANTIDOTE', desc: 'CURE POISON.' },
-    leaf:     { name: 'Phoenix Leaf',   short: 'LEAF',     desc: 'REVIVE A FALLEN ALLY.' }
-  };
-  var ITEM_KEYS = ['potion', 'greater', 'ether', 'antidote', 'leaf'];
+  function catalogItems() { return catalogModel().items; }
+  function catalogItemKeys() { return catalogModel().itemOrder; }
+  function catalogEnemies() { return catalogModel().enemies; }
+  function catalogHeroDefs() { return catalogModel().heroDefs; }
+  function defaultHeroDef(id) {
+    var defs = catalogHeroDefs();
+    return defs[id] || (id && defs.aldric) || (catalogModel().heroList[0]) || { id: id || 'aldric', name: 'Hero', cls: 'Warrior', color: '#8ea6c8' };
+  }
 
   /* ------------------------------------------------------------------ *
    *  Enemy data (seed values from concept.md, plus behaviour rules)
    * ------------------------------------------------------------------ */
-  function en(id, name, hp, atk, def, agi, mag, xp, gold, weak, extra) {
-    var o = {
-      id: id, name: name, short: name, hp: hp, attack: atk, defense: def,
-      agility: agi, mag: mag, xp: xp, gold: gold, weak: weak || [],
-      resist: {}, ai: 'basic', height: 28, drop: null, boss: false,
-      blocksEscape: false, reserve: false
-    };
-    if (extra) {
-      for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) o[k] = extra[k];
-    }
-    return o;
-  }
-
-  var ENEMIES = {
-    slime: en('slime', 'Green Slime', 8, 6, 2, 2, 2, 8, 4, ['fire'],
-      { ai: 'basic', height: 20, drop: { item: 'potion', chance: 0.12 } }),
-    blue: en('blue', 'Blue Slime', 14, 7, 3, 3, 7, 12, 6, ['lightning'],
-      { ai: 'water', height: 22, drop: { item: 'ether', chance: 0.10 } }),
-    rat: en('rat', 'Wild Rat', 10, 7, 1, 8, 1, 9, 4, ['physical'],
-      { ai: 'fast', height: 16, drop: { item: 'antidote', chance: 0.08 } }),
-    bat: en('bat', 'Night Bat', 12, 6, 1, 7, 2, 9, 5, ['arrows'],
-      { ai: 'evasive', height: 20, drop: { item: 'potion', chance: 0.10 } }),
-    thorn: en('thorn', 'Thorn Beast', 24, 9, 3, 4, 4, 16, 8, ['fire'],
-      { ai: 'poison', height: 28, drop: { item: 'antidote', chance: 0.25 } }),
-    bear: en('bear', 'Forest Bear', 40, 12, 5, 3, 2, 26, 13, ['fire'],
-      { ai: 'heavy', height: 34, drop: { item: 'potion', chance: 0.35 } }),
-    crab: en('crab', 'Reef Crab', 28, 10, 9, 2, 3, 20, 11, ['lightning'],
-      { ai: 'guard', height: 24, drop: { item: 'potion', chance: 0.25 } }),
-    spirit: en('spirit', 'Water Spirit', 35, 9, 3, 5, 11, 22, 12, ['lightning'],
-      { ai: 'slow', height: 30, drop: { item: 'ether', chance: 0.30 } }),
-    scout: en('scout', 'Scout Bot', 30, 11, 5, 9, 6, 22, 16, ['lightning'],
-      { ai: 'fast', height: 28, drop: { item: 'ether', chance: 0.20 } }),
-    sentry: en('sentry', 'Iron Sentry', 55, 13, 12, 3, 6, 24, 18, ['lightning'],
-      { ai: 'armored', height: 34, drop: { item: 'greater', chance: 0.15 } }),
-    wisp: en('wisp', 'Arcane Wisp', 32, 8, 2, 6, 13, 24, 15, ['physical'],
-      { ai: 'magic', height: 26, drop: { item: 'ether', chance: 0.30 } }),
-    drone: en('drone', 'Repair Drone', 38, 8, 6, 4, 8, 28, 17, ['arrows'],
-      { ai: 'repair', height: 26, short: 'DRONE', drop: { item: 'leaf', chance: 0.15 } }),
-    crystal: en('crystal', 'Crystal Slime', 65, 13, 8, 4, 13, 42, 26, ['ice'],
-      { ai: 'magic', height: 30, drop: { item: 'greater', chance: 0.40 },
-        resist: { fire: 0.5, lightning: 0.5 } }),
-    construct: en('construct', 'Ancient Construct', 90, 18, 10, 4, 10, 50, 30, ['lightning'],
-      { ai: 'charge', height: 40, short: 'CONSTRUCT',
-        drop: { item: 'ether', chance: 0.50 } }),
-    warden: en('warden', 'Iron Warden', 180, 20, 18, 6, 10, 90, 65, ['lightning'],
-      { ai: 'warden', height: 44, boss: true, blocksEscape: true,
-        drop: { item: 'greater', chance: 1.0 } }),
-    tidekeeper: en('tidekeeper', 'Tidekeeper', 450, 22, 12, 7, 18, 200, 100, ['phase'],
-      { ai: 'tidekeeper', height: 44, boss: true, blocksEscape: true,
-        short: 'TIDEKEEPER', drop: null })
-  };
-
-  var ENEMY_ALIASES = {
-    green_slime: 'slime', blue_slime: 'blue', wild_rat: 'rat', night_bat: 'bat',
-    thorn_beast: 'thorn', forest_bear: 'bear', reef_crab: 'crab',
-    water_spirit: 'spirit', scout_bot: 'scout', iron_sentry: 'sentry',
-    arcane_wisp: 'wisp', repair_drone: 'drone', crystal_slime: 'crystal',
-    ancient_construct: 'construct', iron_warden: 'warden', tidekeeper: 'tidekeeper'
-  };
-
   function resolveEnemyId(raw) {
+    var M = catalogModel();
     var s = String(raw == null ? '' : raw).trim().toLowerCase();
     s = s.replace(/[\s\-]+/g, '_');
-    if (ENEMIES[s]) return s;
-    if (ENEMY_ALIASES[s]) return ENEMY_ALIASES[s];
+    if (M.enemies[s]) return s;
+    if (M.enemyAliases[s]) return M.enemyAliases[s];
     /* tolerate common shortened names */
-    if (s.indexOf('tide') === 0) return 'tidekeeper';
-    if (s.indexOf('warden') >= 0) return 'warden';
-    if (s.indexOf('slime') >= 0) return s.indexOf('blue') >= 0 ? 'blue' : (s.indexOf('crystal') >= 0 ? 'crystal' : 'slime');
-    if (s.indexOf('rat') >= 0) return 'rat';
-    if (s.indexOf('bat') >= 0) return 'bat';
-    if (s.indexOf('thorn') >= 0) return 'thorn';
-    if (s.indexOf('bear') >= 0) return 'bear';
-    if (s.indexOf('crab') >= 0) return 'crab';
-    if (s.indexOf('spirit') >= 0) return 'spirit';
-    if (s.indexOf('scout') >= 0) return 'scout';
-    if (s.indexOf('sentry') >= 0) return 'sentry';
-    if (s.indexOf('wisp') >= 0) return 'wisp';
-    if (s.indexOf('drone') >= 0) return 'drone';
-    if (s.indexOf('construct') >= 0) return 'construct';
-    if (s.indexOf('crystal') >= 0) return 'crystal';
-    return 'slime';
+    if (s.indexOf('tide') === 0 && M.enemies.tidekeeper) return 'tidekeeper';
+    if (s.indexOf('warden') >= 0 && M.enemies.warden) return 'warden';
+    if (s.indexOf('slime') >= 0) {
+      if (s.indexOf('blue') >= 0 && M.enemies.blue) return 'blue';
+      if (s.indexOf('crystal') >= 0 && M.enemies.crystal) return 'crystal';
+      if (M.enemies.slime) return 'slime';
+    }
+    if (s.indexOf('rat') >= 0 && M.enemies.rat) return 'rat';
+    if (s.indexOf('bat') >= 0 && M.enemies.bat) return 'bat';
+    if (s.indexOf('thorn') >= 0 && M.enemies.thorn) return 'thorn';
+    if (s.indexOf('bear') >= 0 && M.enemies.bear) return 'bear';
+    if (s.indexOf('crab') >= 0 && M.enemies.crab) return 'crab';
+    if (s.indexOf('spirit') >= 0 && M.enemies.spirit) return 'spirit';
+    if (s.indexOf('scout') >= 0 && M.enemies.scout) return 'scout';
+    if (s.indexOf('sentry') >= 0 && M.enemies.sentry) return 'sentry';
+    if (s.indexOf('wisp') >= 0 && M.enemies.wisp) return 'wisp';
+    if (s.indexOf('drone') >= 0 && M.enemies.drone) return 'drone';
+    if (s.indexOf('construct') >= 0 && M.enemies.construct) return 'construct';
+    if (s.indexOf('crystal') >= 0 && M.enemies.crystal) return 'crystal';
+    if (M.enemies.slime) return 'slime';
+    return M.enemyAliases && Object.keys(M.enemyAliases).length
+      ? M.enemyAliases[Object.keys(M.enemyAliases)[0]]
+      : (M.enemies && Object.keys(M.enemies)[0]) || 'slime';
   }
 
   /* ------------------------------------------------------------------ *
    *  Battle construction and bookkeeping
    * ------------------------------------------------------------------ */
-  function heroName(h) { return String(h.name || (HERO_DEFS[h.id] && HERO_DEFS[h.id].name) || h.id || 'HERO'); }
+  function heroName(h) {
+    var defs = catalogHeroDefs();
+    return String(h.name || (defs[h.id] && defs[h.id].name) || h.id || 'HERO');
+  }
   function heroLabel(h) { return clip(heroName(h).toUpperCase(), 8); }
   function enemyLabel(e, B) {
-    var d = ENEMIES[e.id];
+    var d = catalogEnemies()[e.id];
     var s = (d && d.short) || e.name || e.id;
     return clip(String(s).toUpperCase(), 14);
   }
@@ -303,7 +361,7 @@
 
   function makeHeroState(gHero, idx, B) {
     var id = (gHero && gHero.id) || (idx === 0 ? 'aldric' : idx === 1 ? 'mira' : idx === 2 ? 'orin' : 'rowan');
-    var def = HERO_DEFS[id] || HERO_DEFS.aldric;
+    var def = defaultHeroDef(id);
     var maxHp = Math.max(1, intv(gHero && gHero.maxHp, 1));
     var maxMp = Math.max(0, intv(gHero && gHero.maxMp, 0));
     var hp = clamp(intv(gHero && gHero.hp, 0), 0, maxHp);
@@ -327,7 +385,9 @@
 
   function makeEnemyState(id, index) {
     var key = resolveEnemyId(id);
-    var d = ENEMIES[key] || ENEMIES.slime;
+    var E = catalogEnemies();
+    var d = E[key] || E[Object.keys(E)[0]];
+    if (!d) d = { id: key, name: key, short: key, hp: 1, attack: 0, defense: 0, agility: 1, mag: 0, xp: 0, gold: 0, weak: [], resist: {}, ai: 'basic', height: 28, drop: null, boss: false, blocksEscape: false };
     return {
       side: 'enemy', index: index, id: key, name: d.name, short: d.short || d.name,
       hp: d.hp, maxHp: d.hp, attack: d.attack, defense: d.defense,
@@ -368,11 +428,18 @@
   }
 
   function createBattle(g, ids) {
+    var rawMap = (g && typeof g.map === 'string') ? g.map : 'village';
+    var theme = (g && typeof g.theme === 'string' && g.theme) ? g.theme : '';
+    if (!theme && root.Book && root.Book.maps && rawMap) {
+      var mapDef = root.Book.maps[rawMap];
+      if (mapDef && typeof mapDef.theme === 'string' && mapDef.theme) theme = mapDef.theme;
+    }
+    var backdrop = theme || rawMap;
     var B = {
       g: g && typeof g === 'object' ? g : {},
       heroes: [], enemies: [], round: 0, status: 'active', result: null,
       warningThisRound: false, autoRounds: 0,
-      map: (g && typeof g.map === 'string') ? g.map : 'village'
+      map: backdrop, theme: backdrop, mapId: rawMap
     };
     if (!B.g.items || typeof B.g.items !== 'object') B.g.items = {};
     var heroList = Array.isArray(B.g.heroes) ? B.g.heroes : [];
@@ -568,6 +635,7 @@
   }
 
   function itemCheck(B, key) {
+    var ITEMS = catalogItems();
     if (!ITEMS[key]) return { ok: false, why: ['NO SUCH ITEM.', ''] };
     if (itemCount(B, key) <= 0) return { ok: false, why: [ITEMS[key].short + ' NONE LEFT.', ''] };
     var cands = itemTargets(B, key);
@@ -673,8 +741,9 @@
   }
 
   function chooseHealSpell(B, h) {
-    if (hasAbility(B, h, 'heal2') && h.mp >= 8) return ABILITY_INDEX.heal2;
-    if (hasAbility(B, h, 'heal') && h.mp >= 6) return ABILITY_INDEX.heal;
+    var idx = catalogModel().abilityById;
+    if (hasAbility(B, h, 'heal2') && h.mp >= 8) return idx.heal2;
+    if (hasAbility(B, h, 'heal') && h.mp >= 6) return idx.heal;
     return null;
   }
 
@@ -982,8 +1051,9 @@
     for (i = 0; i < B.heroes.length; i++) v.heroes.push(heroSnapshot(B.heroes[i]));
     for (i = 0; i < B.enemies.length; i++) v.enemies.push(enemySnapshot(B.enemies[i]));
     var it = B.g && B.g.items;
-    for (i = 0; i < ITEM_KEYS.length; i++) {
-      var k = ITEM_KEYS[i];
+    var itemKeys = catalogItemKeys();
+    for (i = 0; i < itemKeys.length; i++) {
+      var k = itemKeys[i];
       v.items[k] = (it && isFinite(Number(it[k])) && Number(it[k]) > 0) ? Math.floor(Number(it[k])) : 0;
     }
     return v;
@@ -1639,7 +1709,7 @@
   function executeItem(B, h, cmd, events) {
     if (!h.alive) return;
     var key = String(cmd.item || '');
-    var item = ITEMS[key];
+    var item = catalogItems()[key];
     if (!item || itemCount(B, key) <= 0) {
       failEvent(B, events, h, 'NO ' + (item ? item.short : 'ITEM') + ' REMAINS.', '');
       return;
@@ -1657,13 +1727,14 @@
     }
     var amt = 0, mpGain = 0, revive = false, cure = false;
     if (key === 'potion' || key === 'greater') {
-      var healAmt = key === 'potion' ? 30 : 100;
+      var healAmt = item.heal !== undefined ? item.heal : (key === 'potion' ? 30 : 100);
       amt = Math.min(target.maxHp - target.hp, healAmt);
       if (amt <= 0) { failEvent(B, events, h, item.short + ' HAS NO VALID TARGET.', 'ITEM NOT USED.'); return; }
       target.hp += amt;
       syncHero(B, target);
     } else if (key === 'ether') {
-      mpGain = Math.min(15, target.maxMp - target.mp);
+      var mpAmt = item.mp !== undefined ? item.mp : 15;
+      mpGain = Math.min(mpAmt, target.maxMp - target.mp);
       if (mpGain <= 0) { failEvent(B, events, h, 'NO ONE NEEDS MP.', 'ITEM NOT USED.'); return; }
       target.mp += mpGain;
       syncHero(B, target);
@@ -2433,7 +2504,7 @@
       return nm + ': ATTACK ' + (e ? enemyLabel(e) : '');
     }
     if (cmd.action === 'item') {
-      var it = ITEMS[cmd.item];
+      var it = catalogItems()[cmd.item];
       var th = B.heroes[cmd.target];
       return nm + ': ' + (it ? it.short : 'ITEM') + ' ' + (th ? heroLabel(th) : '');
     }
@@ -2458,7 +2529,7 @@
     var h = B.heroes[d.active];
     var level = levelOf(B);
     var sigId = h ? signatureAbilityId(h, level) : 'protect';
-    var sig = ABILITY_INDEX[sigId];
+    var sig = catalogModel().abilityById[sigId];
     return [
       'ATTACK',
       'DEFEND',
@@ -2475,7 +2546,7 @@
     if (idx === 0) return 'STRIKE ONE FOE.';
     if (idx === 1) return 'HALVE DAMAGE THIS ROUND.';
     if (idx === 2) {
-      var sig = ABILITY_INDEX[signatureAbilityId(hero, levelOf(d.battle))];
+      var sig = catalogModel().abilityById[signatureAbilityId(hero, levelOf(d.battle))];
       return sig ? sig.desc : 'USE AN ABILITY.';
     }
     if (idx === 3) return 'CHOOSE ANOTHER ABILITY.';
@@ -2524,11 +2595,12 @@
     if (d.stage === 'item') {
       if (d.hint) { setPrompt(d, d.hint[0], d.hint[1], COL.orange, COL.orange); return; }
       var l1i = warn || ((h ? heroLabel(h) : '') + ': ITEMS');
-      if (d.itemIndex < ITEM_KEYS.length) {
-        var key = ITEM_KEYS[d.itemIndex];
-        var item = ITEMS[key];
+      var itemKeys = catalogItemKeys();
+      if (d.itemIndex < itemKeys.length) {
+        var key = itemKeys[d.itemIndex];
+        var item = catalogItems()[key];
         var count = itemCount(B, key);
-        setPrompt(d, l1i, item.desc + ' X' + count, warn ? COL.gold : COL.text, count > 0 ? COL.gold : COL.muted);
+        setPrompt(d, l1i, (item ? item.desc : '') + ' X' + count, warn ? COL.gold : COL.text, count > 0 ? COL.gold : COL.muted);
       } else {
         setPrompt(d, l1i, 'RETURN TO COMMAND LIST.', warn ? COL.gold : COL.text, COL.muted);
       }
@@ -2539,7 +2611,10 @@
       var actName = '';
       if (d.pending) {
         if (d.pending.action === 'attack') actName = 'ATTACK';
-        else if (d.pending.action === 'item') actName = ITEMS[d.pending.item] ? ITEMS[d.pending.item].short : 'ITEM';
+        else if (d.pending.action === 'item') {
+          var pitem = catalogItems()[d.pending.item];
+          actName = pitem ? pitem.short : 'ITEM';
+        }
         else if (d.pending.action === 'skill') {
           var ab2 = abilityDef(h.id, d.pending.skill);
           actName = ab2 ? ab2.short : 'SKILL';
@@ -2579,7 +2654,7 @@
   function makeUI(B, finish) {
     var d = {
       battle: B, finish: typeof finish === 'function' ? finish : null,
-      map: B.map || 'village',
+      map: B.theme || B.map || 'village',
       phase: B.result ? 'result' : 'command',
       stage: B.result ? null : 'menu',
       active: firstLivingHeroIndex(B),
@@ -2665,7 +2740,7 @@
   function activateAbility(d, abilityId) {
     var B = d.battle;
     var h = B.heroes[d.active];
-    var ab = ABILITY_INDEX[abilityId];
+    var ab = catalogModel().abilityById[abilityId];
     if (!h || !ab) return;
     var check = canUseAbility(B, h, ab);
     if (!check.ok) {
@@ -3068,7 +3143,7 @@
       return;
     }
     if (d.stage === 'item') {
-      var totalI = ITEM_KEYS.length + 1;
+      var totalI = catalogItemKeys().length + 1;
       if (k === 'up') {
         d.itemIndex = (d.itemIndex - 1 + totalI) % totalI;
         d.hint = null; setCommandMessage(d);
@@ -3078,10 +3153,11 @@
       } else if (k === 'b') {
         d.stage = 'menu'; d.menuIndex = 4; d.hint = null; setCommandMessage(d);
       } else if (k === 'a') {
-        if (d.itemIndex >= ITEM_KEYS.length) {
+        var itemKeys = catalogItemKeys();
+        if (d.itemIndex >= itemKeys.length) {
           d.stage = 'menu'; d.menuIndex = 4; d.hint = null; setCommandMessage(d);
         } else {
-          activateItem(d, ITEM_KEYS[d.itemIndex]);
+          activateItem(d, itemKeys[d.itemIndex]);
         }
       }
       return;
@@ -3660,7 +3736,8 @@
   }
 
   function drawFallbackFoe(g, id, x, y, pose, t) {
-    var d = ENEMIES[id] || ENEMIES.slime;
+    var E = catalogEnemies();
+    var d = E[id] || E[Object.keys(E)[0]] || { height: 28 };
     var h = Math.min(40, d.height || 28);
     var w = Math.min(44, Math.max(16, h));
     var bob = pose === 'idle' ? Math.round(Math.sin(t * 3 + x) * 0.8) : 0;
@@ -3691,7 +3768,7 @@
   }
 
   function drawFallbackHero(g, id, x, y, pose) {
-    var def = HERO_DEFS[id] || HERO_DEFS.aldric;
+    var def = defaultHeroDef(id);
     var hi = pose === 'hit' ? '#fff8d0' : def.color;
     if (pose === 'down') {
       rect(g, x - 10, y - 6, 20, 4, '#07101f');
@@ -4126,12 +4203,14 @@
 
   function drawItemList(g, d, t) {
     var sel = d.itemIndex;
-    for (var i = 0; i < ITEM_KEYS.length; i++) {
+    var itemKeys = catalogItemKeys();
+    var items = catalogItems();
+    for (var i = 0; i < itemKeys.length; i++) {
       var y = 168 + i * 9;
-      var key = ITEM_KEYS[i];
+      var key = itemKeys[i];
       var count = itemCount(d.battle, key);
       var isSel = i === sel;
-      var label = ITEMS[key].short + ' X' + count;
+      var label = (items[key] ? items[key].short : String(key).toUpperCase()) + ' X' + count;
       var col = isSel ? (count > 0 ? '#fff2b0' : COL.orange) : (count > 0 ? COL.text : COL.dim);
       txt(g, clip(label, 12), LIST_X, y, col);
       if (isSel) {
@@ -4139,9 +4218,9 @@
         drawCursorGlyph(g, LIST_PTR_X, y - 1 + bob, '#ffd35a');
       }
     }
-    var by = 168 + ITEM_KEYS.length * 9;
-    txt(g, 'BACK', LIST_X, by, sel === ITEM_KEYS.length ? '#fff2b0' : COL.muted);
-    if (sel === ITEM_KEYS.length) {
+    var by = 168 + itemKeys.length * 9;
+    txt(g, 'BACK', LIST_X, by, sel === itemKeys.length ? '#fff2b0' : COL.muted);
+    if (sel === itemKeys.length) {
       var bob2 = Math.round(Math.sin(t * 6) * 0.8);
       drawCursorGlyph(g, LIST_PTR_X, by - 1 + bob2, '#ffd35a');
     }
@@ -4257,7 +4336,8 @@
     if (r.status === 'victory') {
       centerTextIn(g, 'VICTORY!', cx, y + 8, COL.gold);
       centerTextIn(g, 'XP +' + r.xp + '  GOLD +' + r.gold, cx, y + 29, COL.goldHi);
-      var dropLabel = r.drop && ITEMS[r.drop] ? ITEMS[r.drop].name : 'NONE';
+      var dropItem = r.drop ? catalogItems()[r.drop] : null;
+      var dropLabel = dropItem ? dropItem.name : 'NONE';
       centerTextIn(g, 'DROP: ' + dropLabel, cx, y + 40, r.drop ? COL.cyan : COL.muted);
     } else if (r.status === 'defeat') {
       centerTextIn(g, 'DEFEAT...', cx, y + 8, COL.red);

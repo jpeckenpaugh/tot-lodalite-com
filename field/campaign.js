@@ -1,25 +1,22 @@
-/* Tower of Tides — full adventure campaign controller.
-   Classic script. Uses the shared 256 x 240 picture and the shared
-   RPG / WorldMap / Town / AdventureFight contracts. */
+/* Tower of Tides — generic campaign controller.
+   Classic script. Loads a content book and drives maps, events, battles,
+   saves and menus from the shared Book / Atlas contract. */
 (function () {
   'use strict';
 
   var W = 256;
   var H = 240;
   var TS = 16;
-  var SAVE_KEY = 'tot-adventure-v1';
+  var SAVE_VERSION = 1;
+  var SAVE_PREFIX = 'tot-island-v1:';
+  var LEGACY_SAVE_KEY = 'tot-adventure-v1';
   var STEP_TIME = 0.16;
   var TYPE_SPEED = 36;
   var BEAM_RAMP = 1.1;
   var BEAM_TOTAL = 2.2;
-
-  var SPAWN = { x: 12, y: 24, facing: 'up' };
-  var MAREN = { x: 12, y: 14 };
-  var TOWER_DOOR = { x: 12, y: 5 };
-  var FIELD_WORLD_W = 32 * TS;
-  var FIELD_WORLD_H = 34 * TS;
-  var VIEW_W = 256;
-  var VIEW_H = 240;
+  var ARRIVAL_GRACE = 2;
+  var BATTLE_GRACE = 3;
+  var WALK_STEP_GRACE = 2;
 
   var DIRS = {
     up: { dx: 0, dy: -1 },
@@ -28,54 +25,13 @@
     right: { dx: 1, dy: 0 }
   };
   var KEY_DIRS = {
-    ArrowUp: 'up',
-    KeyW: 'up',
-    ArrowDown: 'down',
-    KeyS: 'down',
-    ArrowLeft: 'left',
-    KeyA: 'left',
-    ArrowRight: 'right',
-    KeyD: 'right'
+    ArrowUp: 'up', KeyW: 'up',
+    ArrowDown: 'down', KeyS: 'down',
+    ArrowLeft: 'left', KeyA: 'left',
+    ArrowRight: 'right', KeyD: 'right'
   };
   var STAGES = { arrive: true, accepted: true, return: true, done: true };
-  var MAPS = { village: true, wild: true, f1: true, f2: true, f3: true, f4: true, f5: true };
-  var TERRAIN = { wall: true, floor: true, woods: true, road: true };
-
-  var HERO_VIS = {
-    aldric: { name: 'ALDRIC', cls: 'WARRIOR', color: '#d94a3d', hi: '#ff8064', lo: '#8e2a2e' },
-    mira: { name: 'MIRA', cls: 'MONK', color: '#4fbd68', hi: '#93e88f', lo: '#276c46' },
-    orin: { name: 'ORIN', cls: 'MAGE', color: '#8f58e3', hi: '#c79cff', lo: '#512e8d' },
-    rowan: { name: 'ROWAN', cls: 'ARCHER', color: '#eab040', hi: '#ffe58c', lo: '#966222' }
-  };
-
-  var ITEM_NAMES = {
-    potion: 'POTION',
-    greater: 'GREATER POTION',
-    ether: 'ETHER',
-    antidote: 'ANTIDOTE',
-    leaf: 'PHOENIX LEAF'
-  };
-
-  var VILLAGE_DOORS = {
-    '7,13': {
-      kind: 'west',
-      title: 'WEST HOUSE',
-      options: [{ label: 'INN', kind: 'inn' }, { label: 'TEMPLE', kind: 'temple' }]
-    },
-    '17,13': {
-      kind: 'east',
-      title: 'EAST HOUSE',
-      options: [{ label: 'SMITH', kind: 'smith' }, { label: 'SHOP', kind: 'shop' }]
-    },
-    '12,5': { kind: 'tower', title: 'TOWER', options: [] }
-  };
-
-  var NPC_DEFS = [
-    { id: 'fisher', name: 'FISHER', x: 10, y: 20, facing: 'right', style: 'fisher', phase: 0.3 },
-    { id: 'scholar', name: 'SCHOLAR', x: 13, y: 11, facing: 'down', style: 'scholar', phase: 1.7 },
-    { id: 'traveler', name: 'TRAVELER', x: 8, y: 16, facing: 'right', style: 'traveler', phase: 2.9 },
-    { id: 'tavern', name: 'TAVERN KEEPER', x: 15, y: 17, facing: 'down', style: 'tavern', phase: 4.1 }
-  ];
+  var SERVICES = { inn: true, shop: true, smith: true, temple: true, tavern: true };
 
   var canvas = document.getElementById('game');
   var ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
@@ -83,7 +39,7 @@
   var stageEl = document.getElementById('stage');
   var controls = document.getElementById('touch-controls');
 
-  /* Game state. g is the shared plain mutable contract object. */
+  /* Shared mutable campaign state plus controller locals used by the harness. */
   var g = null;
   var mode = 'title';
   var move = null;
@@ -96,28 +52,36 @@
   var titleChoice = 1;
   var hasSave = false;
   var saveProblem = null;
+  var legacyProblem = null;
+  var pendingLegacy = null;
   var menuReturn = 'field';
   var townKind = null;
   var townToken = 0;
   var fightToken = 0;
   var activeFight = null;
   var lastReward = { xp: 0, gold: 0 };
-  var tideReward = { xp: 0, gold: 0 };
-  var doneLineIndex = 0;
-  var wildCooldown = 4;
-  var wildFightsLeft = 3;
   var beamElapsed = 0;
   var nowSec = 0;
   var lastNow = null;
-
-  /* Mirrors FieldArt's internal follow camera so village NPCs stay anchored. */
-  var fieldCam = { x: 0, y: 0, init: false, lastT: 0, lastFootX: 0, lastFootY: 0 };
+  var loading = true;
+  var loadError = '';
+  var bookReady = false;
+  var effectQueue = null;
+  var effectDone = null;
+  var effectSpeaker = '';
+  var encounterGrace = ARRIVAL_GRACE;
+  var encounterCooldown = 0;
+  var pendingBattleQueue = null;
+  var pendingBattleRest = null;
+  var pendingBattleAfter = null;
 
   /* Input state. */
   var presses = [];
   var bufferedDir = null;
-  var blockHeldMove = false;
+  var blockHeldMove = true;
   var pointerTokens = {};
+  var heldKeys = {};
+  var fightArmed = true;
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
 
@@ -132,44 +96,1002 @@
     return n;
   }
 
-  function fallbackNewGame() {
+  function isPlainObject(v) {
+    return !!v && typeof v === 'object' && !Array.isArray(v);
+  }
+
+  function cloneData(v) {
+    if (v === null || typeof v !== 'object') return v;
+    try { return JSON.parse(JSON.stringify(v)); } catch (err) { return null; }
+  }
+
+  function own(obj, key) {
+    return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
+  }
+
+  function mod(a, n) { return ((a % n) + n) % n; }
+
+  /* ------------------------------------------------------------------ *
+   * Content book and shared Atlas access (loader.js guarantees both)
+   * ------------------------------------------------------------------ */
+  function book() {
+    var b = window.Book;
+    return isPlainObject(b) ? b : null;
+  }
+
+  function manifestOf() {
+    var b = book();
+    return b && isPlainObject(b.manifest) ? b.manifest : null;
+  }
+
+  function mapOf(mapId) {
+    var b = book();
+    if (!b || !isPlainObject(b.maps)) return null;
+    var m = b.maps[mapId];
+    return isPlainObject(m) ? m : null;
+  }
+
+  function atlasTest(gg, when) {
+    var A = window.Atlas;
+    if (A && typeof A.test === 'function') return !!A.test(gg, when);
+    return true;
+  }
+
+  function atlasTile(gg, x, y) {
+    var A = window.Atlas;
+    var t = A && typeof A.tile === 'function' ? A.tile(gg, x, y) : null;
+    return isPlainObject(t) ? t : { art: 'void', walk: false };
+  }
+
+  function atlasEvents(gg) {
+    var A = window.Atlas;
+    var list = A && typeof A.events === 'function' ? A.events(gg) : null;
+    return Array.isArray(list) ? list : [];
+  }
+
+  function atlasSpawn(mapId, name) {
+    var A = window.Atlas;
+    var p = A && typeof A.spawn === 'function' ? A.spawn(mapId, name) : null;
+    if (!isPlainObject(p)) return null;
+    var px = Number(p.x);
+    var py = Number(p.y);
+    if (!isFinite(px) || !isFinite(py)) return null;
     return {
-      map: 'village',
-      x: 12,
-      y: 24,
-      facing: 'up',
-      stage: 'arrive',
-      flags: {},
-      rng: 12345,
-      gold: 0,
-      xp: 0,
-      level: 1,
-      items: { potion: 3, greater: 0, ether: 1, antidote: 0, leaf: 1 },
-      heroes: [
-        { id: 'aldric', name: 'ALDRIC', hp: 40, maxHp: 40, mp: 0, maxMp: 0, str: 9, def: 8, mag: 1, agi: 3 },
-        { id: 'mira', name: 'MIRA', hp: 30, maxHp: 30, mp: 20, maxMp: 20, str: 5, def: 4, mag: 8, agi: 6 },
-        { id: 'orin', name: 'ORIN', hp: 20, maxHp: 20, mp: 30, maxMp: 30, str: 2, def: 2, mag: 10, agi: 5 },
-        { id: 'rowan', name: 'ROWAN', hp: 28, maxHp: 28, mp: 0, maxMp: 0, str: 7, def: 4, mag: 2, agi: 9 }
-      ]
+      x: Math.floor(px),
+      y: Math.floor(py),
+      facing: DIRS[p.facing] ? p.facing : 'down'
+    };
+  }
+
+  function spawnOrFallback(mapId, name) {
+    var pt = atlasSpawn(mapId, name);
+    if (pt) return pt;
+    var mf = manifestOf();
+    if (mf && isPlainObject(mf.entry) && mf.entry.map === mapId) {
+      pt = atlasSpawn(mapId, mf.entry.spawn);
+      if (pt) return pt;
+    }
+    if (mf && isPlainObject(mf.recovery) && mf.recovery.map === mapId) {
+      pt = atlasSpawn(mapId, mf.recovery.spawn);
+      if (pt) return pt;
+    }
+    return null;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Save data, safe placement and legacy migration
+   * ------------------------------------------------------------------ */
+  function fallbackGameFromCatalog() {
+    var b = book();
+    var cat = b && isPlainObject(b.catalog) ? b.catalog : {};
+    var items = {};
+    var k;
+    if (isPlainObject(cat.startingItems)) {
+      for (k in cat.startingItems) {
+        if (own(cat.startingItems, k)) items[k] = toInt(cat.startingItems[k], 0, 999, 0);
+      }
+    }
+    var heroes = [];
+    var list = Array.isArray(cat.heroes) ? cat.heroes : [];
+    for (var i = 0; i < list.length; i++) {
+      var h = list[i];
+      if (!isPlainObject(h)) continue;
+      var hp = toInt(h.hp, 1, 99999, 1);
+      var mp = toInt(h.mp, 0, 99999, 0);
+      heroes.push({
+        id: String(h.id || ''), name: String(h.name || h.id || 'HERO'), cls: String(h.cls || ''),
+        level: 1, hp: hp, maxHp: hp, mp: mp, maxMp: mp,
+        str: toInt(h.str, 0, 9999, 1), def: toInt(h.def, 0, 9999, 1),
+        mag: toInt(h.mag, 0, 9999, 1), agi: toInt(h.agi, 0, 9999, 1),
+        poison: false, equip: { weapon: null, armor: null, accessory: null }, abilities: []
+      });
+    }
+    return {
+      map: '', x: 0, y: 0, facing: 'down', stage: 'arrive',
+      flags: {}, won: {}, rng: 12345, gold: 0, xp: 0, level: 1,
+      items: items, gear: {}, heroes: heroes
     };
   }
 
   function freshGame() {
     var RPG = window.RPG;
+    var made = null;
     if (RPG && typeof RPG.newGame === 'function') {
-      var made = RPG.newGame();
-      if (made && typeof made === 'object') return made;
+      try { made = RPG.newGame(); } catch (err) { made = null; }
     }
-    return fallbackNewGame();
+    if (!isPlainObject(made)) made = fallbackGameFromCatalog();
+    if (!isPlainObject(made.flags)) made.flags = {};
+    if (!isPlainObject(made.won)) made.won = {};
+    if (!isPlainObject(made.items)) made.items = {};
+    if (!Array.isArray(made.heroes)) made.heroes = fallbackGameFromCatalog().heroes;
+    if (typeof made.stage !== 'string') made.stage = 'arrive';
+    if (!isFinite(Number(made.rng))) made.rng = 12345;
+    made.gold = toInt(made.gold, 0, 999999999, 0);
+    made.xp = toInt(made.xp, 0, 999999999, 0);
+    made.level = toInt(made.level, 1, 999, 1);
+    return made;
   }
 
-  function restorePartyFallback() {
-    if (!g || !Array.isArray(g.heroes)) return;
+  function newGameState() {
+    var ng = freshGame();
+    var mf = manifestOf();
+    var entry = mf && isPlainObject(mf.entry) ? mf.entry : null;
+    var rec = mf && isPlainObject(mf.recovery) ? mf.recovery : null;
+    var map = entry && mapOf(entry.map) ? entry.map : (rec && mapOf(rec.map) ? rec.map : firstMapId());
+    ng.map = map;
+    ng.flags = {};
+    ng.won = {};
+    ng.stage = 'arrive';
+    var spawnName = entry && entry.map === map ? entry.spawn : (rec && rec.map === map ? rec.spawn : '');
+    var sp = spawnOrFallback(map, spawnName) || { x: 0, y: 0, facing: 'down' };
+    ng.x = sp.x;
+    ng.y = sp.y;
+    ng.facing = sp.facing;
+    var md = mapOf(map);
+    ng.theme = md && typeof md.theme === 'string' ? md.theme : '';
+    return ng;
+  }
+
+  function firstMapId() {
+    var b = book();
+    if (!b || !isPlainObject(b.maps)) return '';
+    for (var k in b.maps) if (own(b.maps, k)) return k;
+    return '';
+  }
+
+  function saveKey() {
+    var mf = manifestOf();
+    return SAVE_PREFIX + (mf && mf.id ? mf.id : 'default');
+  }
+
+  function storageGet(key) {
+    try {
+      if (!window.localStorage) return null;
+      return window.localStorage.getItem(key);
+    } catch (err) { return null; }
+  }
+
+  function storageSet(key, value) {
+    try {
+      if (!window.localStorage) return false;
+      window.localStorage.setItem(key, value);
+      return true;
+    } catch (err) { return false; }
+  }
+
+  function storageRemove(key) {
+    try {
+      if (window.localStorage) window.localStorage.removeItem(key);
+    } catch (err) { /* ignore */ }
+  }
+
+  function readJsonKey(key) {
+    var raw = storageGet(key);
+    if (raw === null || raw === undefined || raw === '') return { status: 'none' };
+    var parsed;
+    try { parsed = JSON.parse(raw); } catch (err) { return { status: 'invalid' }; }
+    if (!isPlainObject(parsed)) return { status: 'invalid' };
+    return { status: 'ok', data: parsed };
+  }
+
+  function isIntAtLeast(v, min) {
+    return typeof v === 'number' && isFinite(v) && v === Math.floor(v) && v >= min;
+  }
+
+  function validSavePayload(d) {
+    if (!isPlainObject(d)) return false;
+    if (typeof d.map !== 'string' || !d.map) return false;
+    if (typeof d.x !== 'number' || !isFinite(d.x)) return false;
+    if (typeof d.y !== 'number' || !isFinite(d.y)) return false;
+    if (d.flags !== undefined && !isPlainObject(d.flags)) return false;
+    if (d.won !== undefined && !isPlainObject(d.won)) return false;
+    if (d.items !== undefined && !isPlainObject(d.items)) return false;
+    if (!Array.isArray(d.heroes) || !d.heroes.length) return false;
+    return true;
+  }
+
+  function inspectCampaignSave() {
+    var info = readJsonKey(saveKey());
+    if (info.status !== 'ok') return info;
+    var d = info.data;
+    if (!own(d, 'v')) return { status: 'invalid' };
+    if (d.v !== SAVE_VERSION) return { status: 'unsupported' };
+    var mf = manifestOf();
+    if (own(d, 'campaign') && mf && d.campaign !== mf.id) return { status: 'invalid' };
+    if (!validSavePayload(d)) return { status: 'invalid' };
+    return { status: 'ok', data: d };
+  }
+
+  function legacyRulesActive(mf) {
+    if (!mf || !isPlainObject(mf.legacy)) return false;
+    for (var k in mf.legacy) if (own(mf.legacy, k)) return true;
+    return false;
+  }
+
+  function inspectLegacySave() {
+    if (!legacyRulesActive(manifestOf())) return { status: 'none' };
+    var info = readJsonKey(LEGACY_SAVE_KEY);
+    if (info.status !== 'ok') return info;
+    var d = info.data;
+    if (!own(d, 'v')) return { status: 'invalid' };
+    if (d.v !== 1) return { status: 'unsupported' };
+    if (!validSavePayload(d)) return { status: 'invalid' };
+    return { status: 'ok', data: d };
+  }
+
+  function normalizeReward(raw) {
+    if (!isPlainObject(raw)) return { xp: 0, gold: 0 };
+    return {
+      xp: Math.max(0, toInt(raw.xp, 0, 9999999, 0)),
+      gold: Math.max(0, toInt(raw.gold, 0, 9999999, 0))
+    };
+  }
+
+  function normalizeHero(base, src) {
+    if (!isPlainObject(base)) base = { id: '', name: 'HERO', hp: 1, maxHp: 1, mp: 0, maxMp: 0, str: 1, def: 1, mag: 1, agi: 1 };
+    var out = {};
+    var k;
+    for (k in base) {
+      if (own(base, k)) out[k] = cloneData(base[k]);
+    }
+    if (isPlainObject(src)) {
+      for (k in src) {
+        if (!own(src, k) || k === 'id') continue;
+        var v = src[k];
+        if (typeof v === 'string' || typeof v === 'boolean') out[k] = v;
+        else if (typeof v === 'number' && isFinite(v)) out[k] = v;
+        else if (v && typeof v === 'object') out[k] = cloneData(v);
+      }
+    }
+    out.id = base.id;
+    out.maxHp = toInt(out.maxHp, 1, 99999, 1);
+    out.maxMp = toInt(out.maxMp, 0, 99999, 0);
+    out.hp = toInt(out.hp, 0, out.maxHp, out.maxHp);
+    out.mp = toInt(out.mp, 0, out.maxMp, out.maxMp);
+    out.str = toInt(out.str, 0, 9999, toInt(base.str, 0, 9999, 1));
+    out.def = toInt(out.def, 0, 9999, toInt(base.def, 0, 9999, 1));
+    out.mag = toInt(out.mag, 0, 9999, toInt(base.mag, 0, 9999, 1));
+    out.agi = toInt(out.agi, 0, 9999, toInt(base.agi, 0, 9999, 1));
+    return out;
+  }
+
+  function baseStateFromSave(src) {
+    var base = freshGame();
+    var out = base;
+    var k;
+
+    out.map = (typeof src.map === 'string' && mapOf(src.map)) ? src.map : '';
+    out.stage = typeof src.stage === 'string' && src.stage ? src.stage : 'arrive';
+    out.facing = DIRS[src.facing] ? src.facing : 'down';
+    out.x = toInt(src.x, null, null, 0);
+    out.y = toInt(src.y, null, null, 0);
+
+    out.rng = (typeof src.rng === 'number' && isFinite(src.rng) && src.rng >= 0) ? src.rng : toInt(base.rng, 0, 4294967295, 12345);
+    out.gold = toInt(src.gold, 0, 999999999, toInt(base.gold, 0, 999999999, 0));
+    out.xp = toInt(src.xp, 0, 999999999, toInt(base.xp, 0, 999999999, 0));
+    out.level = toInt(src.level, 1, 999, toInt(base.level, 1, 999, 1));
+
+    out.flags = {};
+    if (isPlainObject(src.flags)) {
+      for (k in src.flags) {
+        if (!own(src.flags, k)) continue;
+        var fv = src.flags[k];
+        if (typeof fv === 'boolean' || typeof fv === 'number' || typeof fv === 'string') out.flags[k] = fv;
+      }
+    }
+
+    out.won = {};
+    if (isPlainObject(src.won)) {
+      for (k in src.won) {
+        if (!own(src.won, k)) continue;
+        if (src.won[k]) out.won[k] = true;
+      }
+    }
+
+    var baseItems = isPlainObject(base.items) ? base.items : fallbackGameFromCatalog().items;
+    out.items = {};
+    for (k in baseItems) {
+      if (own(baseItems, k)) out.items[k] = toInt(baseItems[k], 0, 999, 0);
+    }
+    if (isPlainObject(src.items)) {
+      for (k in src.items) {
+        if (!own(src.items, k)) continue;
+        out.items[k] = toInt(src.items[k], 0, 999999, toInt(out.items[k], 0, 999, 0));
+      }
+    }
+
+    var baseHeroes = Array.isArray(base.heroes) ? base.heroes : fallbackGameFromCatalog().heroes;
+    out.heroes = [];
+    for (var i = 0; i < baseHeroes.length; i++) {
+      var bh = baseHeroes[i];
+      var saved = null;
+      if (Array.isArray(src.heroes)) {
+        for (var j = 0; j < src.heroes.length; j++) {
+          if (isPlainObject(src.heroes[j]) && src.heroes[j].id === bh.id) { saved = src.heroes[j]; break; }
+        }
+        if (!saved && isPlainObject(src.heroes[i])) saved = src.heroes[i];
+      }
+      out.heroes.push(normalizeHero(bh, saved));
+    }
+
+    var known = {
+      v: true, campaign: true, map: true, x: true, y: true, facing: true, stage: true,
+      flags: true, won: true, rng: true, gold: true, xp: true, level: true,
+      items: true, heroes: true, theme: true, tideReward: true
+    };
+    for (k in src) {
+      if (!own(src, k) || known[k]) continue;
+      var extra = src[k];
+      if (extra === null || typeof extra !== 'object') {
+        if (typeof extra === 'string' || typeof extra === 'boolean' || (typeof extra === 'number' && isFinite(extra))) out[k] = extra;
+      } else {
+        var copied = cloneData(extra);
+        if (copied !== null) out[k] = copied;
+      }
+    }
+    if (own(src, 'tideReward') && isPlainObject(src.tideReward)) out.tideReward = normalizeReward(src.tideReward);
+    return out;
+  }
+
+  function tileWalkAt(obj, x, y) {
+    if (!obj || typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) return false;
+    if (x !== Math.floor(x) || y !== Math.floor(y)) return false;
+    var t = atlasTile(obj, x, y);
+    return !!(t && t.walk === true);
+  }
+
+  function mapFallbackSpawns(mapId) {
+    var names = [];
+    var map = mapOf(mapId);
+    var mf = manifestOf();
+    if (map && isPlainObject(map.spawns)) {
+      if (mf && mf.entry && mf.entry.map === mapId && typeof mf.entry.spawn === 'string') names.push(mf.entry.spawn);
+      if (mf && mf.recovery && mf.recovery.map === mapId && typeof mf.recovery.spawn === 'string') names.push(mf.recovery.spawn);
+      for (var k in map.spawns) if (own(map.spawns, k)) names.push(k);
+    }
+    return names;
+  }
+
+  function placeSafely(out, fromX, fromY, facing, keepFacingIfValid) {
+    var map = mapOf(out.map);
+    if (!map) return;
+    var fx = Math.floor(Number(fromX));
+    var fy = Math.floor(Number(fromY));
+    var ok = false;
+    if (isFinite(fx) && isFinite(fy) && fx === Number(fromX) && fy === Number(fromY)) {
+      if (tileWalkAt(out, fx, fy)) {
+        out.x = fx; out.y = fy;
+        out.facing = DIRS[facing] ? facing : 'down';
+        ok = true;
+      } else {
+        /* Search the nearest walkable tile without crossing blocked terrain. */
+        for (var r = 1; r <= 12 && !ok; r++) {
+          for (var dy = -r; dy <= r && !ok; dy++) {
+            for (var dx = -r; dx <= r && !ok; dx++) {
+              if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+              if (tileWalkAt(out, Math.floor(fromX) + dx, Math.floor(fromY) + dy)) {
+                out.x = Math.floor(fromX) + dx;
+                out.y = Math.floor(fromY) + dy;
+                out.facing = DIRS[facing] ? facing : 'down';
+                ok = true;
+              }
+            }
+          }
+        }
+      }
+    }
+    if (!ok) {
+      var names = mapFallbackSpawns(out.map);
+      for (var i = 0; i < names.length && !ok; i++) {
+        var sp = atlasSpawn(out.map, names[i]);
+        if (sp && tileWalkAt(out, sp.x, sp.y)) {
+          out.x = sp.x; out.y = sp.y;
+          out.facing = DIRS[facing] ? facing : sp.facing;
+          ok = true;
+        }
+      }
+    }
+    if (!ok) {
+      if (isPlainObject(map.spawns)) {
+        for (var key in map.spawns) {
+          if (!own(map.spawns, key)) continue;
+          var raw = map.spawns[key];
+          if (!isPlainObject(raw)) continue;
+          var sx = toInt(raw.x, null, null, 0), sy = toInt(raw.y, null, null, 0);
+          if (tileWalkAt(out, sx, sy)) {
+            out.x = sx; out.y = sy;
+            out.facing = DIRS[facing] ? facing : (DIRS[raw.facing] ? raw.facing : 'down');
+            ok = true; break;
+          }
+        }
+      }
+    }
+    if (!ok) {
+      var rows = map.rows || [];
+      for (var ty = 0; ty < rows.length && !ok; ty++) {
+        var row = String(rows[ty] || '');
+        for (var tx = 0; tx < row.length && !ok; tx++) {
+          if (tileWalkAt(out, tx, ty)) {
+            out.x = tx; out.y = ty; out.facing = DIRS[facing] ? facing : 'down'; ok = true;
+          }
+        }
+      }
+    }
+    if (!ok) {
+      out.x = toInt(out.x, 0, null, 0);
+      out.y = toInt(out.y, 0, null, 0);
+    }
+  }
+
+  function normalizeCampaignData(src) {
+    if (!isPlainObject(src)) return null;
+    var out = baseStateFromSave(src);
+    var mf = manifestOf();
+    var hadMap = !!out.map;
+    if (!hadMap) {
+      if (mf && mf.entry && mapOf(mf.entry.map)) out.map = mf.entry.map;
+      else if (mf && mf.recovery && mapOf(mf.recovery.map)) out.map = mf.recovery.map;
+      else out.map = firstMapId();
+    }
+    var md = mapOf(out.map);
+    out.theme = md && typeof md.theme === 'string' ? md.theme : '';
+    if (!hadMap) {
+      var spawnName = (mf && mf.entry && mf.entry.map === out.map && typeof mf.entry.spawn === 'string') ? mf.entry.spawn : '';
+      var sp = spawnOrFallback(out.map, spawnName) || { x: 0, y: 0, facing: 'down' };
+      out.x = sp.x;
+      out.y = sp.y;
+      out.facing = sp.facing;
+      placeSafely(out, out.x, out.y, out.facing, false);
+    } else {
+      placeSafely(out, out.x, out.y, out.facing, false);
+    }
+    return out;
+  }
+
+  function scanCondition(when, info) {
+    if (!isPlainObject(when)) return;
+    if (own(when, 'flag') && when.flag) info.flagKeys[when.flag] = true;
+    if (own(when, 'unset') && when.unset) info.flagKeys[when.unset] = true;
+    if (own(when, 'item') && when.item) info.itemKeys[when.item] = true;
+    if (own(when, 'won') && when.won) info.wonKeys[when.won] = true;
+    if (own(when, 'notWon') && when.notWon) info.wonKeys[when.notWon] = true;
+  }
+
+  function scanEffects(list, info) {
+    if (!Array.isArray(list)) return;
+    for (var i = 0; i < list.length; i++) {
+      var eff = list[i];
+      if (!isPlainObject(eff)) continue;
+      if (own(eff, 'set') && typeof eff.set === 'string') info.flagKeys[eff.set] = true;
+      if (own(eff, 'give') && typeof eff.give === 'string') info.itemKeys[eff.give] = true;
+      if (own(eff, 'take') && typeof eff.take === 'string') info.itemKeys[eff.take] = true;
+      if (own(eff, 'battle') && isPlainObject(eff.battle)) {
+        if (typeof eff.battle.id === 'string' && eff.battle.id) {
+          info.battleIds[eff.battle.id] = true;
+          info.wonKeys[eff.battle.id] = true;
+        }
+      }
+    }
+  }
+
+  function scanEvent(ev, info) {
+    if (!isPlainObject(ev)) return;
+    scanCondition(ev.when, info);
+    if (Array.isArray(ev.cases)) {
+      for (var i = 0; i < ev.cases.length; i++) {
+        var c = ev.cases[i];
+        if (!isPlainObject(c)) continue;
+        scanCondition(c.when, info);
+        scanEffects(c.effects, info);
+      }
+    }
+    if (Array.isArray(ev.effects)) scanEffects(ev.effects, info);
+  }
+
+  function collectContentInfo() {
+    var info = { flagKeys: {}, itemKeys: {}, wonKeys: {}, battleIds: {} };
+    var b = book();
+    if (!b || !isPlainObject(b.maps)) return info;
+    for (var mid in b.maps) {
+      if (!own(b.maps, mid)) continue;
+      var map = b.maps[mid];
+      if (!isPlainObject(map)) continue;
+      var evs = Array.isArray(map.events) ? map.events : [];
+      for (var i = 0; i < evs.length; i++) scanEvent(evs[i], info);
+      var builds = Array.isArray(map.buildings) ? map.buildings : [];
+      for (var j = 0; j < builds.length; j++) {
+        var inst = builds[j];
+        if (!isPlainObject(inst)) continue;
+        scanEvent(inst, info);
+        if (Array.isArray(inst.cases)) {
+          for (var c = 0; c < inst.cases.length; c++) {
+            if (!isPlainObject(inst.cases[c])) continue;
+            scanCondition(inst.cases[c].when, info);
+            scanEffects(inst.cases[c].effects, info);
+          }
+        }
+      }
+      var ovs = Array.isArray(map.overlays) ? map.overlays : [];
+      for (var o = 0; o < ovs.length; o++) if (isPlainObject(ovs[o])) scanCondition(ovs[o].when, info);
+    }
+    return info;
+  }
+
+  function legacyDest(src, mf) {
+    if (!legacyRulesActive(mf)) return null;
+    var legacy = mf.legacy;
+    var oldMap = src && typeof src.map === 'string' ? src.map : '';
+    var entry = oldMap && own(legacy, oldMap) ? legacy[oldMap] : null;
+    if (typeof entry === 'string' && entry) {
+      if (!mapOf(entry)) return null;
+      return { map: entry, spawn: '', explicit: true };
+    }
+    if (isPlainObject(entry)) {
+      var to = typeof entry.map === 'string' ? entry.map : (typeof entry.to === 'string' ? entry.to : '');
+      if (!to || !mapOf(to)) return null;
+      return { map: to, spawn: typeof entry.spawn === 'string' ? entry.spawn : '', explicit: true };
+    }
+    if (oldMap && mapOf(oldMap)) return { map: oldMap, spawn: '', explicit: false };
+    return null;
+  }
+
+  function migrateLegacyData(src) {
+    if (!isPlainObject(src)) return { ok: false };
+    var mf = manifestOf();
+    var dest = legacyDest(src, mf);
+    if (!dest) return { ok: false };
+    var out = baseStateFromSave(src);
+    out.map = dest.map;
+    if (out.stage === 'arrive' || out.stage === 'accepted' || out.stage === 'return' || out.stage === 'done') {
+      /* keep the legacy stage name */
+    }
+    var legacy = mf && isPlainObject(mf.legacy) ? mf.legacy : {};
+    if (isPlainObject(legacy.stages) && typeof legacy.stages[out.stage] === 'string') out.stage = legacy.stages[out.stage];
+    var info = collectContentInfo();
+    var flagMap = isPlainObject(legacy.flags) ? legacy.flags : null;
+    var itemMap = isPlainObject(legacy.items) ? legacy.items : null;
+    var wonMap = isPlainObject(legacy.won) ? legacy.won : null;
+    var srcFlags = isPlainObject(src.flags) ? src.flags : {};
+    var srcItems = isPlainObject(src.items) ? src.items : {};
+    for (var k in srcFlags) {
+      if (!own(srcFlags, k)) continue;
+      var val = srcFlags[k];
+      if (!val) continue;
+      var mappedFlag = (flagMap && own(flagMap, k) && typeof flagMap[k] === 'string') ? flagMap[k] : '';
+      if (mappedFlag) {
+        out.flags[mappedFlag] = true;
+        if (mappedFlag !== k) delete out.flags[k];
+      }
+      if (itemMap && own(itemMap, k) && typeof itemMap[k] === 'string') {
+        var mi = itemMap[k];
+        out.items[mi] = toInt(out.items[mi], 0, 999, 0) + (typeof val === 'number' ? Math.max(1, toInt(val, 1, 9, 1)) : 1);
+      }
+      var isFlagKey = !!info.flagKeys[k];
+      var isItemKey = !!info.itemKeys[k];
+      var isWonKey = !!info.wonKeys[k] || !!info.battleIds[k];
+      if (isItemKey && !isFlagKey && !mappedFlag && !(Number(out.items[k]) > 0)) {
+        var qty = typeof val === 'number' ? Math.max(1, toInt(val, 1, 9, 1)) : 1;
+        out.items[k] = toInt(out.items[k], 0, 999, 0) + qty;
+      }
+      if (isWonKey) out.won[k] = true;
+      if (wonMap && own(wonMap, k) && typeof wonMap[k] === 'string') out.won[wonMap[k]] = true;
+    }
+    if (isPlainObject(src.won)) {
+      for (var w in src.won) if (own(src.won, w) && src.won[w]) out.won[w] = true;
+    }
+    var rules = Array.isArray(legacy.rules) ? legacy.rules : [];
+    for (var ri = 0; ri < rules.length; ri++) {
+      var rule = rules[ri];
+      if (!isPlainObject(rule)) continue;
+      if (!atlasTest(src, rule.when)) continue;
+      var effs = Array.isArray(rule.effects) ? rule.effects : [];
+      for (var ei = 0; ei < effs.length; ei++) {
+        var eff = effs[ei];
+        var ekey = effectKey(eff);
+        if (ekey === 'set' && typeof eff.set === 'string' && eff.set) {
+          if (!isPlainObject(out.flags)) out.flags = {};
+          out.flags[eff.set] = true;
+        } else if (ekey === 'give' && typeof eff.give === 'string' && eff.give) {
+          if (!isPlainObject(out.items)) out.items = {};
+          out.items[eff.give] = toInt(out.items[eff.give], 0, 999999, 0) + 1;
+        } else if (ekey === 'take' && typeof eff.take === 'string' && eff.take) {
+          if (!isPlainObject(out.items)) out.items = {};
+          var have = toInt(out.items[eff.take], 0, 999999, 0);
+          if (have > 0) out.items[eff.take] = have - 1;
+        } else if (ekey === 'stage' && typeof eff.stage === 'string' && eff.stage) {
+          out.stage = eff.stage;
+        } else if (ekey === 'gold') {
+          out.gold = toInt(out.gold, 0, 999999999, 0) + toInt(eff.gold, 0, 999999999, 0);
+        } else if (ekey === 'xp') {
+          out.xp = toInt(out.xp, 0, 999999999, 0) + toInt(eff.xp, 0, 999999999, 0);
+        }
+      }
+    }
+    var md = mapOf(out.map);
+    out.theme = md && typeof md.theme === 'string' ? md.theme : '';
+    if (dest.explicit) {
+      var sp = atlasSpawn(dest.map, dest.spawn);
+      if (sp) { out.x = sp.x; out.y = sp.y; out.facing = sp.facing; }
+      else return { ok: false };
+    } else {
+      placeSafely(out, src.x, src.y, src.facing, false);
+    }
+    return { ok: true, g: out };
+  }
+
+  function refreshHasSave() {
+    hasSave = false;
+    saveProblem = null;
+    legacyProblem = null;
+    pendingLegacy = null;
+    var info = inspectCampaignSave();
+    if (info.status === 'ok') {
+      var data = normalizeCampaignData(info.data);
+      if (data) { hasSave = true; return data; }
+      saveProblem = { status: 'invalid' };
+      titleChoice = 1;
+      return null;
+    }
+    if (info.status === 'invalid' || info.status === 'unsupported') {
+      saveProblem = { status: info.status };
+      titleChoice = 1;
+      return null;
+    }
+    var linfo = inspectLegacySave();
+    if (linfo.status === 'none') return null;
+    if (linfo.status !== 'ok') {
+      legacyProblem = { status: linfo.status };
+      titleChoice = 1;
+      return null;
+    }
+    var mig = migrateLegacyData(linfo.data);
+    if (!mig || !mig.ok) {
+      legacyProblem = { status: 'unmappable' };
+      titleChoice = 1;
+      return null;
+    }
+    pendingLegacy = linfo.data;
+    hasSave = true;
+    return mig.g;
+  }
+
+  function readSave() {
+    var info = inspectCampaignSave();
+    if (info.status === 'ok') return normalizeCampaignData(info.data);
+    if (info.status === 'none') {
+      var linfo = inspectLegacySave();
+      if (linfo.status === 'ok') {
+        var mig = migrateLegacyData(linfo.data);
+        if (mig && mig.ok) return mig.g;
+      }
+    }
+    return null;
+  }
+
+  function saveGame() {
+    if (!g || !manifestOf()) return false;
+    var data = { v: SAVE_VERSION, campaign: manifestOf().id };
+    var skip = { theme: true };
+    for (var k in g) {
+      if (own(g, k) && !skip[k]) data[k] = g[k];
+    }
+    var ok = storageSet(saveKey(), JSON.stringify(data));
+    if (ok) { hasSave = true; saveProblem = null; }
+    return ok;
+  }
+
+  function saveIfStable() {
+    if (!g || !bookReady || loading) return;
+    if (effectQueue || effectDone || pendingBattleQueue) return;
+    if (mode === 'field' || mode === 'dialogue' || mode === 'town' || mode === 'menu' || mode === 'reward' || mode === 'choice') {
+      saveGame();
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Menu state and objectives
+   * ------------------------------------------------------------------ */
+  function currentObjective() {
+    if (!g) return 'PRESS START.';
+    var mf = manifestOf();
+    var list = mf && Array.isArray(mf.objectives) ? mf.objectives : [];
+    for (var i = 0; i < list.length; i++) {
+      var o = list[i];
+      if (!isPlainObject(o)) continue;
+      if (atlasTest(g, o.when)) return String(o.text == null ? '' : o.text);
+    }
+    return 'EXPLORE.';
+  }
+
+  function heroVisFor(h) {
+    var b = book();
+    var list = b && b.catalog && Array.isArray(b.catalog.heroes) ? b.catalog.heroes : [];
+    for (var i = 0; i < list.length; i++) {
+      var def = list[i];
+      if (def && h && def.id === h.id) {
+        return {
+          name: String(def.name || def.id || 'HERO').toUpperCase(),
+          cls: String(def.cls || 'ADVENTURER'),
+          color: def.color || '#8ea6c8',
+          hi: def.hi || def.color || '#cfe0f5',
+          lo: def.lo || def.color || '#40587c'
+        };
+      }
+    }
+    return {
+      name: String((h && h.name) || 'HERO').toUpperCase(),
+      cls: 'ADVENTURER', color: '#8ea6c8', hi: '#cfe0f5', lo: '#40587c'
+    };
+  }
+
+  function buildMenuParty() {
+    if (!g || !Array.isArray(g.heroes)) return [];
+    var out = [];
     for (var i = 0; i < g.heroes.length; i++) {
       var h = g.heroes[i];
       if (!h) continue;
-      h.hp = toInt(h.maxHp, 0, 9999, 1);
-      h.mp = toInt(h.maxMp, 0, 9999, 0);
+      var vis = heroVisFor(h);
+      var maxHp = toInt(h.maxHp, 1, 99999, 1);
+      var maxMp = toInt(h.maxMp, 0, 99999, 0);
+      var hp = toInt(h.hp, 0, maxHp, maxHp);
+      var mp = toInt(h.mp, 0, maxMp, maxMp);
+      out.push({
+        name: String(h.name || vis.name).toUpperCase(),
+        cls: vis.cls,
+        hp: hp + '/' + maxHp,
+        mp: mp + '/' + maxMp,
+        hpBar: (maxHp > 0 && hp > 0) ? Math.max(1, Math.round(hp / maxHp * 8)) : 0,
+        mpBar: (maxMp > 0 && mp > 0) ? Math.max(1, Math.round(mp / maxMp * 6)) : 0,
+        color: vis.color,
+        hi: vis.hi,
+        lo: vis.lo
+      });
+    }
+    return out;
+  }
+
+  function buildUIState(overrideMode) {
+    return {
+      mode: overrideMode || mode,
+      lines: lines,
+      speaker: speaker,
+      chars: chars,
+      hasSave: hasSave,
+      choice: titleChoice,
+      objective: currentObjective(),
+      party: buildMenuParty(),
+      xp: g ? toInt(g.xp, 0, 999999999, 0) : 0,
+      gold: g ? toInt(g.gold, 0, 999999999, 0) : 0,
+      potions: (g && isPlainObject(g.items)) ? toInt(g.items.potion, 0, 999, 0) : 0,
+      items: (g && g.items) ? g.items : {},
+      level: g ? toInt(g.level, 1, 999, 1) : 1,
+      reward: lastReward,
+      stage: g ? g.stage : 'arrive',
+      accepted: g ? g.stage !== 'arrive' : false
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Dialogue and small choice window
+   * ------------------------------------------------------------------ */
+  function pageTotal(page) {
+    var n = 0;
+    if (!page || !page.lines) return 0;
+    for (var i = 0; i < page.lines.length; i++) n += String(page.lines[i]).length;
+    return n;
+  }
+
+  function syncDialogueUI() {
+    if (!dialogue) {
+      lines = [];
+      speaker = '';
+      chars = 0;
+      return;
+    }
+    var page = dialogue.pages[dialogue.index];
+    lines = page.lines;
+    speaker = page.speaker || '';
+    chars = Math.floor(dialogue.chars);
+    var total = pageTotal(page);
+    if (chars > total) chars = total;
+  }
+
+  function beginDialogue(pages, closable, returnMode, onDone) {
+    if (!Array.isArray(pages) || !pages.length) {
+      if (typeof onDone === 'function') onDone();
+      return;
+    }
+    mode = 'dialogue';
+    dialogue = {
+      pages: pages,
+      index: 0,
+      chars: 0,
+      closable: !!closable,
+      returnMode: returnMode || 'field',
+      onDone: typeof onDone === 'function' ? onDone : null
+    };
+    syncDialogueUI();
+    clearPresses();
+  }
+
+  function finishDialogue() {
+    if (!dialogue) return;
+    var done = dialogue.onDone;
+    var ret = dialogue.returnMode || 'field';
+    dialogue = null;
+    syncDialogueUI();
+    mode = ret;
+    clearPresses();
+    if (typeof done === 'function') done();
+  }
+
+  function advanceDialogue() {
+    if (!dialogue) return;
+    var page = dialogue.pages[dialogue.index];
+    var total = pageTotal(page);
+    if (dialogue.chars < total) {
+      dialogue.chars = total;
+      syncDialogueUI();
+      return;
+    }
+    if (dialogue.index + 1 < dialogue.pages.length) {
+      dialogue.index += 1;
+      dialogue.chars = 0;
+      syncDialogueUI();
+      return;
+    }
+    finishDialogue();
+  }
+
+  function closeDialogue() {
+    if (!dialogue || !dialogue.closable) return;
+    finishDialogue();
+  }
+
+  function updateDialogue(dt) {
+    if (!dialogue) return;
+    var page = dialogue.pages[dialogue.index];
+    var total = pageTotal(page);
+    if (dialogue.chars < total) {
+      dialogue.chars = Math.min(total, dialogue.chars + TYPE_SPEED * dt);
+      syncDialogueUI();
+    }
+  }
+
+  function wrapText(text, width) {
+    width = width || 28;
+    var s = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+    var paras = s.split('\n');
+    var out = [];
+    for (var p = 0; p < paras.length; p++) {
+      var para = paras[p];
+      var words = para.split(/\s+/);
+      var line = '';
+      for (var i = 0; i < words.length; i++) {
+        var word = words[i];
+        if (!word) continue;
+        if (word.length > width) {
+          if (line) { out.push(line); line = ''; }
+          while (word.length > width) {
+            out.push(word.slice(0, width));
+            word = word.slice(width);
+          }
+          line = word;
+          continue;
+        }
+        if (!line) line = word;
+        else if (line.length + 1 + word.length <= width) line += ' ' + word;
+        else { out.push(line); line = word; }
+      }
+      if (line) out.push(line);
+    }
+    if (!out.length) out.push('');
+    return out;
+  }
+
+  function pagesFromSay(text, spk) {
+    var wrapped = wrapText(text, 28);
+    var pages = [];
+    var per = 4;
+    for (var i = 0; i < wrapped.length; i += per) {
+      pages.push({ speaker: spk || '', lines: wrapped.slice(i, i + per) });
+    }
+    return pages;
+  }
+
+  function openChoice(title, options, onPick) {
+    mode = 'choice';
+    choice = {
+      title: title || '',
+      options: Array.isArray(options) ? options.slice() : [],
+      index: 0,
+      onPick: typeof onPick === 'function' ? onPick : null
+    };
+    clearPresses();
+  }
+
+  function choiceMove(dir) {
+    if (!choice || !choice.options.length) return;
+    var n = choice.options.length;
+    if (dir === 'up' || dir === 'left') choice.index = (choice.index + n - 1) % n;
+    else if (dir === 'down' || dir === 'right') choice.index = (choice.index + 1) % n;
+  }
+
+  function choiceConfirm() {
+    if (!choice || !choice.options.length) return;
+    var c = choice;
+    var opt = c.options[c.index];
+    choice = null;
+    mode = 'field';
+    clearPresses();
+    if (typeof c.onPick === 'function' && opt) c.onPick(opt);
+  }
+
+  function choiceCancel() {
+    choice = null;
+    mode = 'field';
+    clearPresses();
+  }
+
+  function drawChoice() {
+    if (!choice || !window.Pixel) return;
+    var opts = choice.options || [];
+    var bw = 136;
+    var bh = 34 + opts.length * 14;
+    var bx = Math.round((W - bw) / 2);
+    var by = Math.round((H - bh) / 2);
+    window.Pixel.box(ctx, bx, by, bw, bh);
+    var title = String(choice.title || '').toUpperCase();
+    window.Pixel.text(ctx, title, bx + Math.round((bw - title.length * 8) / 2), by + 8, '#ffd35a');
+    for (var i = 0; i < opts.length; i++) {
+      var y = by + 23 + i * 14;
+      var label = String(opts[i].label || '').toUpperCase();
+      if (i === choice.index) {
+        window.Pixel.text(ctx, '>', bx + 12, y, '#ffd35a');
+        window.Pixel.text(ctx, label, bx + 24, y, '#fff2b0');
+      } else {
+        window.Pixel.text(ctx, label, bx + 24, y, '#f4f0e2');
+      }
+    }
+    var hint = 'A: OK  B: BACK';
+    window.Pixel.text(ctx, hint, bx + Math.round((bw - hint.length * 8) / 2), by + bh - 12, '#8ea6c8');
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Effect execution and event selection
+   * ------------------------------------------------------------------ */
+  function restParty() {
+    var RPG = window.RPG;
+    if (RPG && typeof RPG.rest === 'function') {
+      try { RPG.rest(g); return; } catch (err) { /* fallback */ }
+    }
+    if (g && Array.isArray(g.heroes)) {
+      for (var i = 0; i < g.heroes.length; i++) {
+        var h = g.heroes[i];
+        if (!h) continue;
+        h.hp = toInt(h.maxHp, 1, 99999, 1);
+        h.mp = toInt(h.maxMp, 0, 99999, 0);
+      }
     }
   }
 
@@ -178,7 +1100,8 @@
     var gainedGold = toInt(gold, 0, 9999999, 0);
     var RPG = window.RPG;
     if (RPG && typeof RPG.gain === 'function') {
-      RPG.gain(g, gainedXp, gainedGold);
+      try { RPG.gain(g, gainedXp, gainedGold); }
+      catch (err) { g.xp = toInt(g.xp, 0, 999999999, 0) + gainedXp; g.gold = toInt(g.gold, 0, 999999999, 0) + gainedGold; }
     } else {
       g.xp = toInt(g.xp, 0, 999999999, 0) + gainedXp;
       g.gold = toInt(g.gold, 0, 999999999, 0) + gainedGold;
@@ -187,13 +1110,666 @@
   }
 
   function addItem(key, qty) {
-    if (!key) return;
-    if (!g.items || typeof g.items !== 'object') g.items = {};
-    g.items[key] = toInt(g.items[key], 0, 99, 0) + toInt(qty, 1, 99, 1);
+    if (typeof key !== 'string' || !key) return;
+    if (!isPlainObject(g.items)) g.items = {};
+    g.items[key] = toInt(g.items[key], 0, 999999, 0) + toInt(qty, 1, 999, 1);
   }
 
-  function itemName(key) {
-    return ITEM_NAMES[key] || String(key || 'ITEM').toUpperCase();
+  function takeItem(key) {
+    if (typeof key !== 'string' || !key) return;
+    if (!isPlainObject(g.items)) g.items = {};
+    var n = toInt(g.items[key], 0, 999999, 0);
+    if (n > 0) g.items[key] = n - 1;
+  }
+
+  function effectKey(eff) {
+    if (!isPlainObject(eff)) return '';
+    for (var k in eff) if (own(eff, k)) return k;
+    return '';
+  }
+
+  function checkEffectsAtomic(effects) {
+    var need = {};
+    for (var i = 0; i < effects.length; i++) {
+      var eff = effects[i];
+      var key = effectKey(eff);
+      if (key === 'take' && typeof eff.take === 'string' && eff.take) {
+        need[eff.take] = (need[eff.take] || 0) + 1;
+      } else if (key === 'battle') {
+        if (!isPlainObject(eff.battle)) return false;
+        if (!Array.isArray(eff.battle.ids) || !eff.battle.ids.length) return false;
+        var any = false;
+        for (var j = 0; j < eff.battle.ids.length; j++) {
+          if (typeof eff.battle.ids[j] === 'string' && eff.battle.ids[j]) any = true;
+        }
+        if (!any) return false;
+      }
+    }
+    for (var k in need) {
+      if (!own(need, k)) continue;
+      var have = (isPlainObject(g.items) ? toInt(g.items[k], 0, 999999, 0) : 0);
+      if (have < need[k]) return false;
+    }
+    return true;
+  }
+
+  function clearEventBattle() {
+    pendingBattleQueue = null;
+    pendingBattleRest = null;
+    pendingBattleAfter = null;
+  }
+
+  function isPermanentEffect(key) {
+    return key === 'take' || key === 'give' || key === 'set' || key === 'gold' ||
+      key === 'xp' || key === 'rest' || key === 'stage';
+  }
+
+  function applyPermanentEffects(list) {
+    if (!Array.isArray(list)) return;
+    for (var i = 0; i < list.length; i++) {
+      var eff = list[i];
+      var key = effectKey(eff);
+      if (key === 'take') {
+        takeItem(eff.take);
+      } else if (key === 'give') {
+        addItem(eff.give, 1);
+      } else if (key === 'set') {
+        if (typeof eff.set === 'string' && eff.set) {
+          if (!isPlainObject(g.flags)) g.flags = {};
+          g.flags[eff.set] = true;
+        }
+      } else if (key === 'gold') {
+        gainReward(0, eff.gold);
+      } else if (key === 'xp') {
+        gainReward(eff.xp, 0);
+      } else if (key === 'rest') {
+        restParty();
+      } else if (key === 'stage') {
+        if (typeof eff.stage === 'string' && eff.stage) g.stage = eff.stage;
+      }
+    }
+  }
+
+  function runEffects(list, done, spk) {
+    var source = Array.isArray(list) ? list : [];
+    applyPermanentEffects(source);
+    var queue = [];
+    for (var i = 0; i < source.length; i++) {
+      var eff = source[i];
+      if (!isPermanentEffect(effectKey(eff))) queue.push(eff);
+    }
+    effectQueue = queue;
+    effectDone = typeof done === 'function' ? done : null;
+    if (typeof spk === 'string') effectSpeaker = spk;
+    /* Commit reward, flags, items and transaction effects before any
+       interruptible dialogue, so a reload cannot replay or lose them. */
+    saveGame();
+    pumpEffects();
+  }
+
+  function pumpEffects() {
+    if (!effectQueue) return;
+    while (effectQueue.length) {
+      var eff = effectQueue.shift();
+      var key = effectKey(eff);
+      if (!key) continue;
+      if (key === 'say') {
+        var text = eff.say;
+        if (text === null || text === undefined || text === '') continue;
+        var pages = pagesFromSay(text, effectSpeaker);
+        beginDialogue(pages, true, 'field', function () { pumpEffects(); });
+        return;
+      }
+      if (key === 'go') {
+        doTransfer(eff.go);
+        continue;
+      }
+      if (key === 'service') {
+        var kind = String(eff.service || '').toLowerCase();
+        if (!SERVICES[kind]) continue;
+        openTown(kind, function () { pumpEffects(); });
+        if (mode === 'town' || mode === 'menu' || mode === 'dialogue') return;
+        continue;
+      }
+      if (key === 'battle') {
+        /* A stray battle outside the partition still runs first. */
+        var list = [eff].concat(effectQueue);
+        var rest = effectQueue || [];
+        effectQueue = null;
+        runBattleEffects(list, rest, effectDone, effectSpeaker);
+        return;
+      }
+      if (key === 'ending') {
+        effectQueue = null;
+        effectDone = null;
+        clearEventBattle();
+        startEnding();
+        return;
+      }
+      if (isPermanentEffect(key)) applyPermanentEffects([eff]);
+    }
+    var done = effectDone;
+    effectQueue = null;
+    effectDone = null;
+    effectSpeaker = '';
+    if (typeof done === 'function') done();
+    else if (mode === 'field') saveGame();
+  }
+
+  function runBattleEffects(effects, rest, done, spk) {
+    var battles = [];
+    for (var i = 0; i < effects.length; i++) {
+      var eff = effects[i];
+      if (effectKey(eff) === 'battle') battles.push(eff.battle);
+    }
+    if (!battles.length) {
+      runEffects(rest, done, spk);
+      return;
+    }
+    effectSpeaker = spk || '';
+    pendingBattleQueue = battles.slice();
+    pendingBattleRest = Array.isArray(rest) ? rest.slice() : [];
+    pendingBattleAfter = typeof done === 'function' ? done : function () { saveGame(); };
+    startNextEventBattle();
+  }
+
+  function startNextEventBattle() {
+    if (!pendingBattleQueue || !pendingBattleQueue.length) {
+      var rest = pendingBattleRest || [];
+      var after = pendingBattleAfter || function () { saveGame(); };
+      var spk = effectSpeaker;
+      pendingBattleQueue = null;
+      pendingBattleRest = null;
+      pendingBattleAfter = null;
+      runEffects(rest, after, spk);
+      return;
+    }
+    var b = pendingBattleQueue.shift();
+    var started = startBattle(b.ids, {
+      wonId: (typeof b.id === 'string' && b.id) ? b.id : null,
+      onVictory: function () { startNextEventBattle(); },
+      onDefeat: function () { clearEventBattle(); },
+      onEscape: function () { clearEventBattle(); }
+    });
+    if (!started) {
+      clearEventBattle();
+      effectQueue = null;
+      effectDone = null;
+      beginDialogue(pagesFromSay('The battle could not begin.', ''), true, 'field', null);
+    }
+  }
+
+  function triggerEvent(ev) {
+    if (!g || !isPlainObject(ev)) return;
+    var cases = Array.isArray(ev.cases) ? ev.cases : null;
+    if (!cases) {
+      if (Array.isArray(ev.effects)) cases = [{ effects: ev.effects }];
+      else cases = [];
+    }
+    var picked = null;
+    for (var i = 0; i < cases.length; i++) {
+      var c = cases[i];
+      if (!isPlainObject(c)) continue;
+      if (atlasTest(g, c.when)) { picked = c; break; }
+    }
+    if (!picked) { if (mode === 'field') saveGame(); return; }
+    var effects = Array.isArray(picked.effects) ? picked.effects : [];
+    if (!checkEffectsAtomic(effects)) {
+      if (mode === 'field') saveGame();
+      return;
+    }
+    if (!effects.length) { if (mode === 'field') saveGame(); return; }
+    var battles = [], rest = [];
+    for (var j = 0; j < effects.length; j++) {
+      if (effectKey(effects[j]) === 'battle') battles.push(effects[j].battle);
+      else rest.push(effects[j]);
+    }
+    var spk = typeof ev.name === 'string' ? ev.name : '';
+    if (battles.length) {
+      runBattleEffects(effects, rest, function () { saveGame(); }, spk);
+    } else {
+      runEffects(rest, function () { saveGame(); }, spk);
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Town services and pause menu
+   * ------------------------------------------------------------------ */
+  var menuDone = null;
+
+  function fallbackTown(kind, onDone) {
+    if (kind === 'menu') {
+      mode = 'menu';
+      menuReturn = 'field';
+      menuDone = typeof onDone === 'function' ? onDone : null;
+      clearPresses();
+      return;
+    }
+    mode = 'field';
+    clearPresses();
+    if (kind === 'inn' || kind === 'temple') {
+      restParty();
+      if (!effectQueue) saveGame();
+      beginDialogue(pagesFromSay(kind === 'inn' ? 'You rest at the inn. HP and MP are fully restored.' : 'The temple blesses the party. The fallen rise again.', ''), true, 'field', function () {
+        if (typeof onDone === 'function') onDone();
+        else saveGame();
+      });
+      return;
+    }
+    var msg = kind === 'tavern' ? 'The tavern hums with quiet rumors.' :
+      (kind === 'smith' ? 'The smith is at the forge.' : 'The shop shelves are neatly stocked.');
+    beginDialogue(pagesFromSay(msg, ''), true, 'field', function () {
+      if (typeof onDone === 'function') onDone();
+      else saveGame();
+    });
+  }
+
+  function openTown(kind, onDone) {
+    if (!g) return;
+    kind = String(kind == null ? 'menu' : kind).toLowerCase();
+    var T = window.Town;
+    if (!T || typeof T.open !== 'function') {
+      fallbackTown(kind, onDone);
+      return;
+    }
+    mode = 'town';
+    townKind = kind;
+    menuReturn = 'field';
+    clearPresses();
+    if (!effectQueue) saveGame();
+    var token = ++townToken;
+    var finished = false;
+    function close() {
+      if (finished) return;
+      finished = true;
+      if (token !== townToken) return;
+      townToken++;
+      if (mode === 'town') {
+        mode = 'field';
+        townKind = null;
+        move = null;
+        bufferedDir = null;
+        clearPresses();
+        if (!effectQueue) saveGame();
+      }
+      if (typeof onDone === 'function') onDone();
+    }
+    try {
+      T.open(g, kind, close);
+    } catch (err) {
+      if (token === townToken) {
+        finished = true;
+        townToken++;
+        mode = 'field';
+        townKind = null;
+        fallbackTown(kind, onDone);
+      }
+    }
+  }
+
+  function townInput(key) {
+    if (mode !== 'town') return;
+    var T = window.Town;
+    if (T && typeof T.input === 'function') {
+      try { T.input(key); } catch (err) { /* ignore */ }
+      return;
+    }
+    if (key === 'b' || key === 'start') {
+      if (mode === 'town') {
+        townToken++;
+        mode = 'field';
+        townKind = null;
+        clearPresses();
+        if (!effectQueue) saveGame();
+      }
+    }
+  }
+
+  function openMenu() {
+    if (!g || mode !== 'field') return;
+    move = null;
+    openTown('menu', function () { saveGame(); });
+  }
+
+  function closeFallbackMenu() {
+    if (mode !== 'menu') return;
+    mode = menuReturn || 'field';
+    clearPresses();
+    var done = menuDone;
+    menuDone = null;
+    if (typeof done === 'function') done();
+    else saveGame();
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Movement, encounters, battles and transfers
+   * ------------------------------------------------------------------ */
+  function eventAt(x, y) {
+    if (!g) return null;
+    var list = atlasEvents(g);
+    for (var i = 0; i < list.length; i++) {
+      var ev = list[i];
+      if (!isPlainObject(ev)) continue;
+      if (toInt(ev.x, null, null, -1) === x && toInt(ev.y, null, null, -1) === y) return ev;
+    }
+    return null;
+  }
+
+  function startStep(nx, ny, dir) {
+    stepFrame = stepFrame === 1 ? 2 : 1;
+    move = {
+      fx: g.x, fy: g.y,
+      tx: nx, ty: ny,
+      dir: dir,
+      elapsed: 0,
+      dur: STEP_TIME
+    };
+  }
+
+  function tryStartMove(dir) {
+    if (mode !== 'field' || move || !g) return;
+    var d = DIRS[dir];
+    if (!d) return;
+    g.facing = dir;
+    var nx = g.x + d.dx;
+    var ny = g.y + d.dy;
+    var ev = eventAt(nx, ny);
+    if (ev) {
+      triggerEvent(ev);
+      return;
+    }
+    var tile = atlasTile(g, nx, ny);
+    if (!tile || tile.walk !== true) return;
+    startStep(nx, ny, dir);
+  }
+
+  function continueMovement() {
+    if (mode !== 'field' || move || !g) return;
+    var dir = bufferedDir;
+    bufferedDir = null;
+    if (!dir) {
+      if (blockHeldMove) return;
+      dir = lastHeldDir();
+      if (!dir) return;
+    }
+    tryStartMove(dir);
+  }
+
+  function fieldInteract() {
+    if (mode !== 'field' || move || !g) return;
+    var d = DIRS[g.facing];
+    if (!d) return;
+    var tx = g.x + d.dx;
+    var ty = g.y + d.dy;
+    var ev = eventAt(tx, ty);
+    if (ev) triggerEvent(ev);
+  }
+
+  function rngValue() {
+    var RPG = window.RPG;
+    if (RPG && typeof RPG.random === 'function') {
+      try { return Number(RPG.random(g)); } catch (err) { /* fallback */ }
+    }
+    var s = ((toInt(g.rng, 0, 4294967295, 12345) >>> 0) + 0x6D2B79F5) >>> 0;
+    g.rng = s;
+    var t = Math.imul(s ^ (s >>> 15), s | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  function checkEncounter() {
+    if (!g) return false;
+    if (encounterGrace > 0) { encounterGrace--; return false; }
+    if (encounterCooldown > 0) { encounterCooldown--; return false; }
+    var map = mapOf(g.map);
+    if (!map || !isPlainObject(map.encounters)) return false;
+    var tile = atlasTile(g, g.x, g.y);
+    if (!tile || tile.walk !== true || tile.encounter !== true) return false;
+    var enc = map.encounters;
+    var chance = Number(enc.chance);
+    if (!isFinite(chance) || chance <= 0) return false;
+    var groups = [];
+    if (Array.isArray(enc.groups)) {
+      for (var i = 0; i < enc.groups.length; i++) {
+        var grp = enc.groups[i];
+        if (Array.isArray(grp) && grp.length) groups.push(grp);
+      }
+    }
+    if (!groups.length) return false;
+    if (rngValue() >= chance / 100) return false;
+    var pick = groups[Math.min(groups.length - 1, Math.floor(rngValue() * groups.length))];
+    if (!pick || !pick.length) return false;
+    var ids = [];
+    for (var j = 0; j < pick.length; j++) if (typeof pick[j] === 'string' && pick[j]) ids.push(pick[j]);
+    if (!ids.length) return false;
+    encounterCooldown = BATTLE_GRACE;
+    return startBattle(ids, {});
+  }
+
+  function updateField(dt) {
+    if (!move || !g) return;
+    move.elapsed += dt;
+    if (move.elapsed < move.dur) return;
+    var m = move;
+    move = null;
+    g.x = m.tx;
+    g.y = m.ty;
+    g.facing = m.dir;
+    saveGame();
+    if (checkEncounter()) return;
+    if (mode === 'field' && !move) continueMovement();
+  }
+
+  function hasHeldInput() {
+    var k;
+    for (k in heldKeys) if (own(heldKeys, k)) return true;
+    for (k in pointerTokens) if (own(pointerTokens, k)) return true;
+    return false;
+  }
+
+  function updateFightArmed() {
+    if (mode === 'fight' && !hasHeldInput()) fightArmed = true;
+  }
+
+  function fightInput(key) {
+    if (mode !== 'fight' || !fightArmed) return;
+    fightArmed = false;
+    var AF = window.AdventureFight;
+    if (AF && typeof AF.input === 'function') {
+      try { AF.input(key); } catch (err) { /* ignore */ }
+    }
+  }
+
+  function startBattle(ids, opts) {
+    if (!g || !Array.isArray(ids)) return false;
+    var clean = [];
+    for (var i = 0; i < ids.length && clean.length < 5; i++) {
+      if (typeof ids[i] !== 'string') continue;
+      var id = ids[i].trim();
+      if (id) clean.push(id);
+    }
+    if (!clean.length) return false;
+    var AF = window.AdventureFight;
+    if (!AF || typeof AF.start !== 'function') return false;
+    opts = isPlainObject(opts) ? opts : {};
+    mode = 'fight';
+    townToken++;
+    clearPresses();
+    fightArmed = !hasHeldInput();
+    var md = mapOf(g.map);
+    g.theme = md && typeof md.theme === 'string' ? md.theme : '';
+    var token = ++fightToken;
+    var session = { token: token, uid: opts.wonId || null, ids: clean.slice(), opts: opts };
+    activeFight = session;
+    var called = false;
+    try {
+      AF.start(g, clean.slice(), function (result) {
+        if (called) return;
+        called = true;
+        if (token !== fightToken) return;
+        resolveBattle(session, result || {}, opts);
+      });
+    } catch (err) {
+      if (token === fightToken) {
+        fightToken++;
+        activeFight = null;
+        mode = 'field';
+        clearPresses();
+        encounterGrace = Math.max(encounterGrace, 1);
+      }
+      return false;
+    }
+    return true;
+  }
+
+  function resolveBattle(session, result, opts) {
+    if (!g) return;
+    fightToken++;
+    activeFight = null;
+    mode = 'field';
+    move = null;
+    bufferedDir = null;
+    stepFrame = 2;
+    clearPresses();
+    encounterGrace = 0;
+    encounterCooldown = BATTLE_GRACE;
+    var status = result && result.status;
+    if (status !== 'victory' && status !== 'escaped' && status !== 'defeat') status = 'defeat';
+
+    if (status === 'victory') {
+      var uid = (opts && typeof opts.wonId === 'string' && opts.wonId) ? opts.wonId : '';
+      var alreadyWon = !!(uid && isPlainObject(g.won) && g.won[uid]);
+      if (!alreadyWon) {
+        var gained = gainReward(result.xp, result.gold);
+        if (typeof result.drop === 'string' && result.drop) addItem(result.drop, 1);
+        lastReward = { xp: gained.xp, gold: gained.gold };
+        if (uid) {
+          if (!isPlainObject(g.won)) g.won = {};
+          g.won[uid] = true;
+        }
+      } else {
+        lastReward = { xp: 0, gold: 0 };
+      }
+      saveGame();
+      if (opts && typeof opts.onVictory === 'function') opts.onVictory(result);
+      return;
+    }
+
+    if (status === 'escaped') {
+      if (opts && typeof opts.onEscape === 'function') opts.onEscape(result);
+      saveGame();
+      return;
+    }
+
+    /* Defeat: restore the party and use the manifest recovery point. */
+    restParty();
+    var mf = manifestOf();
+    var rec = mf && isPlainObject(mf.recovery) && typeof mf.recovery.map === 'string' && mapOf(mf.recovery.map) ? mf.recovery :
+      (mf && isPlainObject(mf.entry) ? mf.entry : { map: firstMapId(), spawn: '' });
+    var destMap = mapOf(rec.map) ? rec.map : firstMapId();
+    var sp = spawnOrFallback(destMap, typeof rec.spawn === 'string' ? rec.spawn : '');
+    if (!sp) sp = { x: 0, y: 0, facing: 'down' };
+    g.map = destMap;
+    g.x = sp.x;
+    g.y = sp.y;
+    g.facing = sp.facing;
+    var md = mapOf(g.map);
+    g.theme = md && typeof md.theme === 'string' ? md.theme : '';
+    move = null;
+    stepFrame = 2;
+    bufferedDir = null;
+    encounterGrace = ARRIVAL_GRACE;
+    encounterCooldown = 0;
+    clearPresses();
+    saveGame();
+    if (opts && typeof opts.onDefeat === 'function') opts.onDefeat(result);
+    beginDialogue(pagesFromSay('You wake somewhere safe. The party is restored, and the road is still open.', ''), true, 'field', function () {
+      saveGame();
+    });
+  }
+
+  function doTransfer(go) {
+    if (!g || !isPlainObject(go) || typeof go.map !== 'string') return false;
+    var dest = mapOf(go.map);
+    if (!dest) return false;
+    var sp = spawnOrFallback(go.map, typeof go.spawn === 'string' ? go.spawn : '');
+    if (!sp) return false;
+    g.map = go.map;
+    g.x = sp.x;
+    g.y = sp.y;
+    g.facing = sp.facing;
+    g.theme = typeof dest.theme === 'string' ? dest.theme : '';
+    move = null;
+    stepFrame = 2;
+    bufferedDir = null;
+    encounterGrace = ARRIVAL_GRACE;
+    encounterCooldown = 0;
+    clearPresses();
+    saveGame();
+    return true;
+  }
+
+  function startEnding() {
+    if (!g) return;
+    var mf = manifestOf();
+    if (mf && typeof mf.lightFlag === 'string' && mf.lightFlag) {
+      if (!isPlainObject(g.flags)) g.flags = {};
+      g.flags[mf.lightFlag] = true;
+    }
+    var entry = mf && isPlainObject(mf.entry) ? mf.entry : { map: g.map, spawn: '' };
+    if (typeof entry.map === 'string' && mapOf(entry.map)) {
+      var sp = spawnOrFallback(entry.map, typeof entry.spawn === 'string' ? entry.spawn : '');
+      if (sp) {
+        g.map = entry.map;
+        g.x = sp.x;
+        g.y = sp.y;
+        g.facing = sp.facing;
+        var md = mapOf(g.map);
+        g.theme = md && typeof md.theme === 'string' ? md.theme : '';
+      }
+    }
+    move = null;
+    stepFrame = 2;
+    bufferedDir = null;
+    encounterGrace = ARRIVAL_GRACE;
+    encounterCooldown = 0;
+    effectQueue = null;
+    effectDone = null;
+    clearEventBattle();
+    mode = 'beam';
+    beamElapsed = 0;
+    clearPresses();
+    saveGame();
+  }
+
+  function beamStrength() {
+    var p = beamElapsed / BEAM_RAMP;
+    if (!isFinite(p) || p < 0) p = 0;
+    if (p > 1) p = 1;
+    return p;
+  }
+
+  function skipBeam() {
+    if (mode !== 'beam') return;
+    if (beamElapsed < 0.5) return;
+    enterReward();
+  }
+
+  function enterReward() {
+    if (mode !== 'beam') return;
+    mode = 'reward';
+    clearPresses();
+    saveGame();
+  }
+
+  function closeReward() {
+    if (mode !== 'reward') return;
+    mode = 'field';
+    clearPresses();
+    encounterGrace = Math.max(encounterGrace, ARRIVAL_GRACE);
+    var mf = manifestOf();
+    if (mf && isPlainObject(mf.homeward) && doTransfer(mf.homeward)) return;
+    saveGame();
   }
 
   /* ------------------------------------------------------------------ *
@@ -213,9 +1789,11 @@
   }
 
   function clearActiveButtons() {
-    if (!controls) return;
+    if (!controls || typeof controls.querySelectorAll !== 'function') return;
     var active = controls.querySelectorAll('.tbtn.active');
-    for (var i = 0; i < active.length; i++) active[i].classList.remove('active');
+    for (var i = 0; i < active.length; i++) {
+      if (active[i] && active[i].classList) active[i].classList.remove('active');
+    }
   }
 
   function clearPresses() {
@@ -223,6 +1801,16 @@
     bufferedDir = null;
     blockHeldMove = true;
     clearActiveButtons();
+  }
+
+  function releaseAllInputs() {
+    heldKeys = {};
+    pointerTokens = {};
+    presses.length = 0;
+    bufferedDir = null;
+    blockHeldMove = true;
+    clearActiveButtons();
+    updateFightArmed();
   }
 
   function titleNavigate() {
@@ -282,1545 +1870,37 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var code = keyCodeOf(e);
     var dir = KEY_DIRS[code];
+    var confirmKey = (code === 'KeyE' || code === 'Space' || code === 'Spacebar');
+    var cancelKey = (code === 'Escape' || code === 'Esc');
+    var startKey = (code === 'Enter' || code === 'NumpadEnter');
+    if (!dir && !confirmKey && !cancelKey && !startKey) return;
+    e.preventDefault();
+    if (e.repeat || heldKeys[code]) return;
+    heldKeys[code] = true;
     if (dir) {
-      e.preventDefault();
-      if (e.repeat) return;
       pressDir(dir, 'key:' + code);
       return;
     }
-    if (code === 'KeyE' || code === 'Space' || code === 'Spacebar') {
-      e.preventDefault();
-      if (e.repeat) return;
-      confirmAction();
-      return;
-    }
-    if (code === 'Escape' || code === 'Esc') {
-      e.preventDefault();
-      if (e.repeat) return;
-      cancelAction();
-      return;
-    }
-    if (code === 'Enter' || code === 'NumpadEnter') {
-      e.preventDefault();
-      if (e.repeat) return;
-      startAction();
-    }
+    if (confirmKey) { confirmAction(); return; }
+    if (cancelKey) { cancelAction(); return; }
+    if (startKey) startAction();
   }
 
   function onKeyUp(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var code = keyCodeOf(e);
-    if (KEY_DIRS[code]) {
-      e.preventDefault();
-      releaseDir('key:' + code);
-    } else if (code === 'KeyE' || code === 'Space' || code === 'Spacebar' || code === 'Escape' || code === 'Esc' || code === 'Enter' || code === 'NumpadEnter') {
-      e.preventDefault();
-    }
+    var dir = KEY_DIRS[code];
+    var relevant = dir || code === 'KeyE' || code === 'Space' || code === 'Spacebar' ||
+      code === 'Escape' || code === 'Esc' || code === 'Enter' || code === 'NumpadEnter';
+    if (!relevant) return;
+    e.preventDefault();
+    delete heldKeys[code];
+    if (dir) releaseDir('key:' + code);
+    updateFightArmed();
   }
 
-  /* ------------------------------------------------------------------ *
-   * Save data (new key only; earlier originals are left untouched)
-   * ------------------------------------------------------------------ */
-  function readJsonKey(key) {
-    var raw = null;
-    try {
-      raw = window.localStorage.getItem(key);
-    } catch (err) {
-      return null;
-    }
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw);
-    } catch (err2) {
-      return null;
-    }
-  }
-
-  function normalizeReward(raw) {
-    if (!raw || typeof raw !== 'object') return null;
-    return {
-      xp: toInt(raw.xp, 0, 9999999, 0),
-      gold: toInt(raw.gold, 0, 9999999, 0)
-    };
-  }
-
-  function cloneData(v) {
-    if (v === null || typeof v !== 'object') return v;
-    try { return JSON.parse(JSON.stringify(v)); } catch (err) { return null; }
-  }
-
-  function isPlainObject(v) {
-    return !!v && typeof v === 'object' && !Array.isArray(v);
-  }
-
-  function isFiniteNumber(v) {
-    return typeof v === 'number' && isFinite(v);
-  }
-
-  function isIntAtLeast(v, min) {
-    return isFiniteNumber(v) && v === Math.floor(v) && v >= min;
-  }
-
-  function validSavedHero(h) {
-    if (!isPlainObject(h)) return false;
-    if (typeof h.id !== 'string' || !Object.prototype.hasOwnProperty.call(HERO_VIS, h.id)) return false;
-    var nums = ['hp', 'maxHp', 'mp', 'maxMp', 'str', 'def', 'mag', 'agi'];
-    for (var i = 0; i < nums.length; i++) {
-      if (!isFiniteNumber(h[nums[i]])) return false;
-    }
-    if (h.maxHp < 1 || h.maxMp < 0) return false;
-    if (h.hp < 0 || h.hp > h.maxHp) return false;
-    if (h.mp < 0 || h.mp > h.maxMp) return false;
-    return true;
-  }
-
-  function validSavePayload(d) {
-    if (!isPlainObject(d)) return false;
-    if (typeof d.map !== 'string' || !Object.prototype.hasOwnProperty.call(MAPS, d.map)) return false;
-    if (!isIntAtLeast(d.x, 0) || !isIntAtLeast(d.y, 0)) return false;
-    if (typeof d.facing !== 'string' || !Object.prototype.hasOwnProperty.call(DIRS, d.facing)) return false;
-    if (typeof d.stage !== 'string' || !Object.prototype.hasOwnProperty.call(STAGES, d.stage)) return false;
-    if (!isPlainObject(d.flags)) return false;
-    if (!isFiniteNumber(d.rng) || d.rng < 0) return false;
-    if (!isIntAtLeast(d.gold, 0) || !isIntAtLeast(d.xp, 0)) return false;
-    if (!isIntAtLeast(d.level, 1) || d.level > 999) return false;
-    if (!isPlainObject(d.items)) return false;
-    var ik;
-    for (ik in ITEM_NAMES) {
-      if (!Object.prototype.hasOwnProperty.call(ITEM_NAMES, ik)) continue;
-      if (!isIntAtLeast(d.items[ik], 0)) return false;
-    }
-    for (ik in d.items) {
-      if (Object.prototype.hasOwnProperty.call(d.items, ik) && !isIntAtLeast(d.items[ik], 0)) return false;
-    }
-    if (!Array.isArray(d.heroes) || d.heroes.length !== 4) return false;
-    var seen = {};
-    for (var i = 0; i < d.heroes.length; i++) {
-      var h = d.heroes[i];
-      if (!validSavedHero(h) || seen[h.id]) return false;
-      seen[h.id] = true;
-    }
-    if (!seen.aldric || !seen.mira || !seen.orin || !seen.rowan) return false;
-    if (Object.prototype.hasOwnProperty.call(d, 'tideReward')) {
-      if (!isPlainObject(d.tideReward) ||
-          !isIntAtLeast(d.tideReward.xp, 0) || !isIntAtLeast(d.tideReward.gold, 0)) return false;
-    }
-    if (Object.prototype.hasOwnProperty.call(d, 'gear') && !isPlainObject(d.gear)) return false;
-    return true;
-  }
-
-  function inspectSave() {
-    var raw;
-    try {
-      raw = window.localStorage.getItem(SAVE_KEY);
-    } catch (err) {
-      return { status: 'none' };
-    }
-    if (raw === null || raw === undefined || raw === '') return { status: 'none' };
-    var parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch (err2) {
-      return { status: 'invalid' };
-    }
-    if (!isPlainObject(parsed)) return { status: 'invalid' };
-    if (!Object.prototype.hasOwnProperty.call(parsed, 'v')) return { status: 'invalid' };
-    if (parsed.v !== 1) return { status: 'unsupported' };
-    if (!validSavePayload(parsed)) return { status: 'invalid' };
-    return { status: 'ok', data: parsed };
-  }
-
-  function normalizeHero(base, src) {
-    if (!base) base = { id: '', name: 'HERO', hp: 1, maxHp: 1, mp: 0, maxMp: 0, str: 1, def: 1, mag: 1, agi: 1 };
-    var out = {};
-    var k;
-    for (k in base) {
-      if (Object.prototype.hasOwnProperty.call(base, k)) out[k] = cloneData(base[k]);
-    }
-    if (src && typeof src === 'object') {
-      for (k in src) {
-        if (!Object.prototype.hasOwnProperty.call(src, k) || k === 'id') continue;
-        var v = src[k];
-        if (typeof v === 'string' || typeof v === 'boolean') out[k] = v;
-        else if (typeof v === 'number' && isFinite(v)) out[k] = v;
-        else if (v && typeof v === 'object') out[k] = cloneData(v);
-      }
-    }
-    out.id = base.id;
-    out.maxHp = toInt(out.maxHp, 1, 99999, base.maxHp || 1);
-    out.maxMp = toInt(out.maxMp, 0, 99999, base.maxMp || 0);
-    out.hp = toInt(out.hp, 0, out.maxHp, out.maxHp);
-    out.mp = toInt(out.mp, 0, out.maxMp, out.maxMp);
-    out.str = toInt(out.str, 0, 9999, base.str || 0);
-    out.def = toInt(out.def, 0, 9999, base.def || 0);
-    out.mag = toInt(out.mag, 0, 9999, base.mag || 0);
-    out.agi = toInt(out.agi, 0, 9999, base.agi || 0);
-    return out;
-  }
-
-  function spawnPoint(mapId, side) {
-    var WM = window.WorldMap;
-    if (WM && typeof WM.spawn === 'function') {
-      try {
-        var s = WM.spawn(mapId, side);
-        if (s && isFinite(s.x) && isFinite(s.y)) {
-          return { x: Math.floor(Number(s.x)), y: Math.floor(Number(s.y)) };
-        }
-      } catch (err) { /* fall through */ }
-    }
-    return { x: 1, y: 1 };
-  }
-
-  function villageBlocked(x, y, ignoreActors) {
-    if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) return true;
-    if (x !== Math.floor(x) || y !== Math.floor(y)) return true;
-    if (x < 0 || y < 0 || x >= 32 || y >= 34) return true;
-    if (!ignoreActors) {
-      if (x === MAREN.x && y === MAREN.y) return true;
-      if (VILLAGE_DOORS[x + ',' + y]) return true;
-      if (npcAt(x, y)) return true;
-    }
-    var FA = window.FieldArt;
-    if (FA && typeof FA.walkable === 'function') {
-      try {
-        if (!FA.walkable(x, y)) return true;
-      } catch (err) { /* ignore */ }
-    }
-    return false;
-  }
-
-  function normalizePosition(out) {
-    if (out.map === 'village') {
-      if (out.x !== Math.floor(out.x) || out.y !== Math.floor(out.y) || villageBlocked(out.x, out.y)) {
-        out.x = SPAWN.x;
-        out.y = SPAWN.y;
-        out.facing = SPAWN.facing;
-      }
-      return;
-    }
-    var WM = window.WorldMap;
-    var ok = out.x === Math.floor(out.x) && out.y === Math.floor(out.y);
-    if (ok && WM && typeof WM.tile === 'function') {
-      try {
-        var t = WM.tile(out, out.x, out.y);
-        if (!TERRAIN[t]) ok = false;
-      } catch (err) { ok = false; }
-    }
-    if (!ok) {
-      var sp = spawnPoint(out.map, 'south');
-      out.x = sp.x;
-      out.y = sp.y;
-      out.facing = 'up';
-    }
-  }
-
-  function normalizeSaveData(src) {
-    if (!isPlainObject(src)) return null;
-    var base = freshGame();
-    var out = base;
-    var k;
-
-    out.map = MAPS[src.map] ? src.map : 'village';
-    out.stage = STAGES[src.stage] ? src.stage : 'arrive';
-    out.facing = DIRS[src.facing] ? src.facing : 'up';
-    out.x = toInt(src.x, null, null, SPAWN.x);
-    out.y = toInt(src.y, null, null, SPAWN.y);
-    out.rng = (typeof src.rng === 'number' && isFinite(src.rng) && src.rng >= 0) ? src.rng : base.rng;
-    out.gold = toInt(src.gold, 0, 999999999, toInt(base.gold, 0, 999999999, 0));
-    out.xp = toInt(src.xp, 0, 999999999, toInt(base.xp, 0, 999999999, 0));
-    out.level = toInt(src.level, 1, 999, toInt(base.level, 1, 999, 1));
-
-    out.flags = {};
-    if (src.flags && typeof src.flags === 'object') {
-      for (k in src.flags) {
-        if (!Object.prototype.hasOwnProperty.call(src.flags, k)) continue;
-        var fv = src.flags[k];
-        if (typeof fv === 'boolean' || typeof fv === 'number') out.flags[k] = fv;
-        else if (typeof fv === 'string') out.flags[k] = fv;
-      }
-    }
-
-    var baseItems = (base.items && typeof base.items === 'object') ? base.items : { potion: 3, greater: 0, ether: 1, antidote: 0, leaf: 1 };
-    out.items = {};
-    for (k in baseItems) {
-      if (Object.prototype.hasOwnProperty.call(baseItems, k)) out.items[k] = toInt(baseItems[k], 0, 99, 0);
-    }
-    if (src.items && typeof src.items === 'object') {
-      for (k in src.items) {
-        if (!Object.prototype.hasOwnProperty.call(src.items, k)) continue;
-        out.items[k] = toInt(src.items[k], 0, 99, toInt(out.items[k], 0, 99, 0));
-      }
-    }
-
-    var baseHeroes = Array.isArray(base.heroes) ? base.heroes : fallbackNewGame().heroes;
-    out.heroes = [];
-    for (var i = 0; i < baseHeroes.length; i++) {
-      var bh = baseHeroes[i];
-      var saved = null;
-      if (Array.isArray(src.heroes)) {
-        for (var j = 0; j < src.heroes.length; j++) {
-          if (src.heroes[j] && typeof src.heroes[j] === 'object' && src.heroes[j].id === bh.id) {
-            saved = src.heroes[j];
-            break;
-          }
-        }
-        if (!saved && src.heroes[i] && typeof src.heroes[i] === 'object') saved = src.heroes[i];
-      }
-      out.heroes.push(normalizeHero(bh, saved));
-    }
-
-    var known = {
-      v: true, map: true, x: true, y: true, facing: true, stage: true, flags: true,
-      rng: true, gold: true, xp: true, level: true, items: true, heroes: true,
-      tideReward: true
-    };
-    for (k in src) {
-      if (!Object.prototype.hasOwnProperty.call(src, k) || known[k]) continue;
-      var extra = src[k];
-      if (extra === null || typeof extra !== 'object') {
-        if (typeof extra === 'string' || typeof extra === 'boolean' || (typeof extra === 'number' && isFinite(extra))) {
-          out[k] = extra;
-        }
-      } else {
-        var copied = cloneData(extra);
-        if (copied !== null) out[k] = copied;
-      }
-    }
-
-    var savedReward = normalizeReward(src.tideReward);
-    if (savedReward) out.tideReward = savedReward;
-
-    normalizePosition(out);
-    return out;
-  }
-
-  function readSave() {
-    var info = inspectSave();
-    if (info.status !== 'ok') return null;
-    return normalizeSaveData(info.data);
-  }
-
-  function saveGame() {
-    if (!g) return false;
-    var data = { v: 1 };
-    for (var k in g) {
-      if (Object.prototype.hasOwnProperty.call(g, k)) data[k] = g[k];
-    }
-    try {
-      window.localStorage.setItem(SAVE_KEY, JSON.stringify(data));
-      hasSave = true;
-      saveProblem = null;
-      return true;
-    } catch (err) {
-      return false;
-    }
-  }
-
-  function saveIfStable() {
-    if (!g) return;
-    if (mode === 'field' || mode === 'dialogue' || mode === 'choice' ||
-        mode === 'town' || mode === 'menu' || mode === 'reward') {
-      saveGame();
-    }
-  }
-
-  function refreshHasSave() {
-    var info = inspectSave();
-    var data = null;
-    if (info.status === 'ok') data = normalizeSaveData(info.data);
-    if (data) {
-      hasSave = true;
-      saveProblem = null;
-      return data;
-    }
-    hasSave = false;
-    titleChoice = 1;
-    if (info.status === 'invalid' || (info.status === 'ok' && !data)) {
-      saveProblem = { status: 'invalid' };
-    } else if (info.status === 'unsupported') {
-      saveProblem = { status: 'unsupported' };
-    } else {
-      saveProblem = null;
-    }
-    return null;
-  }
-
-  /* ------------------------------------------------------------------ *
-   * Dialogue
-   * ------------------------------------------------------------------ */
-  function pageTotal(page) {
-    var n = 0;
-    if (!page || !page.lines) return 0;
-    for (var i = 0; i < page.lines.length; i++) n += String(page.lines[i]).length;
-    return n;
-  }
-
-  function syncDialogueUI() {
-    if (!dialogue) {
-      lines = [];
-      speaker = '';
-      chars = 0;
-      return;
-    }
-    var page = dialogue.pages[dialogue.index];
-    lines = page.lines;
-    speaker = page.speaker || '';
-    chars = Math.floor(dialogue.chars);
-    var total = pageTotal(page);
-    if (chars > total) chars = total;
-  }
-
-  function beginDialogue(pages, closable, returnMode, onDone) {
-    if (!Array.isArray(pages) || !pages.length) {
-      if (onDone) onDone();
-      return;
-    }
-    mode = 'dialogue';
-    dialogue = {
-      pages: pages,
-      index: 0,
-      chars: 0,
-      closable: !!closable,
-      returnMode: returnMode || 'field',
-      onDone: onDone || null
-    };
-    syncDialogueUI();
-    clearPresses();
-  }
-
-  function advanceDialogue() {
-    if (!dialogue) return;
-    var page = dialogue.pages[dialogue.index];
-    var total = pageTotal(page);
-    if (dialogue.chars < total) {
-      dialogue.chars = total;
-      syncDialogueUI();
-      return;
-    }
-    if (dialogue.index + 1 < dialogue.pages.length) {
-      dialogue.index += 1;
-      dialogue.chars = 0;
-      syncDialogueUI();
-      return;
-    }
-    var done = dialogue.onDone;
-    var ret = dialogue.returnMode || 'field';
-    dialogue = null;
-    syncDialogueUI();
-    mode = ret;
-    clearPresses();
-    if (done) done();
-  }
-
-  function closeDialogue() {
-    if (!dialogue || !dialogue.closable) return;
-    var ret = dialogue.returnMode || 'field';
-    dialogue = null;
-    syncDialogueUI();
-    mode = ret;
-    clearPresses();
-  }
-
-  function updateDialogue(dt) {
-    if (!dialogue) return;
-    var page = dialogue.pages[dialogue.index];
-    var total = pageTotal(page);
-    if (dialogue.chars < total) {
-      dialogue.chars = Math.min(total, dialogue.chars + TYPE_SPEED * dt);
-      syncDialogueUI();
-    }
-  }
-
-  /* ------------------------------------------------------------------ *
-   * Simple choice window (west / east house doors)
-   * ------------------------------------------------------------------ */
-  function openChoice(title, options, onPick) {
-    mode = 'choice';
-    choice = {
-      title: title || '',
-      options: Array.isArray(options) ? options.slice() : [],
-      index: 0,
-      onPick: onPick || null
-    };
-    clearPresses();
-  }
-
-  function choiceMove(dir) {
-    if (!choice || !choice.options.length) return;
-    var n = choice.options.length;
-    if (dir === 'up' || dir === 'left') choice.index = (choice.index + n - 1) % n;
-    else if (dir === 'down' || dir === 'right') choice.index = (choice.index + 1) % n;
-  }
-
-  function choiceConfirm() {
-    if (!choice || !choice.options.length) return;
-    var c = choice;
-    var opt = c.options[c.index];
-    choice = null;
-    mode = 'field';
-    clearPresses();
-    if (c.onPick && opt) c.onPick(opt);
-  }
-
-  function choiceCancel() {
-    choice = null;
-    mode = 'field';
-    clearPresses();
-  }
-
-  function drawChoice() {
-    if (!choice || !window.Pixel) return;
-    var opts = choice.options || [];
-    var bw = 136;
-    var bh = 34 + opts.length * 14;
-    var bx = Math.round((W - bw) / 2);
-    var by = Math.round((H - bh) / 2);
-    window.Pixel.box(ctx, bx, by, bw, bh);
-    var title = String(choice.title || '').toUpperCase();
-    window.Pixel.text(ctx, title, bx + Math.round((bw - title.length * 8) / 2), by + 8, '#ffd35a');
-    for (var i = 0; i < opts.length; i++) {
-      var y = by + 23 + i * 14;
-      var label = String(opts[i].label || '').toUpperCase();
-      if (i === choice.index) {
-        window.Pixel.text(ctx, '>', bx + 12, y, '#ffd35a');
-        window.Pixel.text(ctx, label, bx + 24, y, '#fff2b0');
-      } else {
-        window.Pixel.text(ctx, label, bx + 24, y, '#f4f0e2');
-      }
-    }
-    var hint = 'A: OK  B: BACK';
-    window.Pixel.text(ctx, hint, bx + Math.round((bw - hint.length * 8) / 2), by + bh - 12, '#8ea6c8');
-  }
-
-  /* ------------------------------------------------------------------ *
-   * Objective reminder and menu state
-   * ------------------------------------------------------------------ */
-  function currentObjective() {
-    if (!g) return 'PRESS START.';
-    if (g.stage === 'arrive') return 'FIND MAREN IN DRIFTWOOD.';
-    if (g.stage === 'accepted') {
-      if (g.flags && g.flags.tidekeeper) return 'TOUCH THE CRYSTAL.';
-      if (g.flags && g.flags.warden) return 'CLIMB TO THE CRYSTAL.';
-      if (g.flags && g.flags.drain) return 'CLIMB THE TOWER. TRAIN.';
-      return 'TAKE THE NORTH ROAD. TRAIN.';
-    }
-    if (g.stage === 'return') return 'RETURN TO MAREN IN VILLAGE.';
-    return 'THE TIDE IS CALM. EXPLORE.';
-  }
-
-  function buildMenuParty() {
-    if (!g || !Array.isArray(g.heroes)) return [];
-    var out = [];
-    for (var i = 0; i < g.heroes.length; i++) {
-      var h = g.heroes[i];
-      if (!h) continue;
-      var vis = HERO_VIS[h.id] || { name: String(h.name || 'HERO').toUpperCase(), cls: 'ADVENTURER', color: '#8ea6c8', hi: '#cfe0f5', lo: '#40587c' };
-      var maxHp = toInt(h.maxHp, 1, 99999, 1);
-      var maxMp = toInt(h.maxMp, 0, 99999, 0);
-      var hp = toInt(h.hp, 0, maxHp, maxHp);
-      var mp = toInt(h.mp, 0, maxMp, maxMp);
-      var hpBar = (maxHp > 0 && hp > 0) ? Math.max(1, Math.round(hp / maxHp * 8)) : 0;
-      var mpBar = (maxMp > 0 && mp > 0) ? Math.max(1, Math.round(mp / maxMp * 6)) : 0;
-      out.push({
-        name: String(h.name || vis.name).toUpperCase(),
-        cls: vis.cls,
-        hp: hp + '/' + maxHp,
-        mp: mp + '/' + maxMp,
-        hpBar: hpBar,
-        mpBar: mpBar,
-        color: vis.color,
-        hi: vis.hi,
-        lo: vis.lo
-      });
-    }
-    return out;
-  }
-
-  function buildUIState(overrideMode) {
-    return {
-      mode: overrideMode || mode,
-      lines: lines,
-      speaker: speaker,
-      chars: chars,
-      hasSave: hasSave,
-      choice: titleChoice,
-      objective: currentObjective(),
-      party: buildMenuParty(),
-      xp: g ? toInt(g.xp, 0, 999999999, 0) : 0,
-      gold: g ? toInt(g.gold, 0, 999999999, 0) : 0,
-      potions: (g && g.items) ? toInt(g.items.potion, 0, 99, 0) : 0,
-      items: (g && g.items) ? g.items : {},
-      level: g ? toInt(g.level, 1, 999, 1) : 1,
-      reward: lastReward,
-      stage: g ? g.stage : 'arrive',
-      accepted: g ? g.stage !== 'arrive' : false
-    };
-  }
-
-  /* ------------------------------------------------------------------ *
-   * Village actors and interactions
-   * ------------------------------------------------------------------ */
-  function npcAt(x, y) {
-    for (var i = 0; i < NPC_DEFS.length; i++) {
-      if (NPC_DEFS[i].x === x && NPC_DEFS[i].y === y) return NPC_DEFS[i];
-    }
-    return null;
-  }
-
-  function doorAt(x, y) {
-    return VILLAGE_DOORS[x + ',' + y] || null;
-  }
-
-  function talkMaren() {
-    if (!g) return;
-    if (g.stage === 'arrive') {
-      beginDialogue([
-        {
-          speaker: 'Maren',
-          lines: [
-            'Three nights ago, the light',
-            'went out. Each morning the',
-            'sea comes a little closer.'
-          ]
-        },
-        {
-          speaker: 'Maren',
-          lines: [
-            'Take the north road.',
-            'Wake the crystal before',
-            'the next high tide.'
-          ]
-        },
-        {
-          speaker: 'Maren',
-          lines: [
-            'Clear fights to grow strong.',
-            'The tower door lies north.',
-            'Machines fear lightning.'
-          ]
-        }
-      ], false, 'field', function () {
-        g.stage = 'accepted';
-        saveGame();
-      });
-      return;
-    }
-
-    if (g.stage === 'accepted') {
-      var pages;
-      if (g.flags && g.flags.tidekeeper) {
-        pages = [{
-          speaker: 'Maren',
-          lines: [
-            'The Tidekeeper has fallen.',
-            'Touch the crystal atop',
-            'the tower and wake it.'
-          ]
-        }];
-      } else if (g.flags && g.flags.warden) {
-        pages = [{
-          speaker: 'Maren',
-          lines: [
-            'The Iron Warden is beaten.',
-            'Climb to the crystal and',
-            'wake it before high tide.'
-          ]
-        }];
-      } else {
-        pages = [{
-          speaker: 'Maren',
-          lines: [
-            'Clear fights to grow strong.',
-            'Take the tower door north.',
-            'Machines fear lightning.'
-          ]
-        }];
-      }
-      beginDialogue(pages, true, 'field', null);
-      return;
-    }
-
-    if (g.stage === 'return') {
-      beginDialogue([
-        {
-          speaker: 'Maren',
-          lines: [
-            'You carry the light!',
-            'We saw the golden beam reach',
-            'all the way to the harbor.'
-          ]
-        },
-        {
-          speaker: 'Maren',
-          lines: [
-            'I had nearly given up hope.',
-            'Rest now. Driftwood is safe,',
-            'and the tide is turning.'
-          ]
-        }
-      ], false, 'field', function () {
-        g.stage = 'done';
-        saveGame();
-      });
-      return;
-    }
-
-    var doneLines = [
-      ['The lamp in every window', 'burns bright tonight. Rest', 'awhile, heroes.'],
-      ['Even the gulls have come', 'back to the harbor. Listen!'],
-      ['The sea is calm. The roads', 'are safe. Explore the isle', 'and help its people.']
-    ];
-    var pick = doneLines[doneLineIndex % doneLines.length];
-    doneLineIndex++;
-    beginDialogue([{ speaker: 'Maren', lines: pick }], true, 'field', null);
-  }
-
-  function talkNpc(npc) {
-    if (!g || !npc) return;
-    if (npc.id === 'tavern') {
-      openTown('tavern');
-      return;
-    }
-    if (npc.id === 'fisher') {
-      if (g.flags && g.flags.pet && !g.flags.petReturned) {
-        g.flags.petReturned = true;
-        addItem('greater', 1);
-        gainReward(10, 30);
-        saveGame();
-        beginDialogue([{
-          speaker: 'Fisher',
-          lines: [
-            'You found my little cat!',
-            'Thank you. Take this',
-            'GREATER POTION and 30 gold.'
-          ]
-        }], true, 'field', null);
-        return;
-      }
-      if (g.flags && g.flags.petReturned) {
-        beginDialogue([{
-          speaker: 'Fisher',
-          lines: [
-            'The harbor cat naps nearby.',
-            'The sea is calm. What a',
-            'fine day to mend nets.'
-          ]
-        }], true, 'field', null);
-        return;
-      }
-      beginDialogue([{
-        speaker: 'Fisher',
-        lines: [
-          'My little cat ran off to',
-          'the Eastern Beach in the',
-          'woods. Please send her home.'
-        ]
-      }], true, 'field', null);
-      return;
-    }
-    if (npc.id === 'scholar') {
-      if (g.stage === 'return' || g.stage === 'done') {
-        beginDialogue([{
-          speaker: 'Scholar',
-          lines: [
-            'The crystal light reaches',
-            'even the harbor. A hundred',
-            'years of peace begin again.'
-          ]
-        }], true, 'field', null);
-        return;
-      }
-      beginDialogue([{
-        speaker: 'Scholar',
-        lines: [
-          'Beyond the tower door lie',
-          'the Whispering Woods.',
-          'Clear fights there to grow',
-          'strong. They fear lightning.'
-        ]
-      }], true, 'field', null);
-      return;
-    }
-    if (npc.id === 'traveler') {
-      beginDialogue([{
-        speaker: 'Traveler',
-        lines: [
-          'The west house keeps the inn',
-          'and temple. The east house',
-          'holds smith and shop.',
-          'A woods shrine needs a gift.'
-        ]
-      }], true, 'field', null);
-      return;
-    }
-  }
-
-  function openVillageDoor(door) {
-    if (!door) return;
-    if (door.kind === 'tower') {
-      transitionTo('wild', 'south', 'up');
-      return;
-    }
-    openChoice(door.title, door.options, function (opt) {
-      openTown(opt.kind);
-    });
-  }
-
-  function talkTargetAt(x, y) {
-    if (!g || g.map !== 'village') return false;
-    if (x === MAREN.x && y === MAREN.y) {
-      talkMaren();
-      return true;
-    }
-    var npc = npcAt(x, y);
-    if (npc) {
-      talkNpc(npc);
-      return true;
-    }
-    var door = doorAt(x, y);
-    if (door) {
-      openVillageDoor(door);
-      return true;
-    }
-    return false;
-  }
-
-  /* ------------------------------------------------------------------ *
-   * Town / menu delegation
-   * ------------------------------------------------------------------ */
-  function fallbackTown(kind) {
-    if (kind === 'menu') {
-      mode = 'menu';
-      menuReturn = 'field';
-      clearPresses();
-      return;
-    }
-    mode = 'field';
-    clearPresses();
-    if (kind === 'inn') {
-      var RPGi = window.RPG;
-      if (RPGi && typeof RPGi.rest === 'function') RPGi.rest(g); else restorePartyFallback();
-      saveGame();
-      beginDialogue([{
-        speaker: '',
-        lines: ['You rest at the inn.', 'HP and MP fully restored.']
-      }], true, 'field', null);
-      return;
-    }
-    if (kind === 'temple') {
-      var RPGt = window.RPG;
-      if (RPGt && typeof RPGt.rest === 'function') RPGt.rest(g); else restorePartyFallback();
-      saveGame();
-      beginDialogue([{
-        speaker: '',
-        lines: ['The temple blesses you all.', 'The fallen rise again.']
-      }], true, 'field', null);
-      return;
-    }
-    if (kind === 'tavern') {
-      beginDialogue([{
-        speaker: '',
-        lines: ['The tavern is quiet tonight.', 'Rumors say the Warden', 'fears lightning most of all.']
-      }], true, 'field', null);
-      return;
-    }
-    if (kind === 'smith') {
-      beginDialogue([{
-        speaker: '',
-        lines: ['The smith is at the forge.', 'Come back after next tide.']
-      }], true, 'field', null);
-      return;
-    }
-    beginDialogue([{
-      speaker: '',
-      lines: ['The shop shelves are bare', 'until the next supply boat.']
-    }], true, 'field', null);
-  }
-
-  function openTown(kind) {
-    if (!g) return;
-    var T = window.Town;
-    if (!T || typeof T.open !== 'function') {
-      fallbackTown(kind);
-      return;
-    }
-    mode = 'town';
-    townKind = kind;
-    menuReturn = 'field';
-    clearPresses();
-    saveGame();
-    var token = ++townToken;
-    var finished = false;
-    function close() {
-      if (finished) return;
-      finished = true;
-      if (token !== townToken) return;
-      townToken++;
-      if (mode === 'town') {
-        mode = 'field';
-        townKind = null;
-        move = null;
-        bufferedDir = null;
-        clearPresses();
-        saveGame();
-      }
-    }
-    try {
-      T.open(g, kind, close);
-    } catch (err) {
-      if (token === townToken) {
-        finished = true;
-        townToken++;
-        mode = 'field';
-        townKind = null;
-        fallbackTown(kind);
-      }
-    }
-  }
-
-  function townInput(key) {
-    if (mode !== 'town') return;
-    var T = window.Town;
-    if (T && typeof T.input === 'function') {
-      try { T.input(key); } catch (err) { /* ignore */ }
-      return;
-    }
-    if (key === 'b' || key === 'start') {
-      if (mode === 'town') {
-        townToken++;
-        mode = 'field';
-        townKind = null;
-        clearPresses();
-        saveGame();
-      }
-    }
-  }
-
-  function openMenu() {
-    if (!g) return;
-    openTown('menu');
-  }
-
-  function closeFallbackMenu() {
-    if (mode !== 'menu') return;
-    mode = menuReturn || 'field';
-    clearPresses();
-    saveGame();
-  }
-
-  /* ------------------------------------------------------------------ *
-   * World map helpers and transitions
-   * ------------------------------------------------------------------ */
-  function eventActionAt(mapG, x, y) {
-    var WM = window.WorldMap;
-    if (!WM || typeof WM.events !== 'function') return null;
-    var list;
-    try { list = WM.events(mapG); } catch (err) { return null; }
-    if (!Array.isArray(list)) return null;
-    for (var i = 0; i < list.length; i++) {
-      var e = list[i];
-      if (e && e.x === x && e.y === y && typeof e.action === 'string') return e.action;
-    }
-    return null;
-  }
-
-  function eventDone(action) {
-    if (!g || typeof action !== 'string') return false;
-    if (action.indexOf('chest:') === 0) return !!g.flags[action.slice(6)];
-    if (action.indexOf('fight:') === 0) {
-      var parts = action.split(':');
-      return !!(parts[1] && g.flags[parts[1]]);
-    }
-    if (action === 'drain') return !!g.flags.drain;
-    if (action === 'pet') return !!g.flags.pet;
-    if (action === 'offering') return !!g.flags.offering;
-    if (action === 'shrine') return !!g.flags.shrine;
-    return false;
-  }
-
-  function actionAt(x, y) {
-    if (!g) return null;
-    var WM = window.WorldMap;
-    if (WM && typeof WM.tile === 'function') {
-      var t;
-      try { t = WM.tile(g, x, y); } catch (err) { t = null; }
-      if (t && !TERRAIN[t]) return String(t);
-      if (t === 'wall') return null;
-    }
-    var ev = eventActionAt(g, x, y);
-    if (ev && !eventDone(ev)) return ev;
-    return null;
-  }
-
-  function terrainAt(x, y) {
-    var WM = window.WorldMap;
-    if (!WM || typeof WM.tile !== 'function') return 'wall';
-    var t;
-    try { t = WM.tile(g, x, y); } catch (err) { return 'wall'; }
-    return TERRAIN[t] ? t : 'wall';
-  }
-
-  function resetWildState() {
-    wildCooldown = 4;
-    wildFightsLeft = 3;
-  }
-
-  function transitionTo(mapId, side, facing) {
-    if (!g) return;
-    var sp = spawnPoint(mapId, side);
-    g.map = mapId;
-    g.x = sp.x;
-    g.y = sp.y;
-    g.facing = DIRS[facing] ? facing : 'up';
-    move = null;
-    stepFrame = 2;
-    bufferedDir = null;
-    resetWildState();
-    clearPresses();
-    saveGame();
-  }
-
-  function goExit(dir) {
-    if (!g) return;
-    if (dir === 'north') {
-      if (g.map === 'wild') { transitionTo('f1', 'south', 'up'); return; }
-      if (g.map === 'f1') { transitionTo('f2', 'south', 'up'); return; }
-      if (g.map === 'f2') {
-        if (!g.flags.drain) {
-          beginDialogue([{
-            speaker: '',
-            lines: ['The north path is flooded.', 'Find the drain switch.']
-          }], true, 'field', null);
-          return;
-        }
-        transitionTo('f3', 'south', 'up');
-        return;
-      }
-      if (g.map === 'f3') {
-        if (!g.flags.warden) {
-          beginDialogue([{
-            speaker: '',
-            lines: ['Iron Warden bars the way.', 'Defeat it to climb higher.']
-          }], true, 'field', null);
-          return;
-        }
-        transitionTo('f4', 'south', 'up');
-        return;
-      }
-      if (g.map === 'f4') { transitionTo('f5', 'south', 'up'); return; }
-      return;
-    }
-    if (dir === 'south') {
-      if (g.map === 'wild') {
-        g.map = 'village';
-        g.x = 12;
-        g.y = 6;
-        g.facing = 'down';
-        move = null;
-        stepFrame = 2;
-        bufferedDir = null;
-        resetWildState();
-        clearPresses();
-        saveGame();
-        return;
-      }
-      if (g.map === 'f1') { transitionTo('wild', 'north', 'down'); return; }
-      if (g.map === 'f2') { transitionTo('f1', 'north', 'down'); return; }
-      if (g.map === 'f3') { transitionTo('f2', 'north', 'down'); return; }
-      if (g.map === 'f4') { transitionTo('f3', 'north', 'down'); return; }
-      if (g.map === 'f5') { transitionTo('f4', 'north', 'down'); return; }
-    }
-  }
-
-  /* ------------------------------------------------------------------ *
-   * Chests, switches, fountain, optional quests, crystal
-   * ------------------------------------------------------------------ */
-  function chestReward(uid) {
-    var s = String(uid || '').toLowerCase();
-    if (s.indexOf('greater') >= 0) return { item: 'greater', qty: 1, gold: 0 };
-    if (s.indexOf('ether') >= 0) return { item: 'ether', qty: 1, gold: 0 };
-    if (s.indexOf('antidote') >= 0) return { item: 'antidote', qty: 1, gold: 0 };
-    if (s.indexOf('leaf') >= 0 || s.indexOf('phoenix') >= 0) return { item: 'leaf', qty: 1, gold: 0 };
-    if (s.indexOf('potion') >= 0) return { item: 'potion', qty: 1, gold: 0 };
-    if (s.indexOf('gold') >= 0 || s.indexOf('coin') >= 0) return { item: null, qty: 0, gold: 30 };
-    var table = {
-      f1: { item: 'potion', qty: 1, gold: 0 },
-      f2: { item: 'ether', qty: 1, gold: 0 },
-      f3: { item: 'antidote', qty: 1, gold: 0 },
-      f4: { item: 'greater', qty: 1, gold: 0 },
-      f5: { item: 'leaf', qty: 1, gold: 0 },
-      wild: { item: null, qty: 0, gold: 25 }
-    };
-    var base = table[g.map] || { item: 'potion', qty: 1, gold: 0 };
-    var h = 0;
-    for (var i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) >>> 0;
-    if (h % 3 === 0) return { item: null, qty: 0, gold: 20 + (h % 4) * 10 };
-    if (h % 3 === 1) return { item: base.item || 'potion', qty: 1, gold: 0 };
-    var alt = { f1: 'antidote', f2: 'potion', f3: 'ether', f4: 'leaf', f5: 'greater', wild: 'potion' }[g.map] || 'potion';
-    return { item: alt, qty: 1, gold: 0 };
-  }
-
-  function openChest(uid) {
-    if (!g || !uid) return;
-    if (g.flags[uid]) return;
-    g.flags[uid] = true;
-    var reward = chestReward(uid);
-    var msg = ['You open the chest.'];
-    if (reward.item && reward.qty > 0) {
-      addItem(reward.item, reward.qty);
-      msg.push('Found ' + itemName(reward.item) + '!');
-    }
-    if (reward.gold > 0) {
-      gainReward(0, reward.gold);
-      msg.push('Found ' + reward.gold + ' gold!');
-    }
-    if (msg.length === 1) msg.push('It is empty.');
-    saveGame();
-    beginDialogue([{ speaker: '', lines: msg }], true, 'field', null);
-  }
-
-  function useDrain() {
-    if (!g) return;
-    if (g.flags.drain) {
-      beginDialogue([{ speaker: '', lines: ['The drain is already open.'] }], true, 'field', null);
-      return;
-    }
-    g.flags.drain = true;
-    saveGame();
-    beginDialogue([{
-      speaker: '',
-      lines: ['You pull the old switch.', 'Water drains from the', 'north passage.']
-    }], true, 'field', null);
-  }
-
-  function useFountain() {
-    if (!g) return;
-    var RPG = window.RPG;
-    if (RPG && typeof RPG.rest === 'function') RPG.rest(g); else restorePartyFallback();
-    saveGame();
-    beginDialogue([{
-      speaker: '',
-      lines: ['The clear water sparkles.', 'Your party is restored.']
-    }], true, 'field', null);
-  }
-
-  function useCrystal() {
-    if (!g) return;
-    if (!g.flags.tidekeeper) {
-      beginDialogue([{
-        speaker: '',
-        lines: ['The dark crystal is sealed.', 'The Tidekeeper guards it.']
-      }], true, 'field', null);
-      return;
-    }
-    if (g.stage === 'return' || g.stage === 'done') {
-      beginDialogue([{
-        speaker: 'Orin',
-        lines: [
-          'The crystal sings again.',
-          'Softly, like the tide heard',
-          'from a warm room.'
-        ]
-      }], true, 'field', null);
-      return;
-    }
-    startCrystalSequence();
-  }
-
-  function findPet() {
-    if (!g) return;
-    if (g.flags.pet) {
-      beginDialogue([{ speaker: '', lines: ['The little cat has already', 'gone home to the harbor.'] }], true, 'field', null);
-      return;
-    }
-    g.flags.pet = true;
-    saveGame();
-    beginDialogue([{
-      speaker: '',
-      lines: ['A scruffy harbor cat purrs.', 'She follows you home.']
-    }], true, 'field', null);
-  }
-
-  function takeOffering() {
-    if (!g) return;
-    if (g.flags.shrine) {
-      beginDialogue([{ speaker: '', lines: ['The offering has already', 'been given at the shrine.'] }], true, 'field', null);
-      return;
-    }
-    if (g.flags.offering) {
-      beginDialogue([{ speaker: '', lines: ['The offering bowl is empty.'] }], true, 'field', null);
-      return;
-    }
-    g.flags.offering = true;
-    saveGame();
-    beginDialogue([{
-      speaker: '',
-      lines: ['You take the herb offering.', 'The old shrine lies deeper', 'in the woods.']
-    }], true, 'field', null);
-  }
-
-  function useShrine() {
-    if (!g) return;
-    if (g.flags.shrine) {
-      beginDialogue([{ speaker: '', lines: ['The shrine glows warmly.'] }], true, 'field', null);
-      return;
-    }
-    if (!g.flags.offering) {
-      beginDialogue([{
-        speaker: '',
-        lines: ['The old shrine waits for an', 'offering from the woods.']
-      }], true, 'field', null);
-      return;
-    }
-    g.flags.shrine = true;
-    addItem('greater', 1);
-    gainReward(15, 25);
-    saveGame();
-    beginDialogue([{
-      speaker: '',
-      lines: [
-        'You lay the herbs on stone.',
-        'A warm blessing fills you.',
-        'Got GREATER POTION +25 GOLD!'
-      ]
-    }], true, 'field', null);
-  }
-
-  function startCrystalSequence() {
-    if (!g) return;
-    g.stage = 'return';
-    if (!g.flags || typeof g.flags !== 'object') g.flags = {};
-    g.flags.crystalRestored = true;
-    g.map = 'village';
-    g.x = SPAWN.x;
-    g.y = SPAWN.y;
-    g.facing = SPAWN.facing;
-    move = null;
-    stepFrame = 2;
-    bufferedDir = null;
-    resetWildState();
-    var summary = normalizeReward(g.tideReward) || normalizeReward(tideReward) || { xp: 0, gold: 0 };
-    tideReward = summary;
-    g.tideReward = { xp: summary.xp, gold: summary.gold };
-    lastReward = { xp: summary.xp, gold: summary.gold };
-    saveGame();
-    mode = 'beam';
-    beamElapsed = 0;
-    clearPresses();
-  }
-
-  function beamStrength() {
-    var p = beamElapsed / BEAM_RAMP;
-    if (!isFinite(p) || p < 0) p = 0;
-    if (p > 1) p = 1;
-    return p;
-  }
-
-  function skipBeam() {
-    if (mode !== 'beam') return;
-    if (beamElapsed < 0.5) return;
-    enterReward();
-  }
-
-  function enterReward() {
-    if (mode !== 'beam') return;
-    mode = 'reward';
-    clearPresses();
-    saveGame();
-  }
-
-  function closeReward() {
-    if (mode !== 'reward') return;
-    mode = 'field';
-    clearPresses();
-    saveGame();
-  }
-
-  /* ------------------------------------------------------------------ *
-   * Battles
-   * ------------------------------------------------------------------ */
-  function fightInput(key) {
-    if (mode !== 'fight') return;
-    var AF = window.AdventureFight;
-    if (AF && typeof AF.input === 'function') {
-      try { AF.input(key); } catch (err) { /* ignore */ }
-    }
-  }
-
-  function startFight(ids, uid) {
-    if (!g || !Array.isArray(ids) || !ids.length) return;
-    if (uid && g.flags[uid]) return;
-    var AF = window.AdventureFight;
-    if (!AF || typeof AF.start !== 'function') {
-      beginDialogue([{
-        speaker: '',
-        lines: ['A fight stirs, but the', 'battle engine is missing.']
-      }], true, 'field', null);
-      return;
-    }
-    var clean = [];
-    for (var i = 0; i < ids.length && clean.length < 3; i++) {
-      if (!ids[i]) continue;
-      var enemyId = String(ids[i]).trim();
-      if (enemyId) clean.push(enemyId);
-    }
-    if (!clean.length) return;
-
-    mode = 'fight';
-    townToken++;
-    var token = ++fightToken;
-    var session = { token: token, uid: uid || null, ids: clean.slice() };
-    activeFight = session;
-    var called = false;
-    clearPresses();
-    try {
-      AF.start(g, clean.slice(), function (result) {
-        if (called) return;
-        called = true;
-        if (token !== fightToken) return;
-        resolveFight(session, result || {});
-      });
-    } catch (err) {
-      if (token === fightToken) {
-        fightToken++;
-        activeFight = null;
-        mode = 'field';
-        clearPresses();
-        beginDialogue([{
-          speaker: '',
-          lines: ['The battle could not begin.']
-        }], true, 'field', null);
-      }
-    }
-  }
-
-  function resolveFight(session, result) {
-    if (!g || !session) return;
-    fightToken++;
-    activeFight = null;
-    mode = 'field';
-    move = null;
-    stepFrame = 2;
-    bufferedDir = null;
-    resetWildState();
-    clearPresses();
-
-    var status = result.status;
-    if (status !== 'victory' && status !== 'escaped' && status !== 'defeat') status = 'defeat';
-
-    if (status === 'victory') {
-      var uid = session.uid;
-      var apply = true;
-      if (uid) {
-        if (g.flags[uid]) apply = false;
-        else g.flags[uid] = true;
-      }
-      if (apply) {
-        var reward = gainReward(result.xp, result.gold);
-        if (result.drop) addItem(String(result.drop), 1);
-        lastReward = reward;
-        if (uid === 'tidekeeper') {
-          tideReward = { xp: reward.xp, gold: reward.gold };
-          g.tideReward = { xp: reward.xp, gold: reward.gold };
-        }
-      }
-      saveGame();
-      return;
-    }
-
-    if (status === 'escaped') {
-      saveGame();
-      return;
-    }
-
-    /* Defeat: return to Driftwood, restored, with zero gold still welcome. */
-    var RPG = window.RPG;
-    if (RPG && typeof RPG.rest === 'function') RPG.rest(g); else restorePartyFallback();
-    var wasArrive = g.stage === 'arrive';
-    g.map = 'village';
-    g.x = 12;
-    g.y = 15;
-    g.facing = 'up';
-    move = null;
-    stepFrame = 2;
-    bufferedDir = null;
-    resetWildState();
-    if (wasArrive) g.stage = 'accepted';
-    saveGame();
-    beginDialogue([
-      {
-        speaker: 'Maren',
-        lines: [
-          'Easy now. You are safe.',
-          'Rest, then try the tower',
-          'again.'
-        ]
-      },
-      {
-        speaker: 'Maren',
-        lines: [
-          'Clear fights to grow',
-          'stronger. Machines fear',
-          'lightning.'
-        ]
-      }
-    ], true, 'field', function () {
-      saveGame();
-    });
-  }
-
-  function checkWildEncounter() {
-    if (!g || g.map !== 'wild') return false;
-    if (wildFightsLeft <= 0) return false;
-    if (wildCooldown > 0) {
-      wildCooldown--;
-      return false;
-    }
-    var WM = window.WorldMap;
-    if (!WM || typeof WM.tile !== 'function') return false;
-    var tile;
-    try { tile = WM.tile(g, g.x, g.y); } catch (err) { return false; }
-    if (tile !== 'woods') return false;
-    var RPG = window.RPG;
-    if (!RPG || typeof RPG.random !== 'function') return false;
-    var roll = RPG.random(g);
-    if (!(roll < 0.25)) return false;
-
-    var pools = [
-      ['slime'],
-      ['slime', 'rat'],
-      ['rat', 'bat'],
-      ['bat'],
-      ['slime', 'bat'],
-      ['rat'],
-      ['rat', 'slime', 'bat']
-    ];
-    var lvl = toInt(g.level, 1, 999, 1);
-    if (lvl >= 3) {
-      pools.push(['thorn']);
-      pools.push(['blue']);
-      pools.push(['thorn', 'slime']);
-    }
-    if (lvl >= 5) pools.push(['bear']);
-    var pick = pools[Math.floor(RPG.random(g) * pools.length)];
-    if (!pick || !pick.length) pick = ['slime'];
-
-    wildFightsLeft--;
-    wildCooldown = 4;
-    startFight(pick.slice(), null);
-    return true;
-  }
-
-  /* ------------------------------------------------------------------ *
-   * Field movement and actions
-   * ------------------------------------------------------------------ */
-  function triggerAction(action) {
-    if (!g || typeof action !== 'string') return;
-    if (action === 'south' || action === 'north') {
-      goExit(action);
-      return;
-    }
-    if (action.indexOf('chest:') === 0) {
-      openChest(action.slice(6));
-      return;
-    }
-    if (action.indexOf('fight:') === 0) {
-      var parts = action.split(':');
-      var uid = parts[1] || '';
-      var idsStr = parts[2] || '';
-      if (!uid) return;
-      if (g.flags[uid]) return;
-      startFight(idsStr.split(','), uid);
-      return;
-    }
-    if (action === 'drain') { useDrain(); return; }
-    if (action === 'fountain') { useFountain(); return; }
-    if (action === 'crystal') { useCrystal(); return; }
-    if (action === 'pet') { findPet(); return; }
-    if (action === 'offering') { takeOffering(); return; }
-    if (action === 'shrine') { useShrine(); return; }
-  }
-
-  function startStep(nx, ny, dir) {
-    stepFrame = stepFrame === 1 ? 2 : 1;
-    move = {
-      fx: g.x,
-      fy: g.y,
-      tx: nx,
-      ty: ny,
-      dir: dir,
-      elapsed: 0,
-      dur: STEP_TIME
-    };
-  }
-
-  function tryStartMove(dir) {
-    if (mode !== 'field' || move || !g) return;
-    g.facing = dir;
-    var d = DIRS[dir];
-    var nx = g.x + d.dx;
-    var ny = g.y + d.dy;
-
-    if (g.map === 'village') {
-      if (talkTargetAt(nx, ny)) return;
-      if (villageBlocked(nx, ny, true)) return;
-      startStep(nx, ny, dir);
-      return;
-    }
-
-    var act = actionAt(nx, ny);
-    if (act) {
-      triggerAction(act);
-      return;
-    }
-    if (terrainAt(nx, ny) === 'wall') return;
-    startStep(nx, ny, dir);
-  }
-
-  function continueMovement() {
-    if (mode !== 'field' || move || !g) return;
-    var dir = bufferedDir;
-    bufferedDir = null;
-    if (!dir) {
-      if (blockHeldMove) return;
-      dir = lastHeldDir();
-      if (!dir) return;
-    }
-    tryStartMove(dir);
-  }
-
-  function fieldInteract() {
-    if (mode !== 'field' || move || !g) return;
-    var d = DIRS[g.facing];
-    if (!d) return;
-    var tx = g.x + d.dx;
-    var ty = g.y + d.dy;
-    if (g.map === 'village') {
-      talkTargetAt(tx, ty);
-      return;
-    }
-    var act = actionAt(tx, ty);
-    if (act) triggerAction(act);
-  }
-
-  function updateField(dt) {
-    if (!move || !g) return;
-    move.elapsed += dt;
-    if (move.elapsed < move.dur) return;
-    var m = move;
-    move = null;
-    g.x = m.tx;
-    g.y = m.ty;
-    g.facing = m.dir;
-    saveGame();
-    if (g.map === 'wild' && checkWildEncounter()) return;
-    if (mode === 'field' && !move) continueMovement();
-  }
-
-  /* ------------------------------------------------------------------ *
-   * Actions from confirm / cancel / start buttons
-   * ------------------------------------------------------------------ */
   function confirmAction() {
+    if (loading || loadError) { if (loadError) retryLoad(); return; }
     if (mode === 'title') { titleConfirm(); return; }
     if (mode === 'confirm') { startNewGame(); return; }
     if (mode === 'dialogue') { advanceDialogue(); return; }
@@ -1833,9 +1913,10 @@
   }
 
   function cancelAction() {
+    if (loading || loadError) return;
     if (mode === 'confirm') {
       mode = 'title';
-      titleChoice = 1;
+      titleChoice = hasSave ? 0 : 1;
       clearPresses();
       return;
     }
@@ -1849,6 +1930,7 @@
   }
 
   function startAction() {
+    if (loading || loadError) { if (loadError) retryLoad(); return; }
     if (mode === 'title') { titleConfirm(); return; }
     if (mode === 'confirm') return;
     if (mode === 'field') { openMenu(); return; }
@@ -1860,15 +1942,36 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * New game, continue and overwrite confirmation
+   * New game, continue and title confirmation
    * ------------------------------------------------------------------ */
+  function resetTransient() {
+    move = null;
+    stepFrame = 2;
+    bufferedDir = null;
+    dialogue = null;
+    choice = null;
+    activeFight = null;
+    townKind = null;
+    effectQueue = null;
+    effectDone = null;
+    effectSpeaker = '';
+    menuDone = null;
+    beamElapsed = 0;
+    encounterGrace = ARRIVAL_GRACE;
+    encounterCooldown = 0;
+    clearEventBattle();
+    syncDialogueUI();
+    clearPresses();
+  }
+
   function titleConfirm() {
+    if (loading || loadError) return;
     refreshHasSave();
     if (hasSave && titleChoice === 0) {
       continueGame();
       return;
     }
-    if (!hasSave && !saveProblem) {
+    if (!hasSave && !saveProblem && !legacyProblem) {
       startNewGame();
       return;
     }
@@ -1877,31 +1980,19 @@
   }
 
   function startNewGame() {
-    try {
-      window.localStorage.removeItem(SAVE_KEY);
-    } catch (err) { /* storage may be unavailable */ }
-    g = freshGame();
+    storageRemove(saveKey());
+    saveProblem = null;
+    legacyProblem = null;
+    pendingLegacy = null;
+    g = newGameState();
     lastReward = { xp: 0, gold: 0 };
-    tideReward = { xp: 0, gold: 0 };
-    doneLineIndex = 0;
-    move = null;
-    stepFrame = 2;
-    bufferedDir = null;
-    resetWildState();
-    beamElapsed = 0;
-    dialogue = null;
-    choice = null;
-    activeFight = null;
-    townKind = null;
-    syncDialogueUI();
-    clearPresses();
+    resetTransient();
+    mode = 'field';
     saveGame();
-    beginDialogue([
-      { speaker: 'Rowan', lines: ["The beacon's dark."] },
-      { speaker: 'Rowan', lines: ["Let's find the elder."] }
-    ], false, 'field', function () {
-      saveGame();
-    });
+    var mf = manifestOf();
+    if (mf && typeof mf.intro === 'string' && mf.intro) {
+      beginDialogue(pagesFromSay(mf.intro, ''), true, 'field', function () { saveGame(); });
+    }
   }
 
   function continueGame() {
@@ -1912,25 +2003,16 @@
     }
     g = data;
     lastReward = { xp: 0, gold: 0 };
-    tideReward = normalizeReward(g.tideReward) || { xp: 0, gold: 0 };
-    move = null;
-    stepFrame = 2;
-    bufferedDir = null;
-    resetWildState();
-    beamElapsed = 0;
-    dialogue = null;
-    choice = null;
-    activeFight = null;
-    townKind = null;
-    syncDialogueUI();
+    resetTransient();
     mode = 'field';
     clearPresses();
     hasSave = true;
+    saveGame();
     return true;
   }
 
   /* ------------------------------------------------------------------ *
-   * Update and village NPC rendering
+   * Update and rendering
    * ------------------------------------------------------------------ */
   function update(dt) {
     if (dialogue) updateDialogue(dt);
@@ -1942,7 +2024,7 @@
   }
 
   function visualPosition() {
-    if (!g) return { x: SPAWN.x, y: SPAWN.y };
+    if (!g) return { x: 0, y: 0 };
     if (!move) return { x: g.x, y: g.y };
     var p = move.elapsed / move.dur;
     if (p < 0) p = 0;
@@ -1953,142 +2035,87 @@
     };
   }
 
-  function updateFieldCamera(x, y, t) {
-    var footX = (x + 0.5) * TS;
-    var footY = (y + 0.5) * TS;
-    var tx = clamp(footX - 128, 0, FIELD_WORLD_W - VIEW_W);
-    var ty = clamp(footY - 132, 0, FIELD_WORLD_H - VIEW_H);
-    if (!fieldCam.init || t < fieldCam.lastT || (t - fieldCam.lastT) > 0.22 ||
-        Math.abs(footX - fieldCam.lastFootX) > 96 || Math.abs(footY - fieldCam.lastFootY) > 96) {
-      fieldCam.x = tx;
-      fieldCam.y = ty;
-      fieldCam.init = true;
-    } else {
-      var dt = Math.max(0, t - fieldCam.lastT);
-      var k = 1 - Math.exp(-dt * 9);
-      fieldCam.x += (tx - fieldCam.x) * k;
-      fieldCam.y += (ty - fieldCam.y) * k;
-    }
-    fieldCam.lastT = t;
-    fieldCam.lastFootX = footX;
-    fieldCam.lastFootY = footY;
-    return {
-      x: clamp(Math.round(fieldCam.x), 0, FIELD_WORLD_W - VIEW_W),
-      y: clamp(Math.round(fieldCam.y), 0, FIELD_WORLD_H - VIEW_H)
-    };
-  }
-
   function px(gc, x, y, w, h, c) {
+    if (!gc || w <= 0 || h <= 0) return;
     gc.fillStyle = c;
     gc.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
 
-  function drawNpcSprite(gc, sx, sy, style, phase, t) {
-    var bob = (Math.sin(t * 2.4 + phase) > 0.55) ? -1 : 0;
-    var ox = Math.round(sx) - 8;
-    var oy = Math.round(sy) - 24 + bob;
-    var baseY = Math.round(sy);
-    function D(lx, ly, w, h, c) { px(gc, ox + lx, oy + ly, w, h, c); }
-    var O = '#161a2c';
-    var SKIN = '#f6cc9e';
-    var SKD = '#cf946b';
-    var EYE = '#20233a';
-    var BOOT = '#3a2a2c';
-    var BHI = '#5c4038';
-
-    /* soft ground shadow */
-    px(gc, sx - 5, baseY - 2, 10, 2, '#1b3040');
-    px(gc, sx - 3, baseY, 6, 1, '#1b3040');
-
-    if (style === 'fisher') {
-      D(4, 10, 8, 9, O);
-      D(4, 19, 3, 5, O); D(9, 19, 3, 5, O);
-      D(5, 11, 6, 7, '#d9a441'); D(5, 11, 2, 6, '#f2c66b');
-      D(5, 16, 6, 1, '#7a4a22');
-      D(5, 19, 2, 3, '#2f4a66'); D(10, 19, 2, 3, '#2f4a66');
-      D(4, 22, 3, 1, BOOT); D(9, 22, 3, 1, BOOT); D(5, 21, 2, 1, BHI); D(10, 21, 2, 1, BHI);
-      D(3, 12, 2, 4, '#c08c37'); D(7, 12, 2, 4, '#c08c37');
-      D(5, 4, 6, 6, O); D(6, 5, 4, 4, SKIN); D(6, 8, 4, 2, '#8a5a3c');
-      D(6, 5, 4, 1, '#8a5a3c'); D(7, 6, 1, 1, EYE); D(9, 6, 1, 1, EYE); D(6, 7, 1, 1, SKD); D(10, 7, 1, 1, SKD);
-      D(4, 2, 8, 3, '#2f6f9e'); D(5, 2, 5, 1, '#6fb5cf'); D(4, 4, 8, 1, '#1f4f78');
-      D(13, 2, 1, 20, '#c9a46a'); D(13, 3, 2, 1, '#d8edf2');
-      return;
+  function drawScene(gc, x, y, facing, step) {
+    var map = g ? mapOf(g.map) : null;
+    if (map) {
+      var R = null;
+      var prof = map.profile;
+      if (prof === 'village' && window.VillageArt && typeof window.VillageArt.draw === 'function') R = window.VillageArt;
+      else if ((prof === 'overworld' || prof === 'local') && window.IslandArt && typeof window.IslandArt.draw === 'function') R = window.IslandArt;
+      else if (prof === 'tower' && window.TowerArt && typeof window.TowerArt.draw === 'function') R = window.TowerArt;
+      else if (window.IslandArt && typeof window.IslandArt.draw === 'function') R = window.IslandArt;
+      else if (window.VillageArt && typeof window.VillageArt.draw === 'function') R = window.VillageArt;
+      if (R) {
+        try {
+          R.draw(gc, g, x, y, facing, step, nowSec);
+          return;
+        } catch (err) { /* fall through to background */ }
+      }
     }
-    if (style === 'scholar') {
-      D(4, 11, 8, 10, O);
-      D(5, 12, 6, 8, '#6f4bc4'); D(5, 12, 2, 6, '#9a7be6');
-      D(5, 18, 6, 1, '#ffd35a');
-      D(4, 21, 3, 1, BOOT); D(9, 21, 3, 1, BOOT);
-      D(3, 13, 2, 4, '#5c3b9e'); D(11, 13, 2, 4, '#5c3b9e');
-      D(5, 5, 6, 5, O); D(6, 6, 4, 3, SKIN);
-      D(7, 7, 1, 1, EYE); D(9, 7, 1, 1, EYE);
-      D(6, 9, 4, 2, '#e2dcc8');
-      D(3, 2, 10, 2, '#5c3b9e'); D(5, 4, 6, 1, '#4a2f85');
-      D(6, 1, 4, 1, '#ffd35a'); D(6, 2, 3, 1, '#8a67d8');
-      D(11, 15, 3, 3, '#e9d9a8'); D(11, 15, 3, 1, '#8a5a3c');
-      return;
-    }
-    if (style === 'tavern') {
-      D(4, 11, 8, 8, O);
-      D(4, 19, 3, 4, O); D(9, 19, 3, 4, O);
-      D(5, 12, 6, 6, '#e8e0c8');
-      D(6, 13, 4, 6, '#8a5a3c'); D(6, 13, 2, 5, '#b98250');
-      D(5, 18, 6, 1, '#5a3a2c');
-      D(5, 19, 2, 3, '#3a3a5e'); D(10, 19, 2, 3, '#3a3a5e');
-      D(4, 22, 3, 1, BOOT); D(9, 22, 3, 1, BOOT);
-      D(3, 12, 2, 3, '#d9d0b4'); D(11, 12, 2, 3, '#d9d0b4');
-      D(5, 5, 6, 6, O); D(6, 6, 4, 4, SKIN);
-      D(5, 4, 6, 2, '#a34a2e'); D(4, 5, 1, 3, '#a34a2e');
-      D(7, 7, 1, 1, EYE); D(9, 7, 1, 1, EYE); D(7, 9, 2, 1, '#b76a58');
-      D(12, 14, 3, 3, '#c9a46a'); D(12, 14, 3, 1, '#fff2c8'); D(13, 15, 1, 2, '#8a5a3c');
-      return;
-    }
-    /* traveler */
-    D(4, 10, 8, 11, O);
-    D(4, 20, 3, 3, O); D(9, 20, 3, 3, O);
-    D(5, 11, 6, 8, '#3f9c56'); D(5, 18, 6, 1, '#a4e27f');
-    D(5, 12, 1, 5, '#62bd7c');
-    D(5, 20, 2, 2, '#5a4028'); D(10, 20, 2, 2, '#5a4028');
-    D(4, 22, 3, 1, BOOT); D(9, 22, 3, 1, BOOT);
-    D(2, 12, 3, 5, '#a2683d'); D(4, 12, 1, 5, '#6a4029');
-    D(11, 12, 2, 4, '#3f9c56');
-    D(4, 4, 8, 6, '#2f7d52'); D(6, 5, 4, 4, SKIN);
-    D(5, 4, 5, 1, '#62bd7c'); D(7, 6, 1, 1, EYE); D(9, 6, 1, 1, EYE);
-    D(12, 5, 1, 18, '#c9a46a'); D(11, 4, 3, 2, '#ffd05a');
+    px(gc, 0, 0, W, H, '#0a1428');
   }
 
-  function drawVillage(gc, x, y, facing, step, t, lit, withNpcs) {
-    var FA = window.FieldArt;
-    if (FA && typeof FA.draw === 'function') {
-      FA.draw(gc, x, y, facing, step, t, !!lit);
-    } else {
-      gc.fillStyle = '#0a1428';
-      gc.fillRect(0, 0, W, H);
+  function drawTitleBackground() {
+    if (window.FieldArt && typeof window.FieldArt.title === 'function') {
+      window.FieldArt.title(ctx, nowSec);
+      return;
     }
-    var cam = updateFieldCamera(x, y, t);
-    if (!withNpcs) return;
-    for (var i = 0; i < NPC_DEFS.length; i++) {
-      var npc = NPC_DEFS[i];
-      var sx = (npc.x + 0.5) * TS - cam.x;
-      var sy = (npc.y + 0.5) * TS - cam.y;
-      if (sx < -20 || sx > W + 20 || sy < -4 || sy > H + 32) continue;
-      drawNpcSprite(gc, sx, sy, npc.style, npc.phase, t);
+    if (window.VillageArt && typeof window.VillageArt.title === 'function') {
+      window.VillageArt.title(ctx, nowSec);
+      return;
     }
+    px(ctx, 0, 0, W, H, '#0b1530');
+    px(ctx, 0, 150, W, 90, '#0a2a4a');
+    px(ctx, 60, 40, 136, 4, '#1e3a66');
   }
 
-  function isCrystalRestored() {
-    return !!(g && (g.stage === 'return' || g.stage === 'done'));
+  function drawLoading() {
+    px(ctx, 0, 0, W, H, '#070f1f');
+    if (window.Pixel) {
+      if (loadError) {
+        window.Pixel.text(ctx, 'CONTENT ERROR', 76, 70, '#ff9a7a');
+        var wrap = wrapText(loadError, 28);
+        for (var i = 0; i < wrap.length && i < 7; i++) {
+          window.Pixel.text(ctx, wrap[i], 20, 92 + i * 12, '#f4f0e2');
+        }
+        window.Pixel.text(ctx, 'PRESS START TO RETRY', 44, 190, '#ffd35a');
+      } else {
+        window.Pixel.text(ctx, 'LOADING...', 92, 112, '#ffd35a');
+      }
+    }
   }
 
   function drawSaveProblem() {
     if (!saveProblem || !window.Pixel) return;
     var line1 = saveProblem.status === 'unsupported' ? 'UNSUPPORTED SAVE VERSION.' : 'INVALID SAVE DATA.';
     var line2 = 'PRESS START TO REPLACE';
-    var bx = 12;
-    var by = 158;
+    var bx = 12, by = 158;
     window.Pixel.box(ctx, bx, by, W - 24, 32);
     window.Pixel.text(ctx, line1, Math.round((W - line1.length * 8) / 2), by + 7, '#ffd35a');
     window.Pixel.text(ctx, line2, Math.round((W - line2.length * 8) / 2), by + 19, '#f4f0e2');
+  }
+
+  function drawLegacyProblem() {
+    if (!legacyProblem || !window.Pixel) return;
+    var line1 = legacyProblem.status === 'unmappable' ? 'LEGACY SAVE CANNOT BE MAPPED.' : 'LEGACY SAVE IS UNREADABLE.';
+    var bx = 6, by = 146, bw = W - 12, bh = 48;
+    window.Pixel.box(ctx, bx, by, bw, bh);
+    window.Pixel.text(ctx, line1, Math.round((W - line1.length * 8) / 2), by + 7, '#ffb07a');
+    if (mode === 'confirm') {
+      var a = 'START A NEW CAMPAIGN?';
+      var b = 'A:YES  B:NO';
+      window.Pixel.text(ctx, a, Math.round((W - a.length * 8) / 2), by + 20, '#ffd35a');
+      window.Pixel.text(ctx, b, Math.round((W - b.length * 8) / 2), by + 33, '#8ea6c8');
+    } else {
+      var c = 'PRESS START TO RECOVER';
+      window.Pixel.text(ctx, c, Math.round((W - c.length * 8) / 2), by + 22, '#ffd35a');
+    }
   }
 
   function render() {
@@ -2096,21 +2123,32 @@
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, W, H);
 
-    if (mode === 'title' || mode === 'confirm') {
-      if (window.FieldArt && typeof window.FieldArt.title === 'function') {
-        window.FieldArt.title(ctx, nowSec);
-      } else {
-        ctx.fillStyle = '#070f1f';
-        ctx.fillRect(0, 0, W, H);
-      }
-      if (window.FieldUI) window.FieldUI.draw(ctx, buildUIState(), nowSec);
+    if (loading || loadError) {
+      drawLoading();
+      return;
+    }
+
+    if (mode === 'title') {
+      drawTitleBackground();
+      if (window.FieldUI) window.FieldUI.draw(ctx, buildUIState('title'), nowSec);
       if (saveProblem) drawSaveProblem();
+      if (legacyProblem && !hasSave) drawLegacyProblem();
+      return;
+    }
+
+    if (mode === 'confirm') {
+      drawTitleBackground();
+      if (legacyProblem && !saveProblem) {
+        drawLegacyProblem();
+      } else {
+        if (window.FieldUI) window.FieldUI.draw(ctx, buildUIState('confirm'), nowSec);
+        if (saveProblem) drawSaveProblem();
+      }
       return;
     }
 
     if (!g) {
-      ctx.fillStyle = '#070f1f';
-      ctx.fillRect(0, 0, W, H);
+      px(ctx, 0, 0, W, H, '#070f1f');
       return;
     }
 
@@ -2118,8 +2156,7 @@
       if (window.AdventureFight && typeof window.AdventureFight.draw === 'function') {
         window.AdventureFight.draw(ctx, nowSec);
       } else {
-        ctx.fillStyle = '#070f1f';
-        ctx.fillRect(0, 0, W, H);
+        px(ctx, 0, 0, W, H, '#070f1f');
       }
       return;
     }
@@ -2128,15 +2165,13 @@
       if (window.Town && typeof window.Town.draw === 'function') {
         window.Town.draw(ctx, nowSec);
       } else {
-        ctx.fillStyle = '#070f1f';
-        ctx.fillRect(0, 0, W, H);
+        px(ctx, 0, 0, W, H, '#070f1f');
       }
       return;
     }
 
     if (mode === 'beam') {
-      ctx.fillStyle = '#050b16';
-      ctx.fillRect(0, 0, W, H);
+      px(ctx, 0, 0, W, H, '#050b16');
       if (window.Sanctuary && typeof window.Sanctuary.draw === 'function') {
         window.Sanctuary.draw(ctx, nowSec, true, beamStrength());
       }
@@ -2144,7 +2179,7 @@
     }
 
     if (mode === 'reward') {
-      drawVillage(ctx, SPAWN.x, SPAWN.y, SPAWN.facing, 0, nowSec, true, true);
+      drawScene(ctx, g.x, g.y, g.facing, 0);
       lastReward = lastReward || { xp: 0, gold: 0 };
       if (window.FieldUI) window.FieldUI.draw(ctx, buildUIState('reward'), nowSec);
       return;
@@ -2157,14 +2192,7 @@
 
     var pos = visualPosition();
     var step = (mode === 'field' && move) ? stepFrame : 0;
-    if (g.map === 'village') {
-      drawVillage(ctx, pos.x, pos.y, g.facing, step, nowSec, isCrystalRestored(), true);
-    } else if (window.WorldMap && typeof window.WorldMap.draw === 'function') {
-      window.WorldMap.draw(ctx, g, pos.x, pos.y, g.facing, step, nowSec);
-    } else {
-      ctx.fillStyle = '#0a1428';
-      ctx.fillRect(0, 0, W, H);
-    }
+    drawScene(ctx, pos.x, pos.y, g.facing, step);
 
     if (mode === 'dialogue' && window.FieldUI) {
       window.FieldUI.draw(ctx, buildUIState('dialogue'), nowSec);
@@ -2184,7 +2212,7 @@
     nowSec = now / 1000;
     update(dt);
     render();
-    window.requestAnimationFrame(frame);
+    if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(frame);
   }
 
   /* ------------------------------------------------------------------ *
@@ -2223,8 +2251,9 @@
       var token = pointerTokens[id];
       if (!token) return;
       delete pointerTokens[id];
-      if (token.el) token.el.classList.remove('active');
+      if (token.el && token.el.classList) token.el.classList.remove('active');
       if (token.type === 'dir') releaseDir(id);
+      updateFightArmed();
     }
     window.addEventListener('pointerup', onPointerEnd, true);
     window.addEventListener('pointercancel', onPointerEnd, true);
@@ -2269,16 +2298,62 @@
   }
 
   function onFocus() {
-    if (mode !== 'title') return;
+    if (mode !== 'title' || loading || loadError) return;
     var had = hasSave;
     refreshHasSave();
     if (!had && hasSave) titleChoice = 0;
   }
 
+  function onBlur() {
+    releaseAllInputs();
+  }
+
+  function activateBook() {
+    bookReady = true;
+    loading = false;
+    loadError = '';
+    refreshHasSave();
+    titleChoice = hasSave ? 0 : 1;
+  }
+
+  function bookUsable(b) {
+    return isPlainObject(b) && isPlainObject(b.manifest) && isPlainObject(b.maps) &&
+      Object.keys(b.maps).length > 0 && isPlainObject(b.manifest.entry) &&
+      typeof b.manifest.entry.map === 'string' && isPlainObject(b.maps[b.manifest.entry.map]);
+  }
+
+  function atlasUsable() {
+    var A = window.Atlas;
+    return isPlainObject(A) && typeof A.test === 'function' && typeof A.tile === 'function' &&
+      typeof A.events === 'function' && typeof A.spawn === 'function';
+  }
+
+  function startLoad() {
+    loadError = '';
+    if (!bookUsable(window.Book)) {
+      bookReady = false;
+      loading = false;
+      loadError = 'Campaign content is unavailable: loader.js must publish window.Book before campaign.js.';
+      return;
+    }
+    if (!atlasUsable()) {
+      bookReady = false;
+      loading = false;
+      loadError = 'Shared Atlas is unavailable: atlas.js must publish window.Atlas before campaign.js.';
+      return;
+    }
+    activateBook();
+  }
+
+  function retryLoad() {
+    if (!loadError) return;
+    startLoad();
+  }
+
   function boot() {
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', clearPresses);
+    window.addEventListener('blur', onBlur);
     window.addEventListener('resize', fitCanvas);
     window.addEventListener('orientationchange', fitCanvas);
     window.addEventListener('focus', onFocus);
@@ -2307,8 +2382,9 @@
     fitCanvas();
 
     mode = 'title';
-    refreshHasSave();
-    titleChoice = hasSave ? 0 : 1;
+    hasSave = false;
+    titleChoice = 1;
+    startLoad();
 
     if (window.requestAnimationFrame) window.requestAnimationFrame(frame);
   }

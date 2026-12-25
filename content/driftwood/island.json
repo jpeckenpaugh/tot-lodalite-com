@@ -1,0 +1,380 @@
+{
+  "id": "island",
+  "profile": "overworld",
+  "theme": "wild",
+  "rows": [
+    "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+    "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+    "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+    "sssssssssssssssssMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMsssssssssssssssss",
+    "sssssssssssssMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMsssssssssssss",
+    "ssssssssssMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMssssssssss",
+    "sssssssssMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMsssssssss",
+    "ssssssssMMMM...M....M....MMMMMMM:MMMMMMM.....M.......MMMssssssss",
+    "ssssTTMMMMM..MMMMM..........::::::...M.....MMMMM......MMMMM.ssss",
+    "ssssTTTTMTT.MMMMMMM........:::::.:::......MMMMMMM......TMTTTssss",
+    "ssssTTTTTTTeeeMMMM......::::.......:::.....MMMMeee.....TTTTTssss",
+    "ssssTTTTTTTeee.M....:::::......M...:::.......M.eee.T...TTTTTssss",
+    "ssssTTTTTT.eee..eee.:.......MMMMMMM..:.........eeeTTT.TTTTTTssss",
+    "ssssTTTTT..eee..eee.:......MMMMMMMMM.:.........eeeTTTT.TTTTTssss",
+    "ssssTTTTT..M....eee.:.......MMMMeee..:.........M..TTT..TTTTTssss",
+    "ssss.TTT.MMMMM......:::........Meee..:.......MMMMM.T...TTTTTssss",
+    "ssss..T.MMMMMMM.....:::.eeeee..TTTT:::......MMMMMMM.....TTT.ssss",
+    "ssss..T..MMMMM.....T:::.eeeee...TTT:...eeee..MMMMM.......T..ssss",
+    "ssss.TTT...M......TT:::.eeeeeMMMMMM:...eeee....M........TTT.ssss",
+    "ssssTTTTT........TTTTT:.....MMMMMMM:...eeeeM........T..TTTTTssss",
+    "ssssTTTTT.......M.TTT.:.....MMMMMMM:.....MMMMM....TTTTTTTTTTssss",
+    "ssssTTTTTT...MMMMMMM..:.....MMMMMMM:....MMMMMMM..TTTTTTTTTTTssss",
+    "ssssTTTTT.......M.....:.....MMMMMMM:.....MMMMM....TTTTTTTTTTssss",
+    "ssssTTTTT.............::::::::::MMM:.......M........T..TTTTTssss",
+    "ssss.TTT..................BTT.::::::....................TTT.ssss",
+    "ssss~~~~~~~~~~~~~~~~~~~~~~B~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ssss",
+    "ssss~~~~~~~~~~~~~~~~~~~~~~B~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ssss",
+    "ssssssssssss..............B...,..................T..ssssssssssss",
+    "sssssssss...........TT,...:.,............T.............sssssssss",
+    "ssssssss................,.:.....,.T....T................ssssssss",
+    "ssssTTTTT.TTTT............:...,..T.,....T............T...S..ssss",
+    "ssssTTT.....TT..ccccc.T...:.,.....................TT..SSSSSSssss",
+    "ssssTT..........cc:cc.....:...,.......,.eeeeee....SSSSSSSSSSssss",
+    "ssssTTT.....TT..cc:cc..,..:.........,...eeeeee,.SSSSSSSSSSSSssss",
+    "ssssTTTTT.TTTT....:::::::::.....,.......eeeeee...SSSSSSSSSSSssss",
+    "ssssTT.TTTTTTTT..,.,.....,:.............eeeeee..SSSSSSSSSSSSssss",
+    "ssssT...TTTTTT:TTT...,,.,.:.......,.........SS:SSSSSSSSSSSSSssss",
+    "ssss.....TTTTT:::::::::,.,:..............::::::SSSSSSSSSSSSSssss",
+    "ssssT...TT,TTTTT.TT.,.:...:...,.,......,.:.SSSSSSSSSSSSSSSSSssss",
+    "ssssTT.,,,,,,,T.TTT...:::::::::::........:.,SSSSSSSSSSSSSSSSssss",
+    "ssssTT,,,,,,,,,...T.....,..,,.,:::::::::::..SSSSSSSSSSSSSSSSssss",
+    "ssssTTT,,,,,,,.....eeee...,....:.,........T..SSSSSSSSSSSSSSSssss",
+    "ssssTTTTTT,TT..S..Teeee......,.:T.eeeee....S....S.SSSSSSSSS.ssss",
+    "ssssTTTTTSSSSSSSSSSeeee.T.,.,,.:.,,.,.TSSSSSSSSSSS....S..T..ssss",
+    "ssssTTTTSSSSSSSSSSSSSSST.,T.,,.:,,.SSSSSSSSSSSSSSSSS........ssss",
+    "ssssTTTTTSSSSSSSSSSSSS....,.,,.:.,,..SSSSSSSSSSSSS.sssssssssssss",
+    "ssssssssssss...S........TTT,.,.:.,,TT,.....S........ssssssssssss",
+    "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+  ],
+  "tiles": {
+    ".": { "art": "grass", "walk": true },
+    ",": { "art": "flowers", "walk": true },
+    ":": { "art": "road", "walk": true },
+    "e": { "art": "grass", "walk": true, "encounter": true },
+    "S": { "art": "sand", "walk": true },
+    "c": { "art": "stone", "walk": true },
+    "T": { "art": "tree", "walk": false },
+    "M": { "art": "mountain", "walk": false },
+    "~": { "art": "river", "walk": false },
+    "s": { "art": "sea", "walk": false },
+    "W": { "art": "wall", "walk": false },
+    "B": { "art": "broken", "walk": false },
+    "=": { "art": "bridge", "walk": true }
+  },
+  "spawns": {
+    "town": { "x": 31, "y": 45, "facing": "up" },
+    "woods": { "x": 14, "y": 37, "facing": "down" },
+    "beach": { "x": 53, "y": 37, "facing": "down" },
+    "shrine": { "x": 18, "y": 33, "facing": "down" },
+    "tower": { "x": 31, "y": 24, "facing": "down" }
+  },
+  "events": [
+    {
+      "id": "isl_to_village",
+      "x": 31,
+      "y": 46,
+      "art": "town",
+      "cases": [
+        { "effects": [{ "go": { "map": "village", "spawn": "gate" } }] }
+      ]
+    },
+    {
+      "id": "isl_to_woods",
+      "x": 14,
+      "y": 36,
+      "art": "forest",
+      "cases": [
+        { "effects": [{ "go": { "map": "woods", "spawn": "south" } }] }
+      ]
+    },
+    {
+      "id": "isl_to_beach",
+      "x": 53,
+      "y": 36,
+      "art": "beach",
+      "cases": [
+        { "effects": [{ "go": { "map": "beach", "spawn": "south" } }] }
+      ]
+    },
+    {
+      "id": "isl_to_shrine",
+      "x": 18,
+      "y": 32,
+      "art": "shrine",
+      "cases": [
+        { "effects": [{ "go": { "map": "shrine", "spawn": "south" } }] }
+      ]
+    },
+    {
+      "id": "isl_to_tower",
+      "x": 31,
+      "y": 23,
+      "art": "tower",
+      "cases": [
+        { "effects": [{ "go": { "map": "f1", "spawn": "south" } }] }
+      ]
+    },
+    {
+      "id": "isl_bridge_south",
+      "x": 26,
+      "y": 27,
+      "art": "bridge",
+      "when": { "unset": "crossing" },
+      "cases": [
+        { "effects": [{ "say": "The Old Stone Bridge has collapsed. The span lies broken in the river. A blessing from the Abandoned Shrine may mend old stone." }] }
+      ]
+    },
+    {
+      "id": "isl_bridge_north",
+      "x": 26,
+      "y": 24,
+      "art": "bridge",
+      "when": { "unset": "crossing" },
+      "cases": [
+        { "effects": [{ "say": "The gap is just as wide from this bank. The broken span waits for the shrine's blessing to become whole." }] }
+      ]
+    },
+    {
+      "id": "isl_tough_crag",
+      "x": 29,
+      "y": 23,
+      "art": "fight",
+      "when": { "notWon": "isl_tough_crag" },
+      "cases": [
+        {
+          "effects": [
+            { "battle": { "id": "isl_tough_crag", "ids": ["thorn", "bear"] } },
+            { "say": "The crag road is clear. The tower gate looms just east." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "isl_tough_ridge",
+      "x": 21,
+      "y": 15,
+      "art": "fight",
+      "when": { "notWon": "isl_tough_ridge" },
+      "cases": [
+        {
+          "effects": [
+            { "battle": { "id": "isl_tough_ridge", "ids": ["bear", "bear"] } },
+            { "say": "The ridge guardians retreat. The high trail is open." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "isl_trial",
+      "x": 28,
+      "y": 8,
+      "art": "rock",
+      "when": { "notWon": "isl_trial" },
+      "cases": [
+        {
+          "when": { "level": 5 },
+          "effects": [
+            { "battle": { "id": "isl_trial", "ids": ["construct", "wisp"] } },
+            { "say": "The trial stone falls silent. Ancient strength is yours." },
+            { "xp": 60 },
+            { "gold": 80 }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "A worn inscription reads: TRIAL OF THE TIDE — level 5 or higher. The stone sleeps. A chest rests nearby for any traveler, and the ridge grass offers safer battles." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "isl_chest_north",
+      "x": 32,
+      "y": 7,
+      "art": "chest",
+      "when": { "unset": "isl_chest_north" },
+      "cases": [
+        {
+          "effects": [
+            { "set": "isl_chest_north" },
+            { "give": "greater" },
+            { "gold": 60 },
+            { "say": "You open the northern chest. Inside: a Greater Potion and 60 gold!" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "isl_sign_town",
+      "x": 33,
+      "y": 43,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            { "say": "DRIFTWOOD GATE. North road: Old Stone Bridge and the tower. West: Whispering Woods. East: Eastern Beach. The Abandoned Shrine stands on the western rise." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "isl_sign_fork",
+      "x": 23,
+      "y": 38,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            { "say": "West: Whispering Woods. North-west rise: Abandoned Shrine. North: Old Stone Bridge. East: Eastern Beach." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "isl_sign_woods",
+      "x": 16,
+      "y": 38,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            { "say": "WHISPERING WOODS. A guarded glade past the fork keeps a shrine offering. Bring it to the Abandoned Shrine." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "isl_sign_bridge",
+      "x": 25,
+      "y": 28,
+      "art": "sign",
+      "cases": [
+        {
+          "when": { "flag": "crossing" },
+          "effects": [{ "say": "The Old Stone Bridge is whole again. The tower road lies north across the water." }]
+        },
+        {
+          "effects": [{ "say": "OLD STONE BRIDGE — broken. The Abandoned Shrine on the western rise may hold the blessing that mends it." }]
+        }
+      ]
+    },
+    {
+      "id": "isl_sign_shrine",
+      "x": 17,
+      "y": 35,
+      "art": "sign",
+      "cases": [
+        {
+          "when": { "flag": "crossing" },
+          "effects": [{ "say": "The shrine's blessing has mended the Old Stone Bridge." }]
+        },
+        {
+          "effects": [{ "say": "ABANDONED SHRINE. Bring the offering from Whispering Woods to wake the old stone." }]
+        }
+      ]
+    },
+    {
+      "id": "isl_sign_beach",
+      "x": 50,
+      "y": 35,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [{ "say": "EASTERN BEACH. Fisherfolk say a lost harbor cat wanders the dunes." }]
+        }
+      ]
+    },
+    {
+      "id": "isl_sign_north",
+      "x": 26,
+      "y": 22,
+      "art": "sign",
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [{ "say": "The tower light shines across the river. The island is at peace." }]
+        },
+        {
+          "effects": [{ "say": "Tower crag lies east; its road is guarded. The ridge loop west climbs past a trial stone and a chest." }]
+        }
+      ]
+    },
+    {
+      "id": "isl_sign_ridge",
+      "x": 23,
+      "y": 16,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [{ "say": "RIDGE TRAIL. A fierce guardian prowls ahead. The high trial stone waits beyond, level 5 or higher." }]
+        }
+      ]
+    },
+    {
+      "id": "isl_sign_trial",
+      "x": 27,
+      "y": 8,
+      "art": "sign",
+      "cases": [
+        {
+          "when": { "won": "isl_trial" },
+          "effects": [{ "say": "TRIAL OF THE TIDE — cleared. The high stone rests." }]
+        },
+        {
+          "effects": [{ "say": "TRIAL OF THE TIDE — level 5 or higher. The ridge wind tests the strong; a chest waits nearby for any traveler." }]
+        }
+      ]
+    },
+    {
+      "id": "isl_npc_islander",
+      "x": 29,
+      "y": 41,
+      "art": "npc",
+      "name": "Islander",
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [{ "say": "The tower light reaches even the harbor! Driftwood is safe tonight." }]
+        },
+        {
+          "when": { "flag": "crossing" },
+          "effects": [{ "say": "The old bridge is whole again. The tower crag lies just across it." }]
+        },
+        {
+          "when": { "item": "offering" },
+          "effects": [{ "say": "That herb bundle is from the woods! The Abandoned Shrine lies west of the north road." }]
+        },
+        {
+          "effects": [{ "say": "The Old Stone Bridge is broken. The shrine on the western rise may hold the answer. Whispering Woods are west, the Eastern Beach east." }]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [
+    { "x": 26, "y": 24, "tile": "=", "when": { "flag": "crossing" } },
+    { "x": 26, "y": 25, "tile": "=", "when": { "flag": "crossing" } },
+    { "x": 26, "y": 26, "tile": "=", "when": { "flag": "crossing" } },
+    { "x": 26, "y": 27, "tile": "=", "when": { "flag": "crossing" } }
+  ],
+  "encounters": {
+    "chance": 5,
+    "groups": [
+      ["rat"],
+      ["slime"],
+      ["rat", "bat"],
+      ["crab"],
+      ["thorn"],
+      ["bear"],
+      ["thorn", "rat"],
+      ["wisp"]
+    ]
+  }
+}

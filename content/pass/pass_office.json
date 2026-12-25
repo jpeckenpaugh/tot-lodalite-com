@@ -1,0 +1,161 @@
+{
+  "id": "pass_office",
+  "profile": "local",
+  "theme": "wild",
+  "rows": [
+    "################",
+    "#..............#",
+    "#..............#",
+    "#...uuuuuuuu...#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#....uuuuuu....#",
+    "#..............#",
+    "#..............#",
+    "#######.########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    "u": {
+      "art": "rug",
+      "walk": true
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 7,
+      "y": 9,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "pass_officeExit",
+      "x": 7,
+      "y": 10,
+      "art": "door",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "pass_island",
+                "spawn": "return-pass_ferryOffice"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pass_quinn",
+      "x": 7,
+      "y": 4,
+      "art": "npc",
+      "name": "Quinn",
+      "cases": [
+        {
+          "when": {
+            "flag": "passBeaconLit"
+          },
+          "effects": [
+            {
+              "say": "The beacon burns again. The ferry sails at dawn, friend."
+            }
+          ]
+        },
+        {
+          "when": {
+            "flag": "passGateOpen"
+          },
+          "effects": [
+            {
+              "say": "The mountain gate is open. The vault lies past it to the north."
+            }
+          ]
+        },
+        {
+          "when": {
+            "flag": "passGranted"
+          },
+          "effects": [
+            {
+              "say": "Your pass is good for the mountain gate. Show it there."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "pass_trial",
+                "ids": [
+                  "slime",
+                  "rat"
+                ]
+              }
+            },
+            {
+              "give": "pass"
+            },
+            {
+              "set": "passGranted"
+            },
+            {
+              "say": "You fought well! Here is a mountain pass. Show it at the gate north of here."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pass_counterLeft",
+      "x": 6,
+      "y": 5,
+      "art": "counter",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Tide charts and ferry ledgers cover the desk."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pass_counterRight",
+      "x": 9,
+      "y": 5,
+      "art": "counter",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A notice reads: 'Mountain passes issued after a short trial.'"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": [
+      [
+        "slime"
+      ]
+    ]
+  }
+}

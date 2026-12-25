@@ -1,0 +1,273 @@
+{
+  "id": "f5",
+  "profile": "tower",
+  "theme": "f5",
+  "rows": [
+    "####################",
+    "######........######",
+    "######........######",
+    "######........######",
+    "######........######",
+    "#########.##########",
+    "##V......::......V##",
+    "##...p...::...p...##",
+    "##.......::.......##",
+    "##..oo...::...oo..##",
+    "##..oo...::...oo..##",
+    "##.......::.......##",
+    "##...p...::...p...##",
+    "##.......::.......##",
+    "##V......::......V##",
+    "######...::...######",
+    "######...::...######",
+    "######...::...######",
+    "######...::...######",
+    "#########.##########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    ":": {
+      "art": "path",
+      "walk": true
+    },
+    "o": {
+      "art": "pool",
+      "walk": false
+    },
+    "V": {
+      "art": "crystalCluster",
+      "walk": false
+    },
+    "p": {
+      "art": "pillar",
+      "walk": false
+    },
+    "c": {
+      "art": "crystalDormant",
+      "walk": false
+    },
+    "k": {
+      "art": "crystalLit",
+      "walk": false
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 9,
+      "y": 18,
+      "facing": "up"
+    },
+    "north": {
+      "x": 9,
+      "y": 3,
+      "facing": "down"
+    }
+  },
+  "events": [
+    {
+      "id": "f5_south",
+      "x": 9,
+      "y": 19,
+      "art": "stairsDown",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "f4",
+                "spawn": "north"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "crystal",
+      "x": 9,
+      "y": 2,
+      "art": "crystal",
+      "when": {
+        "flag": "tidekeeper",
+        "unset": "crystalRestored"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "set": "crystalRestored"
+            },
+            {
+              "stage": "return"
+            },
+            {
+              "ending": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tidekeeper",
+      "x": 9,
+      "y": 5,
+      "art": "fight",
+      "when": {
+        "unset": "tidekeeper"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "tidekeeper",
+                "ids": [
+                  "tidekeeper"
+                ]
+              }
+            },
+            {
+              "set": "tidekeeper"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f5_a",
+      "x": 4,
+      "y": 11,
+      "art": "fight",
+      "when": {
+        "unset": "f5_a"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "f5_a",
+                "ids": [
+                  "crystal",
+                  "wisp"
+                ]
+              }
+            },
+            {
+              "set": "f5_a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f5_b",
+      "x": 15,
+      "y": 8,
+      "art": "fight",
+      "when": {
+        "unset": "f5_b"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "f5_b",
+                "ids": [
+                  "crystal",
+                  "drone"
+                ]
+              }
+            },
+            {
+              "set": "f5_b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f5_c1",
+      "x": 3,
+      "y": 8,
+      "art": "chest",
+      "when": {
+        "unset": "f5_c1"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "give": "greater"
+            },
+            {
+              "set": "f5_c1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f5_c2",
+      "x": 16,
+      "y": 12,
+      "art": "chest",
+      "when": {
+        "unset": "f5_c2"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "gold": 50
+            },
+            {
+              "set": "f5_c2"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [
+    {
+      "x": 9,
+      "y": 2,
+      "tile": "c",
+      "when": {
+        "unset": "tidekeeper"
+      }
+    },
+    {
+      "x": 9,
+      "y": 2,
+      "tile": "k",
+      "when": {
+        "flag": "crystalRestored"
+      }
+    }
+  ],
+  "encounters": {
+    "chance": 0,
+    "groups": [
+      [
+        "crystal",
+        "wisp"
+      ],
+      [
+        "crystal",
+        "drone"
+      ]
+    ]
+  }
+}

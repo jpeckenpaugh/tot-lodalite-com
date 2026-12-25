@@ -1,0 +1,191 @@
+{
+  "id": "inn",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "################",
+    "#f............f#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#.....rrrr.....#",
+    "#.....rrrr.....#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#######.########"
+  ],
+  "tiles": {
+    "#": { "art": "wall", "walk": false },
+    ".": { "art": "floor", "walk": true },
+    "r": { "art": "rug", "walk": true },
+    "f": { "art": "flowers", "walk": false }
+  },
+  "spawns": {
+    "south": { "x": 7, "y": 10, "facing": "up" }
+  },
+  "events": [
+    {
+      "id": "inn-exit",
+      "x": 7,
+      "y": 11,
+      "art": "door",
+      "cases": [
+        { "effects": [ { "go": { "map": "village", "spawn": "return-inn" } } ] }
+      ]
+    },
+    {
+      "id": "inn-bed-left",
+      "x": 2,
+      "y": 2,
+      "art": "bed",
+      "cases": [
+        {
+          "effects": [
+            { "rest": true },
+            { "say": "You sleep between soft quilts. HP and MP are fully restored." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inn-bed-right",
+      "x": 13,
+      "y": 2,
+      "art": "bed",
+      "cases": [
+        {
+          "effects": [
+            { "rest": true },
+            { "say": "You rest in the quiet corner room. HP and MP are fully restored." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inn-counter-left",
+      "x": 3,
+      "y": 3,
+      "art": "counter",
+      "cases": [
+        { "effects": [ { "say": "The polished inn counter smells of cedar and fresh bread." } ] }
+      ]
+    },
+    {
+      "id": "inn-counter-mid",
+      "x": 4,
+      "y": 3,
+      "art": "counter",
+      "cases": [
+        { "effects": [ { "say": "A ledger lists rooms, warm meals and a lantern left burning for late travelers." } ] }
+      ]
+    },
+    {
+      "id": "inn-counter-right",
+      "x": 5,
+      "y": 3,
+      "art": "counter",
+      "cases": [
+        { "effects": [ { "say": "A brass bell waits on the counter. Ring it or speak to the innkeeper." } ] }
+      ]
+    },
+    {
+      "id": "inn-innkeeper",
+      "x": 4,
+      "y": 4,
+      "art": "npc",
+      "name": "Innkeeper",
+      "cases": [
+        { "effects": [ { "service": "inn" } ] }
+      ]
+    },
+    {
+      "id": "inn-priest",
+      "x": 8,
+      "y": 4,
+      "art": "npc",
+      "name": "Temple Priest",
+      "cases": [
+        { "effects": [ { "service": "temple" } ] }
+      ]
+    },
+    {
+      "id": "inn-tavernkeeper",
+      "x": 12,
+      "y": 4,
+      "art": "npc",
+      "name": "Tavern Keeper",
+      "cases": [
+        { "effects": [ { "service": "tavern" } ] }
+      ]
+    },
+    {
+      "id": "inn-sign",
+      "x": 11,
+      "y": 2,
+      "art": "sign",
+      "cases": [
+        { "effects": [ { "say": "DRIFTWOOD INN: beds for weary travelers, temple blessings, hot stew and fresh rumors. The innkeeper is at the counter." } ] }
+      ]
+    },
+    {
+      "id": "inn-patron",
+      "x": 5,
+      "y": 7,
+      "art": "npc",
+      "name": "Patron",
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "The harbor lamps are lit! Driftwood will talk about tonight for a hundred years." }
+          ]
+        },
+        {
+          "when": { "flag": "crossing" },
+          "effects": [
+            { "say": "So the old stone bridge shines again? Then the northern road and the tower are open. Mind the Iron Warden up there." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "Rumor has it the Iron Warden fears lightning, and the shrine in the Whispering Woods wakes the broken bridge." },
+            { "say": "The offering grows deep in the west woods. Take the north gate from the square, then follow the forest path." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inn-sailor",
+      "x": 10,
+      "y": 7,
+      "art": "npc",
+      "name": "Sailor",
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "The tide is turning and the beacon is bright. I might sail out past the point again." }
+          ]
+        },
+        {
+          "when": { "flag": "petReturned" },
+          "effects": [
+            { "say": "The fisher's cat is back by the nets. The whole harbor seems lighter already. The eastern beach is worth a walk." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "From the island gate: west to the Whispering Woods, east to the Eastern Beach, north over the old bridge toward the tower. The bridge is broken for now." },
+            { "say": "The fisher down at the pier lost a cat somewhere along that eastern shore." }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": { "chance": 0, "groups": [] }
+}

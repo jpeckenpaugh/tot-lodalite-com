@@ -1,20 +1,12 @@
-/* Tower of Tides — WorldMap
-   Classic script. Exposes window.WorldMap.
-
-   WorldMap.draw(ctx, g, x, y, facing, step, t)   wild + tower floors f1..f5
-   WorldMap.tile(g, x, y) -> "wall" | "floor" | "woods" | "road" | action
-   WorldMap.spawn(map, side) -> { x, y }          side: "south" | "north"
-   WorldMap.events(g) -> [{ x, y, action }]       active actions incl. exits
-
-   The village is drawn by FieldArt; this file only owns wild, f1..f5.      */
+/* Tower of Tides — TowerArt
+   Classic script. Exposes window.TowerArt.
+   Renders profile "tower" maps from Book through Atlas (no map geography
+   or story flags are embedded here). */
 (function (root) {
   'use strict';
 
   var TS = 16, VIEW_W = 256, VIEW_H = 240;
 
-  /* ------------------------------------------------------------------ *
-   *  Raster helpers
-   * ------------------------------------------------------------------ */
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function hash(x, y, s) {
     var n = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1442695041);
@@ -22,6 +14,7 @@
     n ^= n >>> 16;
     return (n >>> 0) / 4294967296;
   }
+  function isInt(v) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v; }
   function P(g, x, y, w, h, c) {
     if (!g || w <= 0 || h <= 0) return;
     g.fillStyle = c;
@@ -56,381 +49,118 @@
   function canCanvas() {
     return typeof document !== 'undefined' && document && typeof document.createElement === 'function';
   }
-  function flagsOf(g) { return (g && g.flags) || {}; }
-  function flag(g, k) { var f = flagsOf(g); return !!f[k]; }
 
-  /* ------------------------------------------------------------------ *
-   *  Map data
-   *  Grid legend
-   *    '#' wall        '.' floor        ',' grass/ivy floor
-   *    ':' road/path   '=' bridge/wood   'r' red carpet
-   *    'w' woods floor 'S' sand floor   'h' shrine paving
-   *    'M' mountain    'T' tree         't' bush
-   *    'R' boulder     'X' tower wall   'p' pillar
-   *    '~' river       's' sea          'f' flooded floor (f2)
-   *    'G' gate (f2/f3) 'V' crystal cluster 'o' reflecting pool
-   *    'v' vat (f4)    'x' reactor (f4) 'b' bunk (f3)
-   *    'd' dummy (f3)
-   * ------------------------------------------------------------------ */
-  var MAP_DEFS = {
-    wild: {
-      id: 'wild', theme: 'wild', w: 24, h: 30, gateFlag: null,
-      spawn: { south: { x: 12, y: 28 }, north: { x: 12, y: 2 } },
-      rows: [
-        'MMMMMMMMMXXXXXXMMMMMMMMM',
-        'MMMMMMMMMXXX.XXMMMMMMMMM',
-        'MMMMMMMMMM::::MMMMMMMMMM',
-        'MMMMMMMMMMM::MMMMMMMMMMM',
-        'MMMMMMMMM:::::MMMMMMMMMM',
-        'MMMMMMMMM::MMMMMMMMMMMMM',
-        'MMMMMMMMM::::MMMMMMMMMMM',
-        'MMMMMMMMMMM::MMMMMMMMMMM',
-        'MMMMMMMMM:::::::MMMMMMMM',
-        'MMMMMMMMMMM::MMMMMMMMMMM',
-        'MMMRMMMMMMM::MMMMMMRMMMM',
-        'MMMMMMMMMM::::MMMMMMMMMM',
-        'MMMMMMMMM::::::MMMMMMMMM',
-        '~~~~~~~~~~~==~~~~~~~~sss',
-        '~~~~~~~~~~~==~~~~~~~~sss',
-        '~~~~~~~~~~~==~~~~~~~~sss',
-        'TTTThhhht::::::tTTTTTsss',
-        'TTTThhhhTTT::TTTTTSSSsss',
-        'TTTThhhh:::::TTTTTSSSsss',
-        'TTTTTTTTTTT::TTTTTSSSsss',
-        'TTTTTTTTTTT:::::::SSSsss',
-        'TTTTTTT,,,,::TTTTTSSSsss',
-        'TTTTTTT,w,,::TTTTTSSSsss',
-        'TTTTTTT,,,,::TTTTTSSSsss',
-        'TTTTwwwwTTT::TTTTTTTTsss',
-        'TTTTwwwwwww::TTTTTTTTTTT',
-        'TTTTwwwwTTT::TTTTTTTTTTT',
-        'TTTTTT,,,,,::TTTTTTTTTTT',
-        'TTTTTTTTTTT::TTTTTTTTTTT',
-        'TTTTTTTTTTTT:TTTTTTTTTTT'
-      ],
-      events: [
-        { x: 12, y: 29, type: 'south', action: 'south' },
-        { x: 12, y: 1, type: 'north', action: 'north' },
-        { x: 8, y: 27, type: 'chest', id: 'wild_c1', action: 'chest:wild_c1' },
-        { x: 20, y: 22, type: 'chest', id: 'wild_c2', action: 'chest:wild_c2' },
-        { x: 15, y: 8, type: 'chest', id: 'wild_c3', action: 'chest:wild_c3' },
-        { x: 8, y: 22, type: 'fight', id: 'wild_a', foes: ['rat', 'thorn'], action: 'fight:wild_a:rat,thorn' },
-        { x: 14, y: 12, type: 'fight', id: 'wild_b', foes: ['thorn', 'bear'], action: 'fight:wild_b:thorn,bear' },
-        { x: 20, y: 18, type: 'pet', action: 'pet' },
-        { x: 5, y: 24, type: 'offering', action: 'offering' },
-        { x: 5, y: 16, type: 'shrine', action: 'shrine' }
-      ]
-    },
+  var TERRAIN_ARTS = [
+    'wall', 'floor', 'grass', 'tree', 'bush', 'rock', 'pillar',
+    'water', 'flooded', 'drained', 'gate', 'gateOpen', 'lockedStairs',
+    'stone', 'wood', 'carpet', 'bunk', 'rack', 'dummy',
+    'corridor', 'vat', 'reactor', 'path', 'pool',
+    'crystalCluster', 'crystalDormant', 'crystalLit'
+  ];
+  var EVENT_ARTS = [
+    'chest', 'fight', 'switch', 'fountain', 'crystal', 'stairsDown', 'stairsUp', 'sign'
+  ];
 
-    f1: {
-      id: 'f1', theme: 'f1', w: 20, h: 20, gateFlag: null,
-      spawn: { south: { x: 9, y: 18 }, north: { x: 9, y: 1 } },
-      rows: [
-        '#########.##########',
-        '####............####',
-        '####..p......p..####',
-        '####............####',
-        '####..p......p..####',
-        '####.....,,.....####',
-        '########....########',
-        '########....########',
-        '######........######',
-        '##T,,,.p....p....##',
-        '##T,,,............##',
-        '##T,,,.p....p....##',
-        '##T,,,............##',
-        '########....########',
-        '########....########',
-        '######........######',
-        '######........######',
-        '######........######',
-        '######........######',
-        '#########.##########'
-      ],
-      events: [
-        { x: 9, y: 19, type: 'south', action: 'south' },
-        { x: 9, y: 0, type: 'north', action: 'north' },
-        { x: 12, y: 16, type: 'chest', id: 'f1_c1', action: 'chest:f1_c1' },
-        { x: 4, y: 12, type: 'chest', id: 'f1_c2', action: 'chest:f1_c2' },
-        { x: 4, y: 10, type: 'fight', id: 'f1_a', foes: ['slime', 'rat'], action: 'fight:f1_a:slime,rat' },
-        { x: 16, y: 11, type: 'fight', id: 'f1_b', foes: ['bat', 'slime'], action: 'fight:f1_b:bat,slime' }
-      ]
-    },
-
-    f2: {
-      id: 'f2', theme: 'f2', w: 20, h: 20, gateFlag: 'drain',
-      spawn: { south: { x: 9, y: 18 }, north: { x: 9, y: 1 } },
-      rows: [
-        '#########.##########',
-        '#######.....########',
-        '#######.....########',
-        '########GGG#########',
-        '########...#########',
-        '###~fffff..fffff~###',
-        '###~fffff..fffff~###',
-        '###fpffff..ffffpf###',
-        '###ffffff..ffffff###',
-        '###...fff..fff...###',
-        '###..............###',
-        '###...fff..fff...###',
-        '###ffffff..ffffff###',
-        '###fffpff..ffpfff###',
-        '###~fffff..fffff~###',
-        '###~ffff...fffff~###',
-        '#######......#######',
-        '#######......#######',
-        '#######......#######',
-        '#########.##########'
-      ],
-      events: [
-        { x: 9, y: 19, type: 'south', action: 'south' },
-        { x: 9, y: 0, type: 'north', action: 'north' },
-        { x: 4, y: 10, type: 'drain', action: 'drain' },
-        { x: 15, y: 10, type: 'fight', id: 'f2_a', foes: ['crab', 'blue'], action: 'fight:f2_a:crab,blue' },
-        { x: 9, y: 8, type: 'fight', id: 'f2_b', foes: ['spirit', 'crab'], action: 'fight:f2_b:spirit,crab' },
-        { x: 15, y: 9, type: 'chest', id: 'f2_c1', action: 'chest:f2_c1' },
-        { x: 4, y: 6, type: 'chest', id: 'f2_c2', action: 'chest:f2_c2' }
-      ]
-    },
-
-    f3: {
-      id: 'f3', theme: 'f3', w: 20, h: 20, gateFlag: 'warden',
-      spawn: { south: { x: 9, y: 18 }, north: { x: 9, y: 1 } },
-      rows: [
-        '#########.##########',
-        '#######.....########',
-        '########GGG#########',
-        '#######.....########',
-        '########...#########',
-        '##=====..rr..=====##',
-        '##bb===..rr..===tt##',
-        '##b====..rr..====t##',
-        '##=====p.rr.p=====##',
-        '##=====..rr..=====##',
-        '##=====..rr..=d===##',
-        '##=====..rr..=====##',
-        '##=====p.rr.p=====##',
-        '##=====..rr..=====##',
-        '##=====..rr..=====##',
-        '######...rr...######',
-        '######...rr...######',
-        '######...rr...######',
-        '######...rr...######',
-        '#########.##########'
-      ],
-      events: [
-        { x: 9, y: 19, type: 'south', action: 'south' },
-        { x: 9, y: 0, type: 'north', action: 'north' },
-        { x: 9, y: 3, type: 'fight', id: 'warden', foes: ['warden'], action: 'fight:warden:warden', boss: true },
-        { x: 14, y: 9, type: 'fight', id: 'f3_a', foes: ['scout', 'sentry'], action: 'fight:f3_a:scout,sentry' },
-        { x: 4, y: 13, type: 'fight', id: 'f3_b', foes: ['sentry', 'scout'], action: 'fight:f3_b:sentry,scout' },
-        { x: 16, y: 11, type: 'chest', id: 'f3_c1', action: 'chest:f3_c1' },
-        { x: 3, y: 11, type: 'chest', id: 'f3_c2', action: 'chest:f3_c2' }
-      ]
-    },
-
-    f4: {
-      id: 'f4', theme: 'f4', w: 20, h: 20, gateFlag: null,
-      spawn: { south: { x: 9, y: 18 }, north: { x: 9, y: 1 } },
-      rows: [
-        '#########.##########',
-        '#######......#######',
-        '#######......#######',
-        '########:::#########',
-        '########:::#########',
-        '########:::#########',
-        '########:::#########',
-        '####v...:::....v####',
-        '####..p......p..####',
-        '#........xx........#',
-        '#........xx........#',
-        '#..................#',
-        '####..p......p..####',
-        '####v..........v####',
-        '#######......#######',
-        '######........######',
-        '######........######',
-        '######........######',
-        '######........######',
-        '#########.##########'
-      ],
-      events: [
-        { x: 9, y: 19, type: 'south', action: 'south' },
-        { x: 9, y: 0, type: 'north', action: 'north' },
-        { x: 2, y: 10, type: 'fountain', action: 'fountain' },
-        { x: 12, y: 11, type: 'fight', id: 'f4_a', foes: ['wisp', 'drone'], action: 'fight:f4_a:wisp,drone' },
-        { x: 17, y: 10, type: 'fight', id: 'f4_b', foes: ['drone', 'construct'], action: 'fight:f4_b:drone,construct' },
-        { x: 11, y: 1, type: 'chest', id: 'f4_c1', action: 'chest:f4_c1' },
-        { x: 17, y: 9, type: 'chest', id: 'f4_c2', action: 'chest:f4_c2' }
-      ]
-    },
-
-    f5: {
-      id: 'f5', theme: 'f5', w: 20, h: 20, gateFlag: null,
-      spawn: { south: { x: 9, y: 18 }, north: { x: 9, y: 3 } },
-      rows: [
-        '####################',
-        '######........######',
-        '######........######',
-        '######........######',
-        '######........######',
-        '#########.##########',
-        '##V......::......V##',
-        '##...p...::...p...##',
-        '##.......::.......##',
-        '##..oo...::...oo..##',
-        '##..oo...::...oo..##',
-        '##.......::.......##',
-        '##...p...::...p...##',
-        '##.......::.......##',
-        '##V......::......V##',
-        '######...::...######',
-        '######...::...######',
-        '######...::...######',
-        '######...::...######',
-        '#########.##########'
-      ],
-      events: [
-        { x: 9, y: 19, type: 'south', action: 'south' },
-        { x: 9, y: 2, type: 'crystal', action: 'crystal' },
-        { x: 9, y: 5, type: 'fight', id: 'tidekeeper', foes: ['tidekeeper'], action: 'fight:tidekeeper:tidekeeper', boss: true },
-        { x: 4, y: 11, type: 'fight', id: 'f5_a', foes: ['crystal', 'wisp'], action: 'fight:f5_a:crystal,wisp' },
-        { x: 15, y: 8, type: 'fight', id: 'f5_b', foes: ['crystal', 'drone'], action: 'fight:f5_b:crystal,drone' },
-        { x: 3, y: 8, type: 'chest', id: 'f5_c1', action: 'chest:f5_c1' },
-        { x: 16, y: 12, type: 'chest', id: 'f5_c2', action: 'chest:f5_c2' }
-      ]
-    }
+  var ART_CHARS = {
+    f1: { wall: '#', floor: '.', grass: ',', tree: 'T', bush: 't', pillar: 'p', rock: 'R' },
+    f2: { wall: '#', floor: '.', water: '~', flooded: 'f', drained: 'F', pillar: 'p', gate: 'G', gateOpen: 'G', lockedStairs: '.' },
+    f3: { wall: '#', stone: '.', wood: '=', carpet: 'r', pillar: 'p', bunk: 'b', rack: 't', dummy: 'd', gate: 'G', gateOpen: 'G', lockedStairs: '.' },
+    f4: { wall: '#', floor: '.', corridor: ':', pillar: 'p', vat: 'v', reactor: 'x' },
+    f5: { wall: '#', floor: '.', path: ':', pool: 'o', pillar: 'p', crystalCluster: 'V', crystalDormant: '.', crystalLit: '.' }
   };
 
-  /* Build lookup tables */
-  var MAPS = {};
-  (function initMaps() {
-    for (var id in MAP_DEFS) {
-      if (!Object.prototype.hasOwnProperty.call(MAP_DEFS, id)) continue;
-      var def = MAP_DEFS[id];
-      def.w = def.rows[0].length;
-      def.h = def.rows.length;
-      def.evAt = {};
-      for (var i = 0; i < def.events.length; i++) {
-        var ev = def.events[i];
-        def.evAt[ev.x + ',' + ev.y] = ev;
+  function charFor(theme, art) {
+    var table = ART_CHARS[theme];
+    if (table && Object.prototype.hasOwnProperty.call(table, art)) return table[art];
+    return '#';
+  }
+
+  function battleFromEvent(ev) {
+    if (!ev || !ev.cases || !ev.cases.length) return null;
+    for (var i = 0; i < ev.cases.length; i++) {
+      var c = ev.cases[i];
+      if (!c || !c.effects) continue;
+      for (var j = 0; j < c.effects.length; j++) {
+        var ef = c.effects[j];
+        if (ef && ef.battle) return ef.battle;
       }
-      def._cache = {};
-      MAPS[id] = def;
     }
-  })();
-
-  /* ------------------------------------------------------------------ *
-   *  State logic
-   * ------------------------------------------------------------------ */
-  function chestOpen(g, id) { return flag(g, id); }
-  function fightDone(g, id) { return flag(g, id); }
-  function drainDone(g) { return flag(g, 'drain'); }
-  function gateOpen(map, g) {
-    if (!map.gateFlag) return true;
-    return flag(g, map.gateFlag);
+    return null;
   }
-  function crystalDone(g) {
-    var f = flagsOf(g);
-    if (f.crystal || f.crystalLit || f.crystalRestored || f.crystalUsed || f.crystalDone || f.crystal_restored || f.restored) return true;
-    return g && (g.stage === 'return' || g.stage === 'done');
-  }
-  function tidekeeperDone(g) { return flag(g, 'tidekeeper'); }
-  function petDone(g) { var f = flagsOf(g); return !!(f.pet || f.petFound || f.petRescued || f.petReturned); }
-  function offeringDone(g) { var f = flagsOf(g); return !!(f.offering || f.hasOffering || f.offeringTaken); }
-  function shrineDone(g) { var f = flagsOf(g); return !!(f.shrine || f.shrineDone || f.offeringGiven || f.offeringDelivered); }
 
-  /* Base semantic of a grid character, honouring flood/gate state. */
-  function baseKind(map, ch, g) {
-    switch (ch) {
-      case '.': case ',': case 'S': case 'h': return 'floor';
-      case ':': case '=': case 'r': return 'road';
-      case 'w': return 'woods';
-      case 'f': return drainDone(g) ? 'floor' : 'wall';
-      case 'G': return gateOpen(map, g) ? 'floor' : 'wall';
-      default: return 'wall';
+  function buildView(g, map, activeEvents) {
+    var h = map.rows.length, w = map.rows[0].length;
+    var tiles = [], rows = [];
+    var hasDrained = false;
+    var crystalPos = null, crystalTileArt = '', activeCrystal = false;
+    var reactorMinX = 0, reactorMinY = 0, reactorMaxX = 0, reactorMaxY = 0, hasReactor = false;
+    var switchEv = null;
+    var events = map.events || [];
+    for (var i = 0; i < events.length; i++) {
+      var mev = events[i];
+      if (!mev) continue;
+      if (mev.art === 'crystal') crystalPos = { x: mev.x, y: mev.y };
+      if (mev.art === 'switch') switchEv = mev;
     }
-  }
-
-  var FLOORABLE = { chest: 1, fight: 1, drain: 1, pet: 1, offering: 1 };
-
-  /* Resolve one event tile: returns an action string, or a base kind
-     ('floor' | 'wall') when the event is not currently interactable. */
-  function resolveEvent(map, ev, g, base) {
-    switch (ev.type) {
-      case 'south':
-        return 'south';
-      case 'north':
-        return gateOpen(map, g) ? 'north' : 'wall';
-      case 'chest':
-        if (chestOpen(g, ev.id)) return 'floor';
-        return base === 'wall' ? 'wall' : ev.action;
-      case 'fight':
-        if (fightDone(g, ev.id)) return 'floor';
-        return base === 'wall' ? 'wall' : ev.action;
-      case 'drain':
-        if (base === 'wall') return 'wall';
-        return drainDone(g) ? 'floor' : 'drain';
-      case 'fountain':
-        if (base === 'wall') return 'wall';
-        return 'fountain';
-      case 'crystal':
-        if (crystalDone(g)) return 'wall';
-        if (!tidekeeperDone(g)) return 'wall';
-        return 'crystal';
-      case 'pet':
-        if (base === 'wall') return 'wall';
-        return petDone(g) ? 'floor' : 'pet';
-      case 'offering':
-        if (base === 'wall') return 'wall';
-        return offeringDone(g) ? 'floor' : 'offering';
-      case 'shrine':
-        return shrineDone(g) ? 'wall' : 'shrine';
-      default:
-        return 'wall';
+    for (var y = 0; y < h; y++) {
+      var trow = [], line = '';
+      for (var x = 0; x < w; x++) {
+        var tile = null;
+        if (root.Atlas && typeof root.Atlas.tile === 'function') {
+          try { tile = root.Atlas.tile(g, x, y); } catch (err) { tile = null; }
+        }
+        if (!tile || typeof tile !== 'object') tile = { art: 'wall', walk: false };
+        var art = tile.art || 'wall';
+        trow.push(tile);
+        line += charFor(map.theme, art);
+        if (art === 'drained') hasDrained = true;
+        if (art === 'crystalDormant' || art === 'crystalLit') {
+          crystalPos = { x: x, y: y };
+          crystalTileArt = art;
+        }
+        if (art === 'reactor') {
+          if (!hasReactor) { hasReactor = true; reactorMinX = reactorMaxX = x; reactorMinY = reactorMaxY = y; }
+          else {
+            if (x < reactorMinX) reactorMinX = x;
+            if (x > reactorMaxX) reactorMaxX = x;
+            if (y < reactorMinY) reactorMinY = y;
+            if (y > reactorMaxY) reactorMaxY = y;
+          }
+        }
+      }
+      tiles.push(trow);
+      rows.push(line);
     }
-  }
-
-  function tileAt(g, x, y) {
-    if (!g) return 'wall';
-    var map = MAPS[g.map];
-    if (!map) return 'wall';
-    var tx = Math.floor(Number(x)), ty = Math.floor(Number(y));
-    if (!isFinite(tx) || !isFinite(ty) || tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) return 'wall';
-    var row = map.rows[ty];
-    var ch = row.charAt(tx);
-    var base = baseKind(map, ch, g);
-    var ev = map.evAt[tx + ',' + ty];
-    if (!ev) return base;
-    var res = resolveEvent(map, ev, g, base);
-    if (res === 'wall' || res === 'floor') return res;
-    /* Action tiles are always blocked; the action string is returned
-       instead of a terrain kind. */
-    return res;
-  }
-
-  function eventsList(g) {
-    var out = [];
-    if (!g) return out;
-    var map = MAPS[g.map];
-    if (!map) return out;
-    for (var i = 0; i < map.events.length; i++) {
-      var ev = map.events[i];
-      var tx = ev.x, ty = ev.y;
-      var base = baseKind(map, map.rows[ty].charAt(tx), g);
-      var res = resolveEvent(map, ev, g, base);
-      if (res !== 'wall' && res !== 'floor') out.push({ x: tx, y: ty, action: res });
+    for (i = 0; i < activeEvents.length; i++) {
+      var aev = activeEvents[i];
+      if (!aev) continue;
+      if (aev.art === 'crystal') {
+        activeCrystal = true;
+        if (!crystalPos) crystalPos = { x: aev.x, y: aev.y };
+      }
     }
-    return out;
+    var view = {
+      id: map.id, theme: map.theme, w: w, h: h,
+      rows: rows, tiles: tiles, drained: hasDrained, switchEv: switchEv
+    };
+    if (crystalPos) {
+      var state = 0;
+      if (crystalTileArt === 'crystalLit') state = 2;
+      else if (crystalTileArt === 'crystalDormant') state = 0;
+      else state = activeCrystal ? 1 : 0;
+      view.crystal = { x: crystalPos.x, y: crystalPos.y, state: state };
+    }
+    if (hasReactor) {
+      view.reactor = {
+        x: ((reactorMinX + reactorMaxX + 1) * 0.5) * TS,
+        y: ((reactorMinY + reactorMaxY + 1) * 0.5) * TS
+      };
+    }
+    return view;
   }
 
-  function spawnPoint(mapId, side) {
-    var map = MAPS[mapId];
-    if (!map) return { x: 0, y: 0 };
-    var key = side === 'north' ? 'north' : 'south';
-    var p = map.spawn[key];
-    return { x: p.x, y: p.y };
-  }
+  var baseCache = {};
+  var baseCacheKeys = [];
 
   /* ------------------------------------------------------------------ *
    *  Sprite cache + pre-rendered prop art
@@ -1013,20 +743,21 @@
 
   /* ---------------- F2: Flooded Chambers ---------------- */
   function paintF2Tile(c, map, tx, ty, ch, X, Y, g, U, Dn, Lf, Rt) {
-    var hv = hash(tx, ty, 301), i, drained = drainDone(g);
+    var hv = hash(tx, ty, 301), i;
+    var floodLike = function (q) { return q === 'f' || q === 'F'; };
     if (ch === '~') {
       /* deep water */
       P(c, X, Y, 16, 16, hv > 0.5 ? '#0e2c4e' : '#0c2746');
       P(c, X + 1, Y + 3, 9, 2, '#0a1f3a'); P(c, X + 6, Y + 10, 8, 2, '#0a1f3a');
       P(c, X + 3, Y + 13, 5, 1, '#1a4a72'); P(c, X + 11, Y + 6, 3, 1, '#1a4a72');
-      if (U !== '~' && U !== 'f' && U !== '') { P(c, X, Y, 16, 2, '#1b3e5c'); P(c, X, Y + 2, 16, 1, '#0a1f3a'); }
-      if (Dn !== '~' && Dn !== 'f' && Dn !== '') P(c, X, Y + 14, 16, 2, '#1b3e5c');
-      if (Lf !== '~' && Lf !== 'f' && Lf !== '') P(c, X, Y, 2, 16, '#1b3e5c');
-      if (Rt !== '~' && Rt !== 'f' && Rt !== '') P(c, X + 14, Y, 2, 16, '#1b3e5c');
+      if (U !== '~' && !floodLike(U) && U !== '') { P(c, X, Y, 16, 2, '#1b3e5c'); P(c, X, Y + 2, 16, 1, '#0a1f3a'); }
+      if (Dn !== '~' && !floodLike(Dn) && Dn !== '') P(c, X, Y + 14, 16, 2, '#1b3e5c');
+      if (Lf !== '~' && !floodLike(Lf) && Lf !== '') P(c, X, Y, 2, 16, '#1b3e5c');
+      if (Rt !== '~' && !floodLike(Rt) && Rt !== '') P(c, X + 14, Y, 2, 16, '#1b3e5c');
       return;
     }
-    if (ch === 'f') {
-      if (!drained) {
+    if (ch === 'f' || ch === 'F') {
+      if (ch === 'f') {
         /* shallow flooded floor with sunken tiles showing through */
         var wb = ['#1c5a7c', '#1a5374', '#1e5f82'];
         P(c, X, Y, 16, 16, wb[Math.floor(hv * 3)]);
@@ -1090,10 +821,10 @@
     if (hv > 0.55) { P(c, X + 3, Y + 10, 4, 2, '#1f5a72'); P(c, X + 4, Y + 10, 2, 1, '#5fc0d8'); }
     if (hv < 0.2) { P(c, X + 1, Y + 1, 1, 3, '#3fb6c4'); P(c, X + 2, Y + 2, 1, 1, '#9ff0f4'); }
     /* rim against flood water */
-    if (U === 'f' || U === '~') { P(c, X, Y, 16, 2, '#7fa3be'); P(c, X, Y + 2, 18 - 2, 1, '#2b4058'); }
-    if (Dn === 'f' || Dn === '~') { P(c, X, Y + 14, 16, 2, '#1a2a40'); }
-    if (Lf === 'f' || Lf === '~') { P(c, X, Y, 2, 16, '#6d8aa6'); P(c, X + 2, Y, 1, 16, '#2b4058'); }
-    if (Rt === 'f' || Rt === '~') { P(c, X + 14, Y, 2, 16, '#1a2a40'); }
+    if (floodLike(U) || U === '~') { P(c, X, Y, 16, 2, '#7fa3be'); P(c, X, Y + 2, 18 - 2, 1, '#2b4058'); }
+    if (floodLike(Dn) || Dn === '~') { P(c, X, Y + 14, 16, 2, '#1a2a40'); }
+    if (floodLike(Lf) || Lf === '~') { P(c, X, Y, 2, 16, '#6d8aa6'); P(c, X + 2, Y, 1, 16, '#2b4058'); }
+    if (floodLike(Rt) || Rt === '~') { P(c, X + 14, Y, 2, 16, '#1a2a40'); }
     floorShadow(c, X, Y, U, Lf, Rt, ['#22334a', '#2b3f58', '#334a64'], Dn);
   }
 
@@ -1325,28 +1056,28 @@
     if (fn) fn(c, map, tx, ty, ch, X, Y, g, U, Dn, Lf, Rt);
   }
 
-  function getBaseCanvas(map, g) {
-    var drained = map.id === 'f2' && drainDone(g);
-    var key = drained ? 'drained' : 'base';
-    if (map._cache[key] !== undefined) return map._cache[key];
+  function getBaseCanvas(view) {
+    var key = view.id + '|' + view.theme + '|' + view.rows.join('/');
+    if (baseCache[key] !== undefined) return baseCache[key];
     var cv = null;
     if (canCanvas()) {
       try {
         var c1 = document.createElement('canvas');
-        c1.width = map.w * TS; c1.height = map.h * TS;
+        c1.width = view.w * TS; c1.height = view.h * TS;
         var x1 = c1.getContext('2d');
         if (x1) {
-          var st = drained ? { flags: { drain: true } } : { flags: {} };
-          for (var ty = 0; ty < map.h; ty++) {
-            for (var tx = 0; tx < map.w; tx++) {
-              paintTile(x1, map, tx, ty, tx * TS, ty * TS, st);
+          for (var ty = 0; ty < view.h; ty++) {
+            for (var tx = 0; tx < view.w; tx++) {
+              paintTile(x1, view, tx, ty, tx * TS, ty * TS, null);
             }
           }
           cv = c1;
         }
       } catch (err) { cv = null; }
     }
-    map._cache[key] = cv;
+    baseCache[key] = cv;
+    baseCacheKeys.push(key);
+    while (baseCacheKeys.length > 12) { delete baseCache[baseCacheKeys.shift()]; }
     return cv;
   }
 
@@ -1407,7 +1138,7 @@
   function drawAnimatedGround(ctx, map, camX, camY, t, g) {
     var tx0 = Math.max(0, Math.floor(camX / TS)), tx1 = Math.min(map.w - 1, Math.floor((camX + VIEW_W) / TS));
     var ty0 = Math.max(0, Math.floor(camY / TS)), ty1 = Math.min(map.h - 1, Math.floor((camY + VIEW_H) / TS));
-    var theme = map.theme, drained = map.id === 'f2' && drainDone(g);
+    var theme = map.theme;
     for (var ty = ty0; ty <= ty1; ty++) {
       var row = map.rows[ty];
       for (var tx = tx0; tx <= tx1; tx++) {
@@ -1426,7 +1157,7 @@
         } else if (theme === 'f2') {
           if (ch === '~') {
             wavePixels(ctx, sx, sy, tx, ty, t * 0.6, '#17466e', '#3d86ac');
-          } else if (ch === 'f' && !drained) {
+          } else if (ch === 'f') {
             wavePixels(ctx, sx, sy, tx, ty, t, '#3f9cba', '#c8f8ff');
             var phb = hash(tx, ty, 745);
             if (phb > 0.42) {
@@ -1442,7 +1173,7 @@
               var ca = (Math.floor(t * 2.4) + tx + ty) % 6;
               P(ctx, sx + cxp, sy + cyp, 2, 1, '#6fd0e8'); P(ctx, sx + cxp + (ca % 2), sy + cyp + 1, 2, 1, '#3f9cba');
             }
-          } else if (ch === 'f' && drained) {
+          } else if (ch === 'F') {
             if (hv > 0.35) {
               var pp = hash(tx, ty, 749);
               var gl = 0.5 + 0.5 * Math.sin(t * 2.0 + pp * 20);
@@ -1501,7 +1232,7 @@
   function getTorches(map) {
     if (map._torches) return map._torches;
     var list = [];
-    var floorBelow = '.=r:G';
+    var floorBelow = '.=r:GfF';
     for (var ty = 0; ty < map.h; ty++) {
       for (var tx = 0; tx < map.w; tx++) {
         if (map.rows[ty].charAt(tx) !== '#') continue;
@@ -1567,8 +1298,9 @@
     }
   }
 
-  function drawReactorGlow(ctx, camX, camY, t) {
-    var cx = 10 * TS - camX, cy = 10 * TS - camY;
+  function drawReactorGlow(ctx, map, camX, camY, t) {
+    var cx = (map.reactor ? map.reactor.x : 160) - camX;
+    var cy = (map.reactor ? map.reactor.y : 160) - camY;
     var pulse = 0.5 + 0.5 * Math.sin(t * 2.4);
     for (var r = 22; r <= 48; r += 6) {
       for (var k = 0; k < 22; k++) {
@@ -1585,12 +1317,12 @@
     if (map.theme === 'f1') drawLightShafts(ctx, camX, camY, t, 'f1');
     if (map.theme === 'f2') drawLightShafts(ctx, camX, camY, t, 'f2');
     if (map.theme === 'f3') drawTorches(ctx, map, camX, camY, t);
-    if (map.theme === 'f4') drawReactorGlow(ctx, camX, camY, t);
-    if (map.theme === 'f5') {
+    if (map.theme === 'f4') drawReactorGlow(ctx, map, camX, camY, t);
+    if (map.theme === 'f5' && map.crystal) {
       /* soft glow beneath the crystal dais */
-      var cx = 9 * TS + 8 - camX, cy = 2 * TS + 8 - camY;
+      var cx = map.crystal.x * TS + 8 - camX, cy = map.crystal.y * TS + 8 - camY;
       if (cx > -80 && cx < VIEW_W + 80 && cy > -60 && cy < VIEW_H + 80) {
-        var done = crystalDone(g), ready = tidekeeperDone(g);
+        var done = map.crystal.state === 2, ready = map.crystal.state === 1;
         var col = done ? '#ffd35a' : (ready ? '#6fe0f0' : '#5a4aa8');
         for (var k = 0; k < 16; k++) {
           var a = k / 16 * Math.PI * 2 + t * 0.4;
@@ -1600,7 +1332,8 @@
         }
         if (done) {
           /* golden light spilling down from the restored crystal */
-          var s5 = [{ x: 152, w: 16, s: 0, c: '#ffe08a' }, { x: 124, w: 10, s: 1, c: '#ffd35a' }, { x: 182, w: 10, s: 2, c: '#fff6c4' }];
+          var baseX = map.crystal.x * TS + 8;
+          var s5 = [{ x: baseX, w: 16, s: 0, c: '#ffe08a' }, { x: baseX - 28, w: 10, s: 1, c: '#ffd35a' }, { x: baseX + 30, w: 10, s: 2, c: '#fff6c4' }];
           for (var si = 0; si < s5.length; si++) {
             var sh = s5[si];
             for (var yy = 0; yy < VIEW_H; yy += 3) {
@@ -1666,7 +1399,7 @@
         if (flap) { P(ctx, px - 2, py - 1, 2, 2, i ? '#ffe36e' : '#8fd6f4'); P(ctx, px + 2, py - 1, 2, 2, i ? '#ffe36e' : '#8fd6f4'); }
       }
     } else if (theme === 'f2') {
-      var drained = drainDone(g);
+      var drained = !!map.drained;
       for (i = 0; i < 20; i++) {
         wxp = (hash(i, 5, 841) * map.w * TS + Math.sin(t * 0.4 + i * 1.3) * 20 + t * 4) % (map.w * TS);
         wyp = (hash(i, 6, 842) * map.h * TS + (drained ? 0 : -((t * (4 + i % 3)) % 24))) % (map.h * TS);
@@ -1675,9 +1408,9 @@
         if (px < 0 || px >= VIEW_W || py < 0 || py >= VIEW_H) continue;
         if (Math.sin(t * 2.2 + i * 1.4) > 0.15) P(ctx, px, py, 1, 1, i % 3 === 0 ? '#bff6ff' : (drained ? '#5f9ab8' : '#6fd0e8'));
       }
-      if (!drained) {
+      if (!drained && map.switchEv) {
         /* cyan rune motes near the drain switch */
-        var dx = 4 * TS + 8 - camX, dy = 10 * TS - camY;
+        var dx = map.switchEv.x * TS + 8 - camX, dy = map.switchEv.y * TS - camY;
         for (i = 0; i < 6; i++) {
           ph = (t * 0.6 + i / 6) % 1;
           px = Math.round(dx + Math.cos(i * 2.1 + t * 0.8) * (10 + i)); py = Math.round(dy - 12 - ph * 14);
@@ -1702,7 +1435,7 @@
         if (Math.sin(t * 2.6 + i * 1.5) > 0.25) P(ctx, px, py, 1, 1, i % 3 === 0 ? '#b38cff' : (i % 3 === 1 ? '#6fe6f4' : '#ff9ae8'));
       }
       /* arc sparks above the reactor */
-      var rcx = 10 * TS - camX, rcy = 6 * TS - camY;
+      var rcx = (map.reactor ? map.reactor.x : 160) - camX, rcy = (map.reactor ? map.reactor.y - 4 * TS : 96) - camY;
       if (rcx > -60 && rcx < VIEW_W + 60 && rcy > -60 && rcy < VIEW_H + 60) {
         var f1 = Math.floor(t * 7) % 4;
         var sp = Math.sin(t * 9) > 0.2;
@@ -1741,6 +1474,19 @@
     arrowShape(c, x, y, dir, col);
     P(c, x - 1, y + (dir === 'down' ? -3 : -1), 1, 2, hi || '#fff6c4');
     if (dir === 'down') { P(c, x - 2, y, 1, 1, hi || '#fff6c4'); } else { P(c, x + 2, y, 1, 1, hi || '#fff6c4'); }
+  }
+
+  function drawSignProp(ctx, wx, wy, t) {
+    P(ctx, wx + 2, wy + 14, 12, 2, '#17323c');
+    P(ctx, wx + 7, wy + 8, 2, 7, '#3f2518');
+    P(ctx, wx + 8, wy + 8, 1, 6, '#8a5a3c');
+    P(ctx, wx + 2, wy + 3, 13, 8, '#2a1a12');
+    P(ctx, wx + 3, wy + 4, 11, 6, '#cf955c');
+    P(ctx, wx + 3, wy + 4, 11, 1, '#f0bc7c'); P(ctx, wx + 3, wy + 9, 11, 1, '#9c6a3c');
+    P(ctx, wx + 14, wy + 5, 2, 4, '#cf955c'); P(ctx, wx + 15, wy + 3, 1, 8, '#2a1a12');
+    P(ctx, wx + 4, wy + 6, 8, 1, '#ffd766');
+    P(ctx, wx + 4, wy + 8, 5, 1, '#7a4a2c');
+    P(ctx, wx + 13, wy + 4, 1, 1, '#fff0c4');
   }
 
   function drawChestProp(ctx, ax, ay, t) {
@@ -2332,9 +2078,10 @@
   function drawFightMarker(ctx, ev, ax, ay, t) {
     var foes = (ev.foes && ev.foes.length) ? ev.foes : ['slime'];
     var boss = !!ev.boss;
+    var wardenBoss = boss && foes[0] === 'warden';
     var phase = hash(ev.x, ev.y, 5) * 6.283;
     var pulse = 0.5 + 0.5 * Math.sin(t * 3.4 + phase);
-    var ringCol = boss ? (ev.id === 'warden' ? '#ffb04a' : '#5fd6e6') : (pulse > 0.5 ? '#d85a3a' : '#8a2e2e');
+    var ringCol = boss ? (wardenBoss ? '#ffb04a' : '#5fd6e6') : (pulse > 0.5 ? '#d85a3a' : '#8a2e2e');
     E(ctx, ax, ay - 2, boss ? 17 : 11, boss ? 6 : 4, '#0c1122');
     for (var k = 0; k < 12; k++) {
       if ((k + Math.floor(t * 4)) % 3 === 0) continue;
@@ -2362,7 +2109,7 @@
     }
     /* weakness hints for bosses: gold sparks for the Warden, spray for the Tidekeeper */
     if (boss) {
-      var hint = ev.id === 'warden' ? ['#ffe36e', '#fff6c4'] : ['#7fe6ff', '#e0ffff'];
+      var hint = wardenBoss ? ['#ffe36e', '#fff6c4'] : ['#7fe6ff', '#e0ffff'];
       var ph2 = Math.floor(t * 8) % 3;
       if (ph2 === 0) {
         P(ctx, Math.round(ax - 21), Math.round(ay - 31), 2, 1, hint[0]); P(ctx, Math.round(ax - 19), Math.round(ay - 29), 2, 2, hint[1]); P(ctx, Math.round(ax - 17), Math.round(ay - 27), 1, 1, hint[0]);
@@ -2372,7 +2119,7 @@
     }
     var bob2 = Math.round(Math.sin(t * 4.2 + phase) * 1.6);
     var dy = ay - (boss ? 50 : 27) - 10 + bob2;
-    drawAlertDiamond(ctx, Math.round(ax), Math.round(dy), boss ? (ev.id === 'warden' ? '#ff8a3a' : '#5fd6e6') : '#ffd35a', '#fff8d0');
+    drawAlertDiamond(ctx, Math.round(ax), Math.round(dy), boss ? (wardenBoss ? '#ff8a3a' : '#5fd6e6') : '#ffd35a', '#fff8d0');
   }
 
   /* Fallback leader only used when Sanctuary.leader is unavailable. */
@@ -2407,17 +2154,33 @@
   function drawWorld(ctx, g, x, y, facing, step, t) {
     if (!ctx || typeof ctx.fillRect !== 'function') return;
     g = g || {};
-    var map = MAPS[g.map];
+    var book = root.Book;
+    var map = book && book.maps ? book.maps[g.map] : null;
     if (typeof ctx.save === 'function') ctx.save();
     ctx.fillStyle = '#070b16'; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    if (!map) { if (typeof ctx.restore === 'function') ctx.restore(); return; }
+    if (!map || !map.rows || !map.rows.length || !root.Atlas || typeof root.Atlas.tile !== 'function') {
+      if (typeof ctx.restore === 'function') ctx.restore();
+      return;
+    }
     t = Number(t); if (!isFinite(t)) t = 0;
+    var activeEvents = [];
+    if (typeof root.Atlas.events === 'function') {
+      try { activeEvents = root.Atlas.events(g) || []; } catch (err) { activeEvents = []; }
+    }
+    var view = buildView(g, map, activeEvents);
     x = Number(x); y = Number(y);
-    if (!isFinite(x)) x = map.spawn.south.x;
-    if (!isFinite(y)) y = map.spawn.south.y;
+    var fallback = map.spawns && (map.spawns.south || map.spawns.north);
+    if (!fallback && map.spawns) {
+      for (var sk in map.spawns) {
+        if (Object.prototype.hasOwnProperty.call(map.spawns, sk)) { fallback = map.spawns[sk]; break; }
+      }
+    }
+    if (!fallback) fallback = { x: 0, y: 0 };
+    if (!isFinite(x)) x = fallback.x;
+    if (!isFinite(y)) y = fallback.y;
     var fdir = (facing === 'up' || facing === 'left' || facing === 'right') ? facing : 'down';
 
-    var worldW = map.w * TS, worldH = map.h * TS;
+    var worldW = view.w * TS, worldH = view.h * TS;
     var footX = (x + 0.5) * TS, footY = (y + 0.5) * TS;
     var camX = Math.round(clamp(footX - VIEW_W / 2, 0, Math.max(0, worldW - VIEW_W)));
     var camY = Math.round(clamp(footY - 132, 0, Math.max(0, worldH - VIEW_H)));
@@ -2425,22 +2188,22 @@
     if (worldH < VIEW_H) camY = -Math.round((VIEW_H - worldH) / 2);
 
     /* 1 — pre-rendered terrain */
-    var base = getBaseCanvas(map, g);
+    var base = getBaseCanvas(view);
     if (base) {
       ctx.drawImage(base, camX, camY, VIEW_W, VIEW_H, 0, 0, VIEW_W, VIEW_H);
     } else {
-      var bx0 = Math.max(0, Math.floor(camX / TS)), bx1 = Math.min(map.w - 1, Math.floor((camX + VIEW_W - 1) / TS));
-      var by0 = Math.max(0, Math.floor(camY / TS)), by1 = Math.min(map.h - 1, Math.floor((camY + VIEW_H - 1) / TS));
+      var bx0 = Math.max(0, Math.floor(camX / TS)), bx1 = Math.min(view.w - 1, Math.floor((camX + VIEW_W - 1) / TS));
+      var by0 = Math.max(0, Math.floor(camY / TS)), by1 = Math.min(view.h - 1, Math.floor((camY + VIEW_H - 1) / TS));
       for (var by = by0; by <= by1; by++) {
         for (var bx = bx0; bx <= bx1; bx++) {
-          paintTile(ctx, map, bx, by, bx * TS - camX, by * TS - camY, g);
+          paintTile(ctx, view, bx, by, bx * TS - camX, by * TS - camY, g);
         }
       }
     }
 
     /* 2 — animated ground overlays + back ambient */
-    drawAnimatedGround(ctx, map, camX, camY, t, g);
-    drawAmbientBack(ctx, map, camX, camY, t, g);
+    drawAnimatedGround(ctx, view, camX, camY, t, g);
+    drawAmbientBack(ctx, view, camX, camY, t, g);
 
     /* 3 — sorted objects (props, exits, encounters and the leader) */
     var objs = [];
@@ -2452,15 +2215,17 @@
       addObj(yy, function () { localDraw(ctx, sx, sy, function (c) { fn(c, t); }); });
     }
 
-    var theme = map.theme;
+    var theme = view.theme;
     var gx0 = Math.floor(camX / TS) - 2, gx1 = Math.floor((camX + VIEW_W - 1) / TS) + 2;
     var gy0 = Math.floor(camY / TS) - 2, gy1 = Math.floor((camY + VIEW_H - 1) / TS) + 2;
     for (var ty = gy0; ty <= gy1; ty++) {
-      if (ty < 0 || ty >= map.h) continue;
-      var row = map.rows[ty];
+      if (ty < 0 || ty >= view.h) continue;
+      var row = view.rows[ty];
+      var trow = view.tiles[ty];
       for (var tx = gx0; tx <= gx1; tx++) {
-        if (tx < 0 || tx >= map.w) continue;
+        if (tx < 0 || tx >= view.w) continue;
         var ch = row.charAt(tx);
+        var tileArt = trow[tx] && trow[tx].art ? trow[tx].art : '';
         var ax = tx * TS + 8, ay = ty * TS + 14;
         var sx = ax - camX, sy = ay - camY;
         if (sx < -40 || sx > VIEW_W + 40 || sy < -48 || sy > VIEW_H + 52) continue;
@@ -2511,7 +2276,7 @@
             putBlit(ay, sx, sy + 3, 'vat_f4_' + (tx % 2), 26, 42, 13, 40, paintVat, { v: tx % 2 });
           } else if (ch === 'x') {
             var leftX = tx > 0 ? row.charAt(tx - 1) : '';
-            var upX = ty > 0 ? map.rows[ty - 1].charAt(tx) : '';
+            var upX = ty > 0 ? view.rows[ty - 1].charAt(tx) : '';
             if (leftX !== 'x' && upX !== 'x') {
               var rcx = (tx + 1) * TS - camX, rcy = (ty + 2) * TS - 2 - camY;
               putBlit((ty + 2) * TS - 1, rcx, rcy, 'reactor_f4', 40, 48, 20, 44, paintReactor, { v: 0 });
@@ -2526,74 +2291,60 @@
               { v: tx % 2, pal: { o: '#0e1634', d: '#203060', m: '#33498a', l: '#6f8cc8', h: '#c0d8f8', gold: '#ffd35a', rune: '#6fe0ee' } });
           }
         }
-        if (ch === 'G') {
-          (function (gtx, gty) {
-            var open = gateOpen(map, g);
+        if (tileArt === 'gate' || tileArt === 'gateOpen') {
+          (function (gtx, gty, open) {
             addObj(gty * TS + 15, function () {
-              drawGateCellAt(ctx, map, gtx, gty, gtx * TS - camX, gty * TS - camY, t, open, theme);
+              drawGateCellAt(ctx, view, gtx, gty, gtx * TS - camX, gty * TS - camY, t, open, theme);
             });
-          })(tx, ty);
+          })(tx, ty, tileArt === 'gateOpen');
+        } else if (tileArt === 'lockedStairs') {
+          putLocal(ay, sx, sy, function (c, tt) { paintLockedNorth(c, theme, tt); });
+        } else if (tileArt === 'crystalDormant') {
+          addObj(ay, function () { drawCrystalMap(ctx, sx, sy, 0, t); });
+        } else if (tileArt === 'crystalLit') {
+          addObj(ay, function () { drawCrystalMap(ctx, sx, sy, 2, t); });
         }
       }
     }
 
-    /* events: exits, chests, encounters, switches, fountain, crystal, quest props */
-    function queueEvent(ev, res, base) {
+    /* active events drawn from Atlas.events */
+    function queueEvent(ev) {
+      if (!ev || !isInt(ev.x) || !isInt(ev.y)) return;
       var ex = ev.x * TS + 8, ey = ev.y * TS + 14;
       var sx = ex - camX, sy = ey - camY;
-      if (sx < -56 || sx > VIEW_W + 56 || sy < -80 || sy > VIEW_H + 72) return;
-      if (ev.type === 'south') {
-        if (map.theme === 'wild') putLocal(ey, sx, sy, paintExitSouthWild);
-        else putLocal(ey, sx, sy, function (c, tt) { paintExitSouthFloor(c, map.theme, tt); });
-        return;
-      }
-      if (ev.type === 'north') {
-        if (map.theme === 'wild') putLocal(ey, sx, sy, paintTowerDoorWild);
-        else if (res === 'north') putLocal(ey, sx, sy, function (c, tt) { paintExitNorthFloor(c, map.theme, tt); });
-        else putLocal(ey, sx, sy, function (c, tt) { paintLockedNorth(c, map.theme, tt); });
-        return;
-      }
-      if (ev.type === 'crystal') {
-        var st = crystalDone(g) ? 2 : (tidekeeperDone(g) ? 1 : 0);
-        addObj(ey, function () { drawCrystalMap(ctx, sx, sy, st, t); });
-        return;
-      }
-      if (res === 'wall' || res === 'floor') {
-        if (ev.type === 'shrine' && res === 'wall') {
-          addObj(ey, function () { drawShrineProp(ctx, sx, sy, t, true); });
-        }
-        return;
-      }
-      switch (ev.type) {
-        case 'chest':
-          addObj(ey, function () { drawChestProp(ctx, sx, sy, t); });
-          break;
-        case 'fight':
-          addObj(ey, function () { drawFightMarker(ctx, ev, sx, sy, t); });
-          break;
-        case 'drain':
-          addObj(ey, function () { drawDrainProp(ctx, sx, sy, t); });
-          break;
-        case 'fountain':
-          addObj(ey, function () { drawFountainProp(ctx, sx, sy, t); });
-          break;
-        case 'pet':
-          addObj(ey, function () { drawPetProp(ctx, sx, sy, t); });
-          break;
-        case 'offering':
-          addObj(ey, function () { drawOfferingProp(ctx, sx, sy, t); });
-          break;
-        case 'shrine':
-          addObj(ey, function () { drawShrineProp(ctx, sx, sy, t, false); });
-          break;
+      if (sx < -56 || sx > VIEW_W + 56 || sy < -86 || sy > VIEW_H + 72) return;
+      var art = ev.art;
+      if (art === 'stairsDown') {
+        if (theme === 'wild') putLocal(ey, sx, sy, paintExitSouthWild);
+        else putLocal(ey, sx, sy, function (c, tt) { paintExitSouthFloor(c, theme, tt); });
+      } else if (art === 'stairsUp') {
+        if (theme === 'wild') putLocal(ey, sx, sy, paintTowerDoorWild);
+        else putLocal(ey, sx, sy, function (c, tt) { paintExitNorthFloor(c, theme, tt); });
+      } else if (art === 'crystal') {
+        addObj(ey, function () { drawCrystalMap(ctx, sx, sy, 1, t); });
+      } else if (art === 'chest') {
+        addObj(ey, function () { drawChestProp(ctx, sx, sy, t); });
+      } else if (art === 'sign') {
+        addObj(ey, function () { drawSignProp(ctx, sx - 8, sy - 14, t); });
+      } else if (art === 'fight') {
+        var b = battleFromEvent(ev);
+        var ids = b && b.ids && b.ids.length ? b.ids : ['slime'];
+        var boss = ids.length === 1 && (ids[0] === 'warden' || ids[0] === 'tidekeeper');
+        var pseudo = { x: ev.x, y: ev.y, foes: ids, boss: boss };
+        addObj(ey, function () { drawFightMarker(ctx, pseudo, sx, sy, t); });
+      } else if (art === 'switch') {
+        addObj(ey, function () { drawDrainProp(ctx, sx, sy, t); });
+      } else if (art === 'fountain') {
+        addObj(ey, function () { drawFountainProp(ctx, sx, sy, t); });
+      } else if (art === 'pet') {
+        addObj(ey, function () { drawPetProp(ctx, sx, sy, t); });
+      } else if (art === 'offering') {
+        addObj(ey, function () { drawOfferingProp(ctx, sx, sy, t); });
+      } else if (art === 'shrine') {
+        addObj(ey, function () { drawShrineProp(ctx, sx, sy, t, false); });
       }
     }
-    for (var ei = 0; ei < map.events.length; ei++) {
-      var ev = map.events[ei];
-      var ebase = baseKind(map, map.rows[ev.y].charAt(ev.x), g);
-      var eres = resolveEvent(map, ev, g, ebase);
-      queueEvent(ev, eres, ebase);
-    }
+    for (var ei = 0; ei < activeEvents.length; ei++) queueEvent(activeEvents[ei]);
 
     /* party leader via Sanctuary.leader */
     var leaderSX = Math.round(footX - camX), leaderSY = Math.round(footY - camY);
@@ -2610,17 +2361,16 @@
     for (var oi = 0; oi < objs.length; oi++) objs[oi].fn();
 
     /* 4 — foreground ambient particles */
-    drawAmbientFront(ctx, map, camX, camY, t, g);
+    drawAmbientFront(ctx, view, camX, camY, t, g);
 
     if (typeof ctx.restore === 'function') ctx.restore();
   }
 
-  var WorldMap = {
+  var TowerArt = {
     draw: drawWorld,
-    tile: tileAt,
-    spawn: spawnPoint,
-    events: eventsList
+    terrain: TERRAIN_ARTS,
+    arts: EVENT_ARTS
   };
 
-  root.WorldMap = WorldMap;
+  root.TowerArt = TowerArt;
 }(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this)));

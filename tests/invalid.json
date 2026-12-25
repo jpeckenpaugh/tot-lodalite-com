@@ -1,0 +1,113 @@
+{
+  "manifest": {
+    "id": "invalid",
+    "entry": { "map": "island", "spawn": "nowhere" },
+    "recovery": { "map": "missing_map", "spawn": "south" },
+    "maps": ["island", "island", "missing_map"],
+    "catalog": "../catalog.json",
+    "objectives": [
+      {
+        "when": { "bogus": true, "stage": "limbo", "map": "missing_map" },
+        "text": ""
+      }
+    ],
+    "lightFlag": "bad flag",
+    "questItems": ["pass", "pass", ""],
+    "legacy": { "wild": { "map": "island", "spawn": "nowhere" } }
+  },
+  "maps": {
+    "island": {
+      "id": "wrong_id",
+      "profile": "moon",
+      "theme": "space",
+      "rows": ["....", "..."],
+      "tiles": {
+        ".": { "art": "bogus_art", "walk": "yes" },
+        ",": { "art": "grass", "walk": true, "encounter": "yes" }
+      },
+      "spawns": {
+        "south": { "x": 99, "y": 0, "facing": "sideways" }
+      },
+      "events": [
+        {
+          "id": "dup",
+          "x": 1,
+          "y": 0,
+          "art": "nonsense",
+          "cases": [
+            {
+              "when": {
+                "stage": "limbo",
+                "map": "missing_map",
+                "item": "unknown_item",
+                "level": 0,
+                "won": "ghost_fight",
+                "notWon": "ghost_fight",
+                "flag": 7
+              },
+              "effects": [
+                { "teleport": "x" },
+                { "say": "hi", "set": "x" },
+                { "battle": { "id": "bad_fight", "ids": ["dragon"] } },
+                { "give": "not_an_item" },
+                { "take": "not_an_item" },
+                { "go": { "map": "missing_map", "spawn": "nowhere" } },
+                { "service": "spa" },
+                { "stage": "bogus" },
+                { "rest": false },
+                { "ending": "yes" },
+                { "gold": -5 },
+                { "xp": 1.5 }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dup",
+          "x": 2,
+          "y": 0,
+          "art": "npc",
+          "cases": []
+        }
+      ],
+      "buildings": [
+        { "id": "dup", "template": "missing", "x": 0, "y": 0, "cases": [] }
+      ],
+      "templates": {
+        "cottage": {
+          "art": "nonsense",
+          "w": 0,
+          "h": 4,
+          "door": { "x": 5, "y": 9 }
+        }
+      },
+      "overlays": [
+        { "x": 9, "y": 9, "tile": "?", "when": { "item": "unknown_item" } }
+      ],
+      "encounters": {
+        "chance": 150,
+        "groups": [["dragon"], []]
+      }
+    }
+  },
+  "catalog": {
+    "items": {
+      "potion": { "id": "potion", "name": "POTION" }
+    },
+    "enemies": {
+      "rat": { "id": "rat", "name": "Wild Rat" }
+    },
+    "enemyAliases": {
+      "bad_alias": "ghost"
+    },
+    "startingItems": {
+      "potion": 1,
+      "unknown": 2
+    }
+  },
+  "sources": {
+    "manifest": "tests/invalid.json",
+    "catalog": "tests/invalid.json",
+    "maps": { "island": "tests/invalid.json" }
+  }
+}

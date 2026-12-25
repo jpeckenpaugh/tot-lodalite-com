@@ -1,0 +1,265 @@
+{
+  "id": "woods",
+  "profile": "local",
+  "theme": "wild",
+  "rows": [
+    "TTTTTTTTTTTTTTTTTTTTTTTT",
+    "TTTwwwwwwTTTTTTTTTTTTTTT",
+    "TTTwwwww.TTTTTTT......TT",
+    "TTTTTTTTTTTTTTTT......TT",
+    "TTTTTTTTTTTTTTTT......TT",
+    "TTTTTTTTTTTTTTTTT.TT.TTT",
+    "TTTTTTTTTTTTTTppppTTpTTT",
+    "TTTT...TTTTTTTpTTTTTpTTT",
+    "TTTT.p.TTTTTTTpTTTTTpTTT",
+    "TTTTT.TTTTTTTTp.TTTTpTTT",
+    "TTT.pppppppppppTTTTTpTTT",
+    "TTTTTTTTTTTppTTTTTTTpTTT",
+    "TTT........ppTTTTTTTpTTT",
+    "TTTffffff..ppTTTTTTTpTTT",
+    "TTT........ppTTTTTTTpTTT",
+    "TTTff......ppTTTTTTTpTTT",
+    "TTTTTTTTTT.ppppppppppTTT",
+    "TTTTTTTTTTTTpTTTTTTTTTTT"
+  ],
+  "tiles": {
+    "T": {
+      "art": "tree",
+      "walk": false
+    },
+    ".": {
+      "art": "grass",
+      "walk": true,
+      "encounter": true
+    },
+    "p": {
+      "art": "path",
+      "walk": true
+    },
+    "f": {
+      "art": "flowers",
+      "walk": true
+    },
+    "w": {
+      "art": "water",
+      "walk": false
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 12,
+      "y": 16,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "woods_exit",
+      "x": 12,
+      "y": 17,
+      "art": "stairs",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "island",
+                "spawn": "woods"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "woods_trailSign",
+      "x": 10,
+      "y": 16,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "South: island shore. North: Whispering Woods."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "woods_forkSign",
+      "x": 15,
+      "y": 9,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "West: quiet trail. North: offering grove. South: shore path."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "woods_shortcut",
+      "x": 20,
+      "y": 11,
+      "art": "rock",
+      "when": {
+        "unset": "woodsShortcut"
+      },
+      "cases": [
+        {
+          "when": {
+            "flag": "offeringTaken"
+          },
+          "effects": [
+            {
+              "set": "woodsShortcut"
+            },
+            {
+              "say": "You roll the boulder aside. A shortcut opens to the south trail!"
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "A mossy boulder seals the gap. It may shift for someone carrying the grove's offering."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "woods_offering",
+      "x": 19,
+      "y": 3,
+      "art": "offering",
+      "when": {
+        "unset": "offeringTaken"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "give": "offering"
+            },
+            {
+              "set": "offeringTaken"
+            },
+            {
+              "say": "You lift the moss-wrapped offering from the stone bowl."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "woods_guard",
+      "x": 17,
+      "y": 5,
+      "art": "fight",
+      "when": {
+        "unset": "woods_guard"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "woods_guard",
+                "ids": [
+                  "rat",
+                  "rat"
+                ]
+              }
+            },
+            {
+              "set": "woods_guard"
+            },
+            {
+              "say": "The grove guards scatter!"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "woods_west",
+      "x": 5,
+      "y": 8,
+      "art": "fight",
+      "when": {
+        "unset": "woods_west"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "woods_west",
+                "ids": [
+                  "rat",
+                  "slime"
+                ]
+              }
+            },
+            {
+              "set": "woods_west"
+            },
+            {
+              "say": "The west trail falls quiet."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "woods_chest",
+      "x": 5,
+      "y": 7,
+      "art": "chest",
+      "when": {
+        "unset": "woods_chest"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "set": "woods_chest"
+            },
+            {
+              "give": "potion"
+            },
+            {
+              "gold": 20
+            },
+            {
+              "say": "You found a potion and 20 gold."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 4,
+    "groups": [
+      [
+        "rat"
+      ],
+      [
+        "slime",
+        "rat"
+      ],
+      [
+        "bat"
+      ]
+    ]
+  }
+}

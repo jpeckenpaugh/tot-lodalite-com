@@ -1,0 +1,297 @@
+{
+  "id": "f3",
+  "profile": "tower",
+  "theme": "f3",
+  "rows": [
+    "#########.##########",
+    "#######.....########",
+    "########GGG#########",
+    "#######.....########",
+    "########...#########",
+    "##=====..rr..=====##",
+    "##bb===..rr..===tt##",
+    "##b====..rr..====t##",
+    "##=====p.rr.p=====##",
+    "##=====..rr..=====##",
+    "##=====..rr..=d===##",
+    "##=====..rr..=====##",
+    "##=====p.rr.p=====##",
+    "##=====..rr..=====##",
+    "##=====..rr..=====##",
+    "######...rr...######",
+    "######...rr...######",
+    "######...rr...######",
+    "######...rr...######",
+    "#########.##########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "stone",
+      "walk": true
+    },
+    "=": {
+      "art": "wood",
+      "walk": true
+    },
+    "r": {
+      "art": "carpet",
+      "walk": true
+    },
+    "p": {
+      "art": "pillar",
+      "walk": false
+    },
+    "b": {
+      "art": "bunk",
+      "walk": false
+    },
+    "t": {
+      "art": "rack",
+      "walk": false
+    },
+    "d": {
+      "art": "dummy",
+      "walk": false
+    },
+    "G": {
+      "art": "gate",
+      "walk": false
+    },
+    "g": {
+      "art": "gateOpen",
+      "walk": true
+    },
+    "L": {
+      "art": "lockedStairs",
+      "walk": false
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 9,
+      "y": 18,
+      "facing": "up"
+    },
+    "north": {
+      "x": 9,
+      "y": 1,
+      "facing": "down"
+    }
+  },
+  "events": [
+    {
+      "id": "f3_south",
+      "x": 9,
+      "y": 19,
+      "art": "stairsDown",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "f2",
+                "spawn": "north"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f3_north",
+      "x": 9,
+      "y": 0,
+      "art": "stairsUp",
+      "when": {
+        "flag": "warden"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "f4",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "warden",
+      "x": 9,
+      "y": 3,
+      "art": "fight",
+      "when": {
+        "unset": "warden"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "warden",
+                "ids": [
+                  "warden"
+                ]
+              }
+            },
+            {
+              "set": "warden"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f3_a",
+      "x": 14,
+      "y": 9,
+      "art": "fight",
+      "when": {
+        "unset": "f3_a"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "f3_a",
+                "ids": [
+                  "scout",
+                  "sentry"
+                ]
+              }
+            },
+            {
+              "set": "f3_a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f3_b",
+      "x": 4,
+      "y": 13,
+      "art": "fight",
+      "when": {
+        "unset": "f3_b"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "f3_b",
+                "ids": [
+                  "sentry",
+                  "scout"
+                ]
+              }
+            },
+            {
+              "set": "f3_b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f3_c1",
+      "x": 16,
+      "y": 11,
+      "art": "chest",
+      "when": {
+        "unset": "f3_c1"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "gold": 20
+            },
+            {
+              "set": "f3_c1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f3_c2",
+      "x": 3,
+      "y": 11,
+      "art": "chest",
+      "when": {
+        "unset": "f3_c2"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "give": "antidote"
+            },
+            {
+              "set": "f3_c2"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [
+    {
+      "x": 8,
+      "y": 2,
+      "tile": "g",
+      "when": {
+        "flag": "warden"
+      }
+    },
+    {
+      "x": 9,
+      "y": 2,
+      "tile": "g",
+      "when": {
+        "flag": "warden"
+      }
+    },
+    {
+      "x": 10,
+      "y": 2,
+      "tile": "g",
+      "when": {
+        "flag": "warden"
+      }
+    },
+    {
+      "x": 9,
+      "y": 0,
+      "tile": "L",
+      "when": {
+        "unset": "warden"
+      }
+    }
+  ],
+  "encounters": {
+    "chance": 0,
+    "groups": [
+      [
+        "scout",
+        "sentry"
+      ],
+      [
+        "sentry",
+        "scout"
+      ]
+    ]
+  }
+}

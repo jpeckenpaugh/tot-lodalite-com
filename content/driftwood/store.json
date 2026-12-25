@@ -1,0 +1,156 @@
+{
+  "id": "store",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "################",
+    "#........tttttt#",
+    "#........tttttt#",
+    "#........tttttt#",
+    "#........tttttt#",
+    "#........tttttt#",
+    "#....rrrrrr....#",
+    "#....rrrrrr....#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#######.########"
+  ],
+  "tiles": {
+    "#": { "art": "wall", "walk": false },
+    ".": { "art": "floor", "walk": true },
+    "t": { "art": "stone", "walk": true },
+    "r": { "art": "rug", "walk": true }
+  },
+  "spawns": {
+    "south": { "x": 7, "y": 10, "facing": "up" }
+  },
+  "events": [
+    {
+      "id": "store-exit",
+      "x": 7,
+      "y": 11,
+      "art": "door",
+      "cases": [
+        { "effects": [ { "go": { "map": "village", "spawn": "return-store" } } ] }
+      ]
+    },
+    {
+      "id": "store-counter-left",
+      "x": 3,
+      "y": 3,
+      "art": "counter",
+      "cases": [
+        { "effects": [ { "say": "Rope, lamp oil and trail rations line the shelves behind the counter." } ] }
+      ]
+    },
+    {
+      "id": "store-counter-mid",
+      "x": 4,
+      "y": 3,
+      "art": "counter",
+      "cases": [
+        { "effects": [ { "say": "A neat ledger tracks potions, ether and antidotes. Speak to the shopkeeper to buy supplies." } ] }
+      ]
+    },
+    {
+      "id": "store-counter-right",
+      "x": 5,
+      "y": 3,
+      "art": "counter",
+      "cases": [
+        { "effects": [ { "say": "A small brass scale sits on the counter beside a bowl of tide-worn coins." } ] }
+      ]
+    },
+    {
+      "id": "store-shopkeeper",
+      "x": 4,
+      "y": 4,
+      "art": "npc",
+      "name": "Shopkeeper",
+      "cases": [
+        { "effects": [ { "service": "shop" } ] }
+      ]
+    },
+    {
+      "id": "store-smith",
+      "x": 11,
+      "y": 4,
+      "art": "npc",
+      "name": "Smith",
+      "cases": [
+        { "effects": [ { "service": "smith" } ] }
+      ]
+    },
+    {
+      "id": "store-ore",
+      "x": 13,
+      "y": 2,
+      "art": "rock",
+      "cases": [
+        { "effects": [ { "say": "A basket of dark ore waits beside the forge. The smith says storm-iron hums when lightning is near." } ] }
+      ]
+    },
+    {
+      "id": "store-sign",
+      "x": 11,
+      "y": 2,
+      "art": "sign",
+      "cases": [
+        { "effects": [ { "say": "DRIFTWOOD STORE: POTIONS, ETHER, ANTIDOTES AND PHOENIX LEAVES. The shopkeeper is at the front counter and the smith works the stone floor." } ] }
+      ]
+    },
+    {
+      "id": "store-customer",
+      "x": 6,
+      "y": 7,
+      "art": "npc",
+      "name": "Customer",
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "With the crystal shining again, the smith says the forge feels warmer than it has in years." }
+          ]
+        },
+        {
+          "when": { "flag": "crossing" },
+          "effects": [
+            { "say": "The old bridge is mended! Now folk can carry supplies north to the tower road without rowing around the bay." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "Directions? The village gate is north of the square. On the island, the Whispering Woods are west and the Eastern Beach is east." },
+            { "say": "The old bridge to the tower is broken. They say calming the woods shrine with an offering will mend it." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "store-apprentice",
+      "x": 11,
+      "y": 7,
+      "art": "npc",
+      "name": "Apprentice",
+      "cases": [
+        {
+          "when": { "flag": "warden" },
+          "effects": [
+            { "say": "You beat the Iron Warden? The smith will want to hear how lightning cracked its plating." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "The smith says lightning is the surest answer to machines. Stock up on ether before climbing the tower." },
+            { "say": "Rumors travel fast here: try the tavern inside the inn for the latest." }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": { "chance": 0, "groups": [] }
+}

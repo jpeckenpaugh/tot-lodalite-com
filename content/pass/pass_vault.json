@@ -1,0 +1,157 @@
+{
+  "id": "pass_vault",
+  "profile": "tower",
+  "theme": "f1",
+  "rows": [
+    "#########.##########",
+    "####............####",
+    "####..p......p..####",
+    "####............####",
+    "####..p......p..####",
+    "####.....,,.....####",
+    "########....########",
+    "########....########",
+    "######........######",
+    "##T,,,.p....p....###",
+    "##T,,,............##",
+    "##T,,,.p....p....###",
+    "##T,,,............##",
+    "########....########",
+    "########....########",
+    "######........######",
+    "######........######",
+    "######........######",
+    "######........######",
+    "#########.##########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    ",": {
+      "art": "grass",
+      "walk": true
+    },
+    "T": {
+      "art": "tree",
+      "walk": false
+    },
+    "p": {
+      "art": "pillar",
+      "walk": false
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 9,
+      "y": 18,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "pass_vaultExit",
+      "x": 9,
+      "y": 19,
+      "art": "stairs",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "pass_island",
+                "spawn": "vault"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pass_vaultBeacon",
+      "x": 9,
+      "y": 2,
+      "art": "crystal",
+      "cases": [
+        {
+          "when": {
+            "flag": "passBeaconLit"
+          },
+          "effects": [
+            {
+              "say": "The beacon burns steadily. Its light guides ferries home."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "set": "passBeaconLit"
+            },
+            {
+              "ending": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pass_vaultChest",
+      "x": 12,
+      "y": 16,
+      "art": "chest",
+      "when": {
+        "unset": "passVaultChest"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "set": "passVaultChest"
+            },
+            {
+              "give": "greater"
+            },
+            {
+              "gold": 50
+            },
+            {
+              "say": "You found a greater potion and 50 gold!"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pass_vaultSign",
+      "x": 10,
+      "y": 10,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The vault beacon sleeps at the north wall. Touch it to wake the light."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": [
+      [
+        "slime"
+      ]
+    ]
+  }
+}

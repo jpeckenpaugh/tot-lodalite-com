@@ -1,0 +1,233 @@
+{
+  "id": "f4",
+  "profile": "tower",
+  "theme": "f4",
+  "rows": [
+    "#########.##########",
+    "#######......#######",
+    "#######......#######",
+    "########:::#########",
+    "########:::#########",
+    "########:::#########",
+    "########:::#########",
+    "####v...:::....v####",
+    "####..p......p..####",
+    "#........xx........#",
+    "#........xx........#",
+    "#..................#",
+    "####..p......p..####",
+    "####v..........v####",
+    "#######......#######",
+    "######........######",
+    "######........######",
+    "######........######",
+    "######........######",
+    "#########.##########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    ":": {
+      "art": "corridor",
+      "walk": true
+    },
+    "p": {
+      "art": "pillar",
+      "walk": false
+    },
+    "v": {
+      "art": "vat",
+      "walk": false
+    },
+    "x": {
+      "art": "reactor",
+      "walk": false
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 9,
+      "y": 18,
+      "facing": "up"
+    },
+    "north": {
+      "x": 9,
+      "y": 1,
+      "facing": "down"
+    }
+  },
+  "events": [
+    {
+      "id": "f4_south",
+      "x": 9,
+      "y": 19,
+      "art": "stairsDown",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "f3",
+                "spawn": "north"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f4_north",
+      "x": 9,
+      "y": 0,
+      "art": "stairsUp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "f5",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fountain",
+      "x": 2,
+      "y": 10,
+      "art": "fountain",
+      "cases": [
+        {
+          "effects": [
+            {
+              "rest": true
+            },
+            {
+              "say": "The clear water sparkles. Your party is restored."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f4_a",
+      "x": 12,
+      "y": 11,
+      "art": "fight",
+      "when": {
+        "unset": "f4_a"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "f4_a",
+                "ids": [
+                  "wisp",
+                  "drone"
+                ]
+              }
+            },
+            {
+              "set": "f4_a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f4_b",
+      "x": 17,
+      "y": 10,
+      "art": "fight",
+      "when": {
+        "unset": "f4_b"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "f4_b",
+                "ids": [
+                  "drone",
+                  "construct"
+                ]
+              }
+            },
+            {
+              "set": "f4_b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f4_c1",
+      "x": 11,
+      "y": 1,
+      "art": "chest",
+      "when": {
+        "unset": "f4_c1"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "give": "greater"
+            },
+            {
+              "set": "f4_c1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f4_c2",
+      "x": 17,
+      "y": 9,
+      "art": "chest",
+      "when": {
+        "unset": "f4_c2"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "give": "leaf"
+            },
+            {
+              "set": "f4_c2"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": [
+      [
+        "wisp",
+        "drone"
+      ],
+      [
+        "drone",
+        "construct"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,148 @@
+{
+  "id": "driftwood",
+  "entry": {
+    "map": "village",
+    "spawn": "pier"
+  },
+  "recovery": {
+    "map": "village",
+    "spawn": "gate"
+  },
+  "maps": [
+    "village",
+    "inn",
+    "store",
+    "island",
+    "woods",
+    "beach",
+    "shrine",
+    "f1",
+    "f2",
+    "f3",
+    "f4",
+    "f5"
+  ],
+  "catalog": "../catalog.json",
+  "questItems": [
+    "offering"
+  ],
+  "objectives": [
+    {
+      "when": {
+        "stage": "done"
+      },
+      "text": "Explore the island.\nThe tide is calm."
+    },
+    {
+      "when": {
+        "stage": "return"
+      },
+      "text": "Return to Maren in\nDriftwood village."
+    },
+    {
+      "when": {
+        "flag": "crystalRestored"
+      },
+      "text": "Return to Maren in\nDriftwood village."
+    },
+    {
+      "when": {
+        "stage": "accepted",
+        "flag": "tidekeeper"
+      },
+      "text": "Wake the crystal atop\nthe tower."
+    },
+    {
+      "when": {
+        "stage": "accepted",
+        "flag": "crossing"
+      },
+      "text": "Cross the old bridge\nand climb the tower."
+    },
+    {
+      "when": {
+        "stage": "accepted",
+        "map": "shrine",
+        "item": "offering"
+      },
+      "text": "Place the offering\nat the old shrine."
+    },
+    {
+      "when": {
+        "stage": "accepted",
+        "flag": "offeringTaken"
+      },
+      "text": "Bring the offering to\nthe old shrine."
+    },
+    {
+      "when": {
+        "stage": "accepted"
+      },
+      "text": "Find a path across\nthe river to the tower."
+    },
+    {
+      "when": {
+        "map": "village"
+      },
+      "text": "Find Maren in the\nvillage square."
+    },
+    {
+      "when": {},
+      "text": "Explore Driftwood and\nfind a way north."
+    }
+  ],
+  "lightFlag": "crystalRestored",
+  "homeward": {
+    "map": "island",
+    "spawn": "tower"
+  },
+  "legacy": {
+    "wild": {
+      "map": "island",
+      "spawn": "town"
+    },
+    "flags": {
+      "shrine": "crossing",
+      "offering": "offeringTaken",
+      "metElder": "questAccepted"
+    },
+    "rules": [
+      {
+        "when": { "stage": "accepted" },
+        "effects": [{ "set": "questAccepted" }]
+      },
+      {
+        "when": { "stage": "return" },
+        "effects": [{ "set": "questAccepted" }, { "set": "crossing" }]
+      },
+      {
+        "when": { "stage": "done" },
+        "effects": [{ "set": "questAccepted" }, { "set": "crossing" }]
+      },
+      {
+        "when": { "map": "f1" },
+        "effects": [{ "set": "questAccepted" }, { "set": "crossing" }]
+      },
+      {
+        "when": { "map": "f2" },
+        "effects": [{ "set": "questAccepted" }, { "set": "crossing" }]
+      },
+      {
+        "when": { "map": "f3" },
+        "effects": [{ "set": "questAccepted" }, { "set": "crossing" }]
+      },
+      {
+        "when": { "map": "f4" },
+        "effects": [{ "set": "questAccepted" }, { "set": "crossing" }]
+      },
+      {
+        "when": { "map": "f5" },
+        "effects": [{ "set": "questAccepted" }, { "set": "crossing" }]
+      },
+      {
+        "when": { "flag": "offering", "unset": "shrine" },
+        "effects": [{ "set": "offeringTaken" }, { "give": "offering" }]
+      }
+    ]
+  }
+}

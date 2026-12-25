@@ -1,0 +1,232 @@
+{
+  "id": "pass_island",
+  "profile": "overworld",
+  "theme": "wild",
+  "rows": [
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~TTTTTTTTTTTTTTTTT~~~~~~~",
+    "~~~~~~~~TT.f...p...f..T.T~~~~~~~",
+    "~~~~~~~~T..f...p...f..T.T~~~~~~~",
+    "~~~~~~~~T.f..T.p.T..f..fT~~~~~~~",
+    "~~~~~~~~T...f..p..T...f.T~~~~~~~",
+    "~~~~~~~~TT...f.p..f.T..TT~~~~~~~",
+    "~~~~~~~~T..f...p...f....T~~~~~~~",
+    "~~~~~~~~T...f..p..T..f.TT~~~~~~~",
+    "~~~MMMMMMMMMMMMpMMMMMMMMMMMMM~~~",
+    "~~~TT..f.TT.f.TpT.f.TT..f.TTT~~~",
+    "~~~T.f..T..f...p..f..T.f...TT~~~",
+    "~~~T.......T.f.p.f.T..f.T.f.T~~~",
+    "~~~T.......T...p...T..f.T.f..~~~",
+    "~~~T.......T...p...T.f..T..f.~~~",
+    "~~~T.......T...p...T..f.T.f..~~~",
+    "~~~T..pppppppppppp.T.f..T.f.T~~~",
+    "~~~T..p..f..T....f.T.f..T.f.T~~~",
+    "~~~Tss=sssssssssssssssssssssT~~~",
+    "~~~sss=ssssssssssssssssssssss~~~",
+    "~~~~~~=~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
+  ],
+  "tiles": {
+    "~": {
+      "art": "sea",
+      "walk": false
+    },
+    "T": {
+      "art": "tree",
+      "walk": false
+    },
+    "M": {
+      "art": "mountain",
+      "walk": false
+    },
+    ".": {
+      "art": "grass",
+      "walk": true
+    },
+    "f": {
+      "art": "flowers",
+      "walk": true
+    },
+    "s": {
+      "art": "sand",
+      "walk": true
+    },
+    "p": {
+      "art": "path",
+      "walk": true
+    },
+    "=": {
+      "art": "plank",
+      "walk": true
+    }
+  },
+  "spawns": {
+    "dock": {
+      "x": 6,
+      "y": 21,
+      "facing": "up"
+    },
+    "vault": {
+      "x": 15,
+      "y": 5,
+      "facing": "down"
+    }
+  },
+  "events": [
+    {
+      "id": "pass_vaultDoor",
+      "x": 15,
+      "y": 4,
+      "art": "stairs",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "pass_vault",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pass_gate",
+      "x": 15,
+      "y": 10,
+      "art": "gate",
+      "when": {
+        "unset": "passGateOpen"
+      },
+      "cases": [
+        {
+          "when": {
+            "item": "pass"
+          },
+          "effects": [
+            {
+              "take": "pass"
+            },
+            {
+              "set": "passGateOpen"
+            },
+            {
+              "say": "You show the ferry pass. The mountain gate grinds open!"
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "A sealed mountain gate. The ferry office in the south keeps the pass."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pass_guide",
+      "x": 13,
+      "y": 16,
+      "art": "npc",
+      "name": "Wren",
+      "cases": [
+        {
+          "when": {
+            "flag": "passBeaconLit"
+          },
+          "effects": [
+            {
+              "say": "The beacon shines across the bay. Safe travels, friend!"
+            }
+          ]
+        },
+        {
+          "when": {
+            "flag": "passGateOpen"
+          },
+          "effects": [
+            {
+              "say": "The mountain gate is open. The vault waits up the path."
+            }
+          ]
+        },
+        {
+          "when": {
+            "flag": "passGranted"
+          },
+          "effects": [
+            {
+              "say": "Show that pass at the mountain gate north of here."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "The ferry office is right here. Quinn issues passes after a short trial."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pass_islandSign",
+      "x": 5,
+      "y": 17,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Ferry Office north. Mountain gate: follow the road east, then north."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [
+    {
+      "id": "pass_ferryOffice",
+      "template": "cottage",
+      "x": 5,
+      "y": 13,
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "pass_office",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "templates": {
+    "cottage": {
+      "art": "cottage",
+      "w": 5,
+      "h": 4,
+      "door": {
+        "x": 2,
+        "y": 3
+      }
+    }
+  },
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": [
+      [
+        "slime"
+      ]
+    ]
+  }
+}

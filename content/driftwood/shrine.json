@@ -1,0 +1,203 @@
+{
+  "id": "shrine",
+  "profile": "local",
+  "theme": "wild",
+  "rows": [
+    "MMMMMMMMMMMMMMMMMMMMMMMM",
+    "MMMMTTTTTTTTTTTTTTTTMMMM",
+    "MMMTTTTT.......TTTTTTMMM",
+    "MMMTTTTTsssssssTTTTTTMMM",
+    "MMMTTTTTsssssssTTTTTTMMM",
+    "MMMTTTTTsssssssTTTTTTMMM",
+    "MMMTTTTsssssssssTTTTTMMM",
+    "TTTTTsssssssssssTwTTTTTT",
+    "TTTTTsssssssssssTw....TT",
+    "TTTTTsssssssssssTw.f..TT",
+    "TTTTTssssssssssssx....TT",
+    "TTTTTsssssssssssTw....TT",
+    "TTTTTsssssssssssTw.f..TT",
+    "TTTTTsssssssssssTw....TT",
+    "TTTTTsssssssssssTTTTTTTT",
+    "MMMMMMMMM.sss.TTTTTTTTTT",
+    "TTTTTTTTT.sss.TTTTTTTTTT",
+    "TTTTTTTTTfsssfTTTTTTTTTT",
+    "TTTTTTTTTTsssTTTTTTTTTTT",
+    "TTTTTTTTTTTsTTTTTTTTTTTT"
+  ],
+  "tiles": {
+    "T": {
+      "art": "tree",
+      "walk": false
+    },
+    "M": {
+      "art": "mountain",
+      "walk": false
+    },
+    ".": {
+      "art": "grass",
+      "walk": true
+    },
+    "s": {
+      "art": "stone",
+      "walk": true
+    },
+    "f": {
+      "art": "flowers",
+      "walk": true
+    },
+    "w": {
+      "art": "water",
+      "walk": false
+    },
+    "x": {
+      "art": "broken",
+      "walk": false
+    },
+    "=": {
+      "art": "bridge",
+      "walk": true
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 11,
+      "y": 18,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "shrine_exit",
+      "x": 11,
+      "y": 19,
+      "art": "stairs",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "island",
+                "spawn": "shrine"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shrine_altar",
+      "x": 11,
+      "y": 4,
+      "art": "shrine",
+      "cases": [
+        {
+          "when": {
+            "flag": "crossing"
+          },
+          "effects": [
+            {
+              "say": "The shrine glows warmly. Far away, the Old Stone Bridge stands whole."
+            },
+            {
+              "say": "The little footbridge in the garden has mended too."
+            }
+          ]
+        },
+        {
+          "when": {
+            "item": "offering"
+          },
+          "effects": [
+            {
+              "take": "offering"
+            },
+            {
+              "set": "crossing"
+            },
+            {
+              "xp": 15
+            },
+            {
+              "gold": 20
+            },
+            {
+              "say": "You lay the moss-wrapped offering in the stone bowl."
+            },
+            {
+              "say": "Far away stone grinds. The Old Stone Bridge is whole again!"
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "The old shrine waits for an offering from the Whispering Woods."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shrine_sign",
+      "x": 14,
+      "y": 14,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Old Shrine. Bring a gift from the woods. The east footbridge follows the shrine's light."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shrine_gardenChest",
+      "x": 20,
+      "y": 9,
+      "art": "chest",
+      "when": {
+        "unset": "shrineGardenChest"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "set": "shrineGardenChest"
+            },
+            {
+              "give": "ether"
+            },
+            {
+              "gold": 25
+            },
+            {
+              "say": "You found an ether and 25 gold."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [
+    {
+      "x": 17,
+      "y": 10,
+      "tile": "=",
+      "when": {
+        "flag": "crossing"
+      }
+    }
+  ],
+  "encounters": {
+    "chance": 0,
+    "groups": [
+      [
+        "slime"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,1119 @@
+/* Tower of Tides — Content validation
+   Classic script. Exposes window.IslandValidation (and globalThis.IslandValidation).
+
+   IslandValidation.validate(Book) synchronously validates the manifest, maps,
+   catalog and all references between them. Throws one Error listing every
+   problem with its source file and record id. Returns true when valid.
+
+   Optional Book.sources = { manifest, catalog, maps: { id: file } } lets tools
+   label diagnostics with the real source file (the loader uses the default
+   content/<campaign>/ layout). An explicit art registry can be supplied on
+   Book.artRegistry, Book.registries or the renderer's assets/registry property,
+   or via IslandValidation.registerArt(renderer, category, names). */
+(function () {
+  'use strict';
+
+  var root = typeof window !== 'undefined'
+    ? window
+    : (typeof globalThis !== 'undefined' ? globalThis : this);
+
+  var PROFILES = { village: true, overworld: true, local: true, tower: true };
+  var THEMES = { wild: true, village: true, f1: true, f2: true, f3: true, f4: true, f5: true };
+  var FACINGS = { up: true, down: true, left: true, right: true };
+  var SERVICES = { inn: true, shop: true, smith: true, temple: true, tavern: true };
+  var EFFECT_STAGES = { accepted: true, return: true, done: true };
+  var COND_STAGES = { arrive: true, accepted: true, return: true, done: true };
+  var COND_KEYS = {
+    flag: true, unset: true, item: true, level: true,
+    won: true, notWon: true, stage: true, map: true
+  };
+  var EFFECT_KEYS = {
+    say: true, go: true, battle: true, take: true, give: true, set: true,
+    gold: true, xp: true, service: true, rest: true, stage: true, ending: true
+  };
+
+  var ISLAND_TERRAIN = [
+    'grass', 'sand', 'road', 'sea', 'river', 'mountain', 'tree', 'floor', 'wall',
+    'bridge', 'broken', 'path', 'plank', 'rug', 'stone', 'water', 'flowers'
+  ];
+  var LOCAL_TERRAIN = ['tree', 'wall', 'mountain', 'block'];
+  var ISLAND_EVENTS = [
+    'town', 'tower', 'forest', 'shrine', 'beach', 'bridge', 'chest', 'fight',
+    'npc', 'pet', 'offering', 'stairs', 'door', 'bed', 'counter', 'crystal',
+    'switch', 'rock', 'sign', 'gate', 'cottage'
+  ];
+  var TOWER_TERRAIN = [
+    'wall', 'floor', 'grass', 'tree', 'bush', 'rock', 'pillar', 'water',
+    'flooded', 'drained', 'gate', 'gateOpen', 'lockedStairs', 'stone',
+    'wood', 'carpet', 'bunk', 'rack', 'dummy', 'corridor', 'vat', 'reactor',
+    'path', 'pool', 'crystalCluster', 'crystalDormant', 'crystalLit'
+  ];
+  var TOWER_EVENTS = ISLAND_EVENTS.concat([
+    'stairsDown', 'stairsUp', 'drain', 'fountain', 'ending', 'beam',
+    'pedestal', 'altar', 'lever', 'console', 'orb', 'boss'
+  ]);
+  var VILLAGE_TERRAIN = ISLAND_TERRAIN.concat(LOCAL_TERRAIN, [
+    'dirt', 'dock', 'pier', 'cobble', 'plaza', 'shore', 'fence', 'hill'
+  ]);
+  var VILLAGE_EVENTS = ISLAND_EVENTS.concat([
+    'maren', 'elder', 'fisher', 'villager', 'merchant', 'innkeeper', 'smith',
+    'temple', 'shop', 'inn', 'store', 'house', 'well', 'lamp', 'notice',
+    'boat', 'skiff', 'pier', 'drain', 'fountain', 'ending'
+  ]);
+
+  /* Explicit registries are mutable so renderers/tools can register assets. */
+  var explicitRegistry = {
+    VillageArt: { terrain: {}, events: {} },
+    IslandArt: { terrain: {}, events: {} },
+    TowerArt: { terrain: {}, events: {} }
+  };
+
+  function own(o, k) {
+    return Object.prototype.hasOwnProperty.call(o, k);
+  }
+  function isObj(v) {
+    return !!v && typeof v === 'object' && !Array.isArray(v);
+  }
+  function isInt(v) {
+    return typeof v === 'number' && isFinite(v) && Math.floor(v) === v;
+  }
+  function isText(v) {
+    return typeof v === 'string' && v.trim().length > 0;
+  }
+  function isKey(v) {
+    return typeof v === 'string' && v.length > 0 && !/\s/.test(v);
+  }
+  function addSimple(set, name) {
+    if (typeof name === 'string' && name.length) set[name] = true;
+  }
+  function addList(set, list) {
+    for (var i = 0; i < list.length; i++) addSimple(set, list[i]);
+  }
+
+  function normalizePath(fromFile, rel) {
+    var base = String(fromFile || '').split('/');
+    base.pop();
+    var parts = String(rel || '').split('/');
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      if (!p || p === '.') continue;
+      if (p === '..') { if (base.length) base.pop(); }
+      else base.push(p);
+    }
+    return base.join('/') || '.';
+  }
+
+  function buildSources(book) {
+    var manifest = isObj(book) && isObj(book.manifest) ? book.manifest : {};
+    var ext = isObj(book) && isObj(book.sources) ? book.sources
+      : (isObj(book) && isObj(book.files) ? book.files : {});
+    var id = isKey(manifest.id) ? manifest.id : 'campaign';
+    var base = 'content/' + id;
+    var manifestFile = isText(ext.manifest) ? ext.manifest : base + '/manifest.json';
+    var relCatalog = isText(manifest.catalog) ? manifest.catalog : '../catalog.json';
+    var catalogFile = isText(ext.catalog) ? ext.catalog : normalizePath(manifestFile, relCatalog);
+    var mapOverrides = isObj(ext.maps) ? ext.maps : {};
+    return {
+      manifest: manifestFile,
+      catalog: catalogFile,
+      map: function (mapId) {
+        if (own(mapOverrides, mapId) && isText(mapOverrides[mapId])) return mapOverrides[mapId];
+        return base + '/' + String(mapId) + '.json';
+      }
+    };
+  }
+
+  /* Fallback Atlas implementation if atlas.js has not loaded yet. */
+  function fallbackTest(g, when) {
+    if (!isObj(when)) return true;
+    var state = isObj(g) ? g : {};
+    var flags = isObj(state.flags) ? state.flags : {};
+    var items = isObj(state.items) ? state.items : {};
+    var won = isObj(state.won) ? state.won : {};
+    for (var k in when) {
+      if (!own(when, k)) continue;
+      var v = when[k];
+      if (k === 'flag') { if (!flags[v]) return false; }
+      else if (k === 'unset') { if (flags[v]) return false; }
+      else if (k === 'item') { if (!(Number(items[v]) > 0)) return false; }
+      else if (k === 'level') { if (!((Number(state.level) || 0) >= (Number(v) || 0))) return false; }
+      else if (k === 'won') { if (!won[v]) return false; }
+      else if (k === 'notWon') { if (won[v]) return false; }
+      else if (k === 'stage') { if (state.stage !== v) return false; }
+      else if (k === 'map') { if (state.map !== v) return false; }
+    }
+    return true;
+  }
+
+  function makeFallbackAtlas(book) {
+    function getMap(g) {
+      if (!isObj(book) || !isObj(book.maps)) return null;
+      var id = isObj(g) && isText(g.map) ? g.map
+        : (isObj(book.manifest) && isObj(book.manifest.entry) ? book.manifest.entry.map : null);
+      return id && isObj(book.maps[id]) ? book.maps[id] : null;
+    }
+    function templateFor(map, b) {
+      if (!isObj(map) || !isObj(b) || !isObj(map.templates)) return null;
+      var t = map.templates[b.template];
+      return isObj(t) ? t : null;
+    }
+    function doorFor(map, b) {
+      var tpl = templateFor(map, b);
+      if (!tpl || !isObj(tpl.door)) return null;
+      return {
+        x: Number(b.x) + Number(tpl.door.x),
+        y: Number(b.y) + Number(tpl.door.y)
+      };
+    }
+    function symbolAt(g, x, y) {
+      var map = getMap(g);
+      if (!map || !isInt(x) || !isInt(y)) return null;
+      var rows = Array.isArray(map.rows) ? map.rows : [];
+      if (y < 0 || y >= rows.length || typeof rows[y] !== 'string') return null;
+      if (x < 0 || x >= rows[y].length) return null;
+      var sym = rows[y].charAt(x);
+      var overlays = Array.isArray(map.overlays) ? map.overlays : [];
+      for (var i = 0; i < overlays.length; i++) {
+        var o = overlays[i];
+        if (!isObj(o) || o.x !== x || o.y !== y) continue;
+        if (o.tile === undefined || o.tile === null) continue;
+        if (fallbackTest(g, o.when)) sym = String(o.tile);
+      }
+      return sym;
+    }
+    function tile(g, x, y) {
+      var map = getMap(g);
+      if (!map || !isInt(x) || !isInt(y)) return { walk: false };
+      var sym = symbolAt(g, x, y);
+      if (sym === null) return { walk: false };
+      var defs = isObj(map.tiles) ? map.tiles : {};
+      var def = own(defs, sym) ? defs[sym] : null;
+      if (!isObj(def)) return { walk: false };
+      var out = {};
+      for (var k in def) if (own(def, k)) out[k] = def[k];
+      out.walk = !!def.walk;
+      var buildings = Array.isArray(map.buildings) ? map.buildings : [];
+      var i;
+      if (out.walk) {
+        for (i = 0; i < buildings.length; i++) {
+          var b = buildings[i];
+          if (!isObj(b)) continue;
+          if (b.when !== undefined && !fallbackTest(g, b.when)) continue;
+          var tpl = templateFor(map, b);
+          if (!tpl || !isFinite(Number(tpl.w)) || !isFinite(Number(tpl.h))) continue;
+          var bx = Number(b.x), by = Number(b.y);
+          if (x >= bx && x < bx + Number(tpl.w) && y >= by && y < by + Number(tpl.h)) {
+            out.walk = false;
+            break;
+          }
+        }
+      }
+      if (out.walk) {
+        var events = Array.isArray(map.events) ? map.events : [];
+        for (i = 0; i < events.length; i++) {
+          var e = events[i];
+          if (e && e.x === x && e.y === y && fallbackTest(g, e.when)) {
+            out.walk = false;
+            break;
+          }
+        }
+      }
+      if (out.walk) {
+        for (i = 0; i < buildings.length; i++) {
+          var b2 = buildings[i];
+          if (!isObj(b2)) continue;
+          if (b2.when !== undefined && !fallbackTest(g, b2.when)) continue;
+          var dp = doorFor(map, b2);
+          if (dp && dp.x === x && dp.y === y) { out.walk = false; break; }
+        }
+      }
+      return out;
+    }
+    function spawn(mapId, name) {
+      if (!isObj(book) || !isObj(book.maps) || !isObj(book.maps[mapId])) return null;
+      var map = book.maps[mapId];
+      if (isObj(map.spawns) && own(map.spawns, name)) {
+        var s = map.spawns[name];
+        if (isObj(s)) return { x: s.x, y: s.y, facing: s.facing || 'up' };
+      }
+      if (typeof name === 'string' && name.indexOf('return-') === 0) {
+        var id = name.slice(7);
+        var list = Array.isArray(map.buildings) ? map.buildings : [];
+        for (var i = 0; i < list.length; i++) {
+          var b = list[i];
+          if (!isObj(b) || b.id !== id) continue;
+          var dp = doorFor(map, b);
+          if (dp) return { x: dp.x, y: dp.y + 1, facing: 'down' };
+        }
+      }
+      return null;
+    }
+    return { test: fallbackTest, tile: tile, spawn: spawn };
+  }
+
+  function baseState(mapId) {
+    return {
+      map: mapId,
+      flags: {},
+      items: {},
+      won: {},
+      level: 1,
+      stage: 'arrive'
+    };
+  }
+
+  function collectArtNames(value, set) {
+    if (!value) return;
+    if (typeof value === 'string') { addSimple(set, value); return; }
+    if (Array.isArray(value)) {
+      for (var i = 0; i < value.length; i++) {
+        if (typeof value[i] === 'string') addSimple(set, value[i]);
+      }
+      return;
+    }
+    if (isObj(value)) {
+      for (var k in value) if (own(value, k)) addSimple(set, k);
+    }
+  }
+
+  function collectRegistry(obj, set, category) {
+    if (!obj || typeof obj !== 'object') return;
+    var props = ['registry', 'registries', 'assets', 'arts', 'art', 'sprites', 'names',
+      'known', 'tiles', 'terrain', 'events', 'buildings'];
+    for (var i = 0; i < props.length; i++) {
+      var p = props[i];
+      if (!own(obj, p)) continue;
+      var v = obj[p];
+      if (!v) continue;
+      if (isObj(v) && (own(v, category) || own(v, 'terrain') || own(v, 'events') ||
+          own(v, 'tiles') || own(v, 'buildings'))) {
+        if (own(v, category)) collectArtNames(v[category], set);
+        if (category === 'terrain') {
+          if (own(v, 'terrain')) collectArtNames(v.terrain, set);
+          if (own(v, 'tiles')) collectArtNames(v.tiles, set);
+        } else {
+          if (own(v, 'events')) collectArtNames(v.events, set);
+          if (own(v, 'buildings')) collectArtNames(v.buildings, set);
+        }
+      } else {
+        collectArtNames(v, set);
+      }
+    }
+  }
+
+  function artSetsFor(book, profile) {
+    var terrain = {};
+    var events = {};
+    var renderer = 'IslandArt';
+    if (profile === 'village') {
+      addList(terrain, VILLAGE_TERRAIN);
+      addList(events, VILLAGE_EVENTS);
+      renderer = 'VillageArt';
+    } else if (profile === 'overworld' || profile === 'local') {
+      addList(terrain, ISLAND_TERRAIN);
+      addList(terrain, LOCAL_TERRAIN);
+      addList(events, ISLAND_EVENTS);
+      renderer = 'IslandArt';
+    } else if (profile === 'tower') {
+      addList(terrain, TOWER_TERRAIN);
+      addList(events, TOWER_EVENTS);
+      renderer = 'TowerArt';
+    } else {
+      addList(terrain, ISLAND_TERRAIN);
+      addList(terrain, LOCAL_TERRAIN);
+      addList(terrain, TOWER_TERRAIN);
+      addList(terrain, VILLAGE_TERRAIN);
+      addList(events, ISLAND_EVENTS);
+      addList(events, TOWER_EVENTS);
+      addList(events, VILLAGE_EVENTS);
+    }
+
+    function collectFor(source) {
+      if (!isObj(source)) return;
+      if (own(source, renderer)) {
+        collectRegistry(source[renderer], terrain, 'terrain');
+        collectRegistry(source[renderer], events, 'events');
+      }
+      collectRegistry(source, terrain, 'terrain');
+      collectRegistry(source, events, 'events');
+    }
+    collectRegistry(explicitRegistry[renderer], terrain, 'terrain');
+    collectRegistry(explicitRegistry[renderer], events, 'events');
+    if (isObj(book)) {
+      collectFor(book.artRegistry);
+      collectFor(book.art);
+      if (isObj(book.registries)) {
+        collectRegistry(book.registries[renderer], terrain, 'terrain');
+        collectRegistry(book.registries[renderer], events, 'events');
+      }
+    }
+    if (isObj(book) && isObj(book.manifest)) {
+      collectFor(book.manifest.artRegistry);
+      if (isObj(book.manifest.registries)) {
+        collectRegistry(book.manifest.registries[renderer], terrain, 'terrain');
+        collectRegistry(book.manifest.registries[renderer], events, 'events');
+      }
+    }
+    var r = root[renderer];
+    if (isObj(r)) {
+      collectRegistry(r, terrain, 'terrain');
+      collectRegistry(r, events, 'events');
+    }
+    if (renderer === 'VillageArt') {
+      collectRegistry(root.VillageAssets, terrain, 'terrain');
+      collectRegistry(root.VillageAssets, events, 'events');
+      collectRegistry(root.VillageArtRegistry, terrain, 'terrain');
+      collectRegistry(root.VillageArtRegistry, events, 'events');
+    }
+    return { terrain: terrain, events: events };
+  }
+
+  function scanCasesForBattles(cases, battleIds) {
+    if (!Array.isArray(cases)) return;
+    for (var i = 0; i < cases.length; i++) {
+      var c = cases[i];
+      if (!isObj(c) || !Array.isArray(c.effects)) continue;
+      for (var j = 0; j < c.effects.length; j++) {
+        var e = c.effects[j];
+        if (isObj(e) && isObj(e.battle) && isKey(e.battle.id)) {
+          battleIds[e.battle.id] = true;
+        }
+      }
+    }
+  }
+
+  function validate(book) {
+    var sources = buildSources(book);
+    var errors = [];
+    function fail(file, record, msg) {
+      errors.push({ file: file, record: record, msg: msg });
+    }
+
+    if (!isObj(book)) {
+      fail(sources.manifest, 'Book', 'must be a Book object with manifest, maps and catalog.');
+      throwErrors(errors);
+    }
+
+    var manifestFile = sources.manifest;
+    var manifest = isObj(book.manifest) ? book.manifest : null;
+    if (!manifest) {
+      fail(manifestFile, 'manifest', 'must be a JSON object.');
+      manifest = {};
+    }
+
+    var prevBook = root.Book;
+    root.Book = book;
+    try {
+      var atlas = (isObj(root.Atlas) && typeof root.Atlas.tile === 'function' &&
+        typeof root.Atlas.spawn === 'function') ? root.Atlas : makeFallbackAtlas(book);
+
+      /* ---------------- manifest structural checks ---------------- */
+      if (!isKey(manifest.id) || !/^[A-Za-z0-9_-]+$/.test(manifest.id)) {
+        fail(manifestFile, 'manifest', 'id must be a non-empty [A-Za-z0-9_-] string.');
+      }
+      if (!isText(manifest.catalog)) {
+        fail(manifestFile, 'manifest', 'catalog must be a non-empty relative JSON path.');
+      }
+      if (!isText(manifest.lightFlag) || !isKey(manifest.lightFlag)) {
+        fail(manifestFile, 'manifest', 'lightFlag must be a non-empty flag name.');
+      }
+
+      var questItems = {};
+      if (manifest.questItems !== undefined) {
+        if (!Array.isArray(manifest.questItems)) {
+          fail(manifestFile, 'manifest', 'questItems must be an array of item ids.');
+        } else {
+          for (var qi = 0; qi < manifest.questItems.length; qi++) {
+            var qid = manifest.questItems[qi];
+            if (!isKey(qid)) {
+              fail(manifestFile, 'manifest', 'questItems[' + qi + '] must be a non-empty item id.');
+            } else if (own(questItems, qid)) {
+              fail(manifestFile, 'manifest', 'questItems repeats item "' + qid + '".');
+            } else {
+              questItems[qid] = true;
+            }
+          }
+        }
+      }
+
+      var manifestMaps = [];
+      var manifestMapSet = {};
+      if (!Array.isArray(manifest.maps) || manifest.maps.length === 0) {
+        fail(manifestFile, 'manifest', 'maps must be a non-empty array of map ids.');
+      } else {
+        for (var mi = 0; mi < manifest.maps.length; mi++) {
+          var mid = manifest.maps[mi];
+          if (!isKey(mid) || !/^[A-Za-z0-9_-]+$/.test(mid)) {
+            fail(manifestFile, 'manifest', 'maps[' + mi + '] must be a [A-Za-z0-9_-] map id.');
+            continue;
+          }
+          if (manifestMapSet[mid]) {
+            fail(manifestFile, 'manifest', 'maps repeats map id "' + mid + '".');
+            continue;
+          }
+          manifestMapSet[mid] = true;
+          manifestMaps.push(mid);
+        }
+      }
+      if (!isObj(book.maps)) {
+        fail(manifestFile, 'manifest', 'Book.maps must be an object keyed by map id.');
+      }
+      var bookMaps = isObj(book.maps) ? book.maps : {};
+      for (var mm = 0; mm < manifestMaps.length; mm++) {
+        var wantId = manifestMaps[mm];
+        if (!isObj(bookMaps[wantId])) {
+          fail(manifestFile, 'manifest', 'maps lists "' + wantId +
+            '" but Book.maps["' + wantId + '"] is missing.');
+        }
+      }
+      for (var bk in bookMaps) {
+        if (own(bookMaps, bk) && !manifestMapSet[bk]) {
+          fail(sources.map(bk), 'map "' + bk + '"',
+            'is loaded in Book.maps but is not listed in manifest.maps.');
+        }
+      }
+
+      /* ---------------- catalog and item/enemy universes ---------------- */
+      var itemSet = {};
+      var enemySet = {};
+      var catalog = isObj(book.catalog) ? book.catalog : null;
+      var catalogFile = sources.catalog;
+      if (!catalog) {
+        fail(catalogFile, 'catalog', 'Book.catalog must be a JSON object.');
+        catalog = {};
+      }
+      if (!isObj(catalog.items)) {
+        fail(catalogFile, 'catalog', 'items must be an object keyed by item id.');
+      } else {
+        for (var ik in catalog.items) if (own(catalog.items, ik)) addSimple(itemSet, ik);
+      }
+      if (!isObj(catalog.enemies)) {
+        fail(catalogFile, 'catalog', 'enemies must be an object keyed by enemy id.');
+      } else {
+        for (var ek in catalog.enemies) if (own(catalog.enemies, ek)) addSimple(enemySet, ek);
+      }
+      if (isObj(catalog.enemyAliases)) {
+        for (var ak in catalog.enemyAliases) {
+          if (!own(catalog.enemyAliases, ak)) continue;
+          addSimple(enemySet, ak);
+          var targetEnemy = catalog.enemyAliases[ak];
+          if (!isObj(catalog.enemies) || !own(catalog.enemies, targetEnemy)) {
+            fail(catalogFile, 'catalog', 'enemyAliases["' + ak + '"] refers to unknown enemy "' +
+              String(targetEnemy) + '".');
+          }
+        }
+      }
+      for (var qk in questItems) if (own(questItems, qk)) addSimple(itemSet, qk);
+      if (catalog.startingItems !== undefined) {
+        if (!isObj(catalog.startingItems)) {
+          fail(catalogFile, 'catalog', 'startingItems must be an object keyed by item id.');
+        } else {
+          for (var sk in catalog.startingItems) {
+            if (!own(catalog.startingItems, sk)) continue;
+            if (!own(itemSet, sk)) {
+              fail(catalogFile, 'catalog', 'startingItems uses unknown item "' + sk + '".');
+            }
+            if (!isInt(catalog.startingItems[sk]) || catalog.startingItems[sk] < 0) {
+              fail(catalogFile, 'catalog', 'startingItems["' + sk + '"] must be a non-negative integer.');
+            }
+          }
+        }
+      }
+
+      /* ---------------- pre-scan all fixed battle ids ---------------- */
+      var battleIds = {};
+      for (var pm in bookMaps) {
+        if (!own(bookMaps, pm) || !isObj(bookMaps[pm])) continue;
+        var pmap = bookMaps[pm];
+        var pevs = Array.isArray(pmap.events) ? pmap.events : [];
+        var pi;
+        for (pi = 0; pi < pevs.length; pi++) {
+          if (isObj(pevs[pi])) scanCasesForBattles(pevs[pi].cases, battleIds);
+        }
+        var pblds = Array.isArray(pmap.buildings) ? pmap.buildings : [];
+        for (pi = 0; pi < pblds.length; pi++) {
+          if (isObj(pblds[pi])) scanCasesForBattles(pblds[pi].cases, battleIds);
+        }
+        if (isObj(pmap.templates)) {
+          for (var pt in pmap.templates) {
+            if (own(pmap.templates, pt) && isObj(pmap.templates[pt])) {
+              scanCasesForBattles(pmap.templates[pt].cases, battleIds);
+            }
+          }
+        }
+      }
+
+      var ctx = {
+        book: book,
+        atlas: atlas,
+        fail: fail,
+        itemSet: itemSet,
+        enemySet: enemySet,
+        battleIds: battleIds,
+        manifestMapSet: manifestMapSet,
+        bookMaps: bookMaps,
+        seenIds: {},
+        mapDims: {}
+      };
+
+      function validateCondition(file, record, when) {
+        if (when === undefined || when === null) return;
+        if (!isObj(when)) {
+          fail(file, record, 'condition must be an object.');
+          return;
+        }
+        for (var k in when) {
+          if (!own(when, k)) continue;
+          var v = when[k];
+          if (!own(COND_KEYS, k)) {
+            fail(file, record, 'unknown condition "' + k + '". Allowed: flag, unset, item, level, won, notWon, stage, map.');
+            continue;
+          }
+          if (k === 'flag' || k === 'unset') {
+            if (!isKey(v)) fail(file, record, k + ' must be a non-empty flag name.');
+          } else if (k === 'item') {
+            if (!isKey(v)) fail(file, record, 'item must be a non-empty item id.');
+            else if (!own(itemSet, v)) {
+              fail(file, record, 'item condition refers to unknown item "' + v + '" (not in catalog.items or manifest.questItems).');
+            }
+          } else if (k === 'level') {
+            if (!isInt(v) || v < 1) fail(file, record, 'level must be a positive integer.');
+          } else if (k === 'won' || k === 'notWon') {
+            if (!isKey(v)) fail(file, record, k + ' must be a non-empty battle/encounter id.');
+            else if (!own(battleIds, v)) {
+              fail(file, record, k + ' refers to battle/encounter "' + v + '" but no battle effect defines that id.');
+            }
+          } else if (k === 'stage') {
+            if (typeof v !== 'string' || !own(COND_STAGES, v)) {
+              fail(file, record, 'stage condition must be one of arrive, accepted, return, done.');
+            }
+          } else if (k === 'map') {
+            if (!isKey(v) || !isObj(bookMaps[v])) {
+              fail(file, record, 'map condition refers to unknown map "' + String(v) + '".');
+            }
+          }
+        }
+      }
+
+      function validateEffect(file, record, effect) {
+        if (!isObj(effect)) {
+          fail(file, record, 'effect must be a single-key object.');
+          return;
+        }
+        var keys = [];
+        for (var kk in effect) if (own(effect, kk)) keys.push(kk);
+        if (keys.length === 0) {
+          fail(file, record, 'effect object is empty.');
+          return;
+        }
+        if (keys.length > 1) {
+          fail(file, record, 'effect must contain exactly one key, found: ' + keys.join(', ') + '.');
+        }
+        for (var i = 0; i < keys.length; i++) {
+          var key = keys[i];
+          var val = effect[key];
+          var rec = keys.length > 1 ? record + ' "' + key + '"' : record;
+          if (!own(EFFECT_KEYS, key)) {
+            fail(file, record, 'unknown effect "' + key + '". Allowed: say, go, battle, take, give, set, gold, xp, service, rest, stage, ending.');
+            continue;
+          }
+          if (key === 'say') {
+            if (!isText(val)) fail(file, rec, 'say must be a non-empty string.');
+          } else if (key === 'go') {
+            if (!isObj(val)) {
+              fail(file, rec, 'go must be an object { map, spawn }.');
+            } else {
+              var gm = val.map, gs = val.spawn;
+              var mapOk = isKey(gm) && isObj(bookMaps[gm]);
+              if (!mapOk) fail(file, rec, 'go.map refers to unknown map "' + String(gm) + '".');
+              if (!isKey(gs)) {
+                fail(file, rec, 'go.spawn must be a non-empty spawn name.');
+              } else if (mapOk) {
+                var sp = atlas.spawn(gm, gs);
+                if (!isObj(sp)) {
+                  fail(file, rec, 'go.spawn "' + gs + '" does not exist on map "' + gm + '".');
+                }
+              }
+            }
+          } else if (key === 'battle') {
+            if (!isObj(val)) {
+              fail(file, rec, 'battle must be an object { id, ids }.');
+            } else {
+              if (!isKey(val.id)) fail(file, rec, 'battle.id must be a non-empty encounter id.');
+              if (!Array.isArray(val.ids) || val.ids.length === 0) {
+                fail(file, rec, 'battle.ids must be a non-empty array of enemy ids.');
+              } else {
+                if (val.ids.length > 5) fail(file, rec, 'battle.ids may contain at most 5 enemies.');
+                for (var bi = 0; bi < val.ids.length; bi++) {
+                  var foe = val.ids[bi];
+                  if (!isKey(foe)) fail(file, rec, 'battle.ids[' + bi + '] must be an enemy id string.');
+                  else if (!own(enemySet, foe)) {
+                    fail(file, rec, 'battle enemy "' + foe + '" is not in catalog.enemies or enemyAliases.');
+                  }
+                }
+              }
+            }
+          } else if (key === 'take' || key === 'give') {
+            if (!isKey(val)) fail(file, rec, key + ' must be a non-empty item id.');
+            else if (!own(itemSet, val)) {
+              fail(file, rec, key + ' item "' + val + '" is not in catalog.items or manifest.questItems.');
+            }
+          } else if (key === 'set') {
+            if (!isKey(val)) fail(file, rec, 'set must be a non-empty flag name.');
+          } else if (key === 'gold' || key === 'xp') {
+            if (!isInt(val) || val < 0) fail(file, rec, key + ' must be a non-negative integer.');
+          } else if (key === 'service') {
+            if (typeof val !== 'string' || !own(SERVICES, val)) {
+              fail(file, rec, 'service must be one of inn, shop, smith, temple, tavern.');
+            }
+          } else if (key === 'rest') {
+            if (val !== true) fail(file, rec, 'rest must be true.');
+          } else if (key === 'stage') {
+            if (typeof val !== 'string' || !own(EFFECT_STAGES, val)) {
+              fail(file, rec, 'stage effect must be one of accepted, return, done.');
+            }
+          } else if (key === 'ending') {
+            if (val !== true) fail(file, rec, 'ending must be true.');
+          }
+        }
+      }
+
+      function validateCases(file, record, cases) {
+        if (!Array.isArray(cases)) {
+          fail(file, record, 'cases must be an array.');
+          return;
+        }
+        if (cases.length === 0) {
+          fail(file, record, 'cases must contain at least one case.');
+          return;
+        }
+        for (var i = 0; i < cases.length; i++) {
+          var c = cases[i];
+          var cr = record + ' case #' + (i + 1);
+          if (!isObj(c)) {
+            fail(file, cr, 'case must be an object.');
+            continue;
+          }
+          if (own(c, 'when')) validateCondition(file, cr, c.when);
+          if (!Array.isArray(c.effects)) {
+            fail(file, cr, 'effects must be an array.');
+            continue;
+          }
+          for (var j = 0; j < c.effects.length; j++) {
+            validateEffect(file, cr + ' effect #' + (j + 1), c.effects[j]);
+          }
+        }
+      }
+
+      function registerId(file, record, id) {
+        if (!isKey(id)) return;
+        if (own(ctx.seenIds, id)) {
+          fail(file, record, 'duplicate event/building id "' + id + '" (already used by ' +
+            ctx.seenIds[id] + ').');
+        } else {
+          ctx.seenIds[id] = file + ': ' + record;
+        }
+      }
+
+      function validateMap(mapId, map, file) {
+        var record = 'map "' + mapId + '"';
+        if (!isObj(map)) {
+          fail(file, record, 'map definition must be a JSON object.');
+          return;
+        }
+        if (map.id !== mapId) {
+          fail(file, record, 'id must equal "' + mapId + '" (the map filename and manifest.maps entry).');
+        }
+        var profile = map.profile;
+        if (typeof profile !== 'string' || !own(PROFILES, profile)) {
+          fail(file, record, 'profile must be one of village, overworld, local, tower.');
+        }
+        if (typeof map.theme !== 'string' || !own(THEMES, map.theme)) {
+          fail(file, record, 'theme must be one of wild, village, f1, f2, f3, f4, f5.');
+        }
+        var art = artSetsFor(book, profile);
+
+        var width = null;
+        var height = 0;
+        if (!Array.isArray(map.rows) || map.rows.length === 0) {
+          fail(file, record, 'rows must be a non-empty array of strings.');
+        } else {
+          height = map.rows.length;
+          for (var ri = 0; ri < map.rows.length; ri++) {
+            var row = map.rows[ri];
+            if (typeof row !== 'string') {
+              fail(file, record, 'rows[' + ri + '] must be a string.');
+              continue;
+            }
+            if (row.length === 0) {
+              fail(file, record, 'rows[' + ri + '] must not be empty.');
+              continue;
+            }
+            if (width === null) width = row.length;
+            else if (row.length !== width) {
+              fail(file, record, 'row ' + ri + ' has width ' + row.length +
+                ' but earlier rows have width ' + width + '.');
+            }
+          }
+          if (width === null) width = 0;
+        }
+
+        if (!isObj(map.tiles)) {
+          fail(file, record, 'tiles must be an object mapping single-character symbols to tile definitions.');
+        } else {
+          for (var sym in map.tiles) {
+            if (!own(map.tiles, sym)) continue;
+            var trec = record + ' tile "' + sym + '"';
+            if (sym.length !== 1) {
+              fail(file, trec, 'tile symbol key must be exactly one character.');
+            }
+            var def = map.tiles[sym];
+            if (!isObj(def)) {
+              fail(file, trec, 'tile definition must be an object { art, walk }.');
+              continue;
+            }
+            if (!isText(def.art)) {
+              fail(file, trec, 'tile art must be a non-empty art name.');
+            } else if (!own(art.terrain, def.art)) {
+              fail(file, trec, 'unknown ' + (profile || 'map') + ' terrain art "' + def.art + '".');
+            }
+            if (typeof def.walk !== 'boolean') {
+              fail(file, trec, 'walk must be true or false.');
+            }
+            if (def.encounter !== undefined && typeof def.encounter !== 'boolean') {
+              fail(file, trec, 'encounter must be true or false when present.');
+            }
+          }
+        }
+
+        if (Array.isArray(map.rows) && isObj(map.tiles) && width > 0 && height > 0) {
+          if (map.width !== undefined && map.width !== width) {
+            fail(file, record, 'declared width ' + map.width + ' does not match row width ' + width + '.');
+          }
+          if (map.height !== undefined && map.height !== height) {
+            fail(file, record, 'declared height ' + map.height + ' does not match row count ' + height + '.');
+          }
+          var reportedSymbol = {};
+          for (var ry = 0; ry < height; ry++) {
+            if (typeof map.rows[ry] !== 'string') continue;
+            for (var rx = 0; rx < width && rx < map.rows[ry].length; rx++) {
+              var ch = map.rows[ry].charAt(rx);
+              if (!own(map.tiles, ch) && !reportedSymbol[ch]) {
+                reportedSymbol[ch] = true;
+                fail(file, record, 'row ' + ry + ' col ' + rx + ' uses symbol "' + ch +
+                  '" which is not defined in tiles.');
+              }
+            }
+          }
+        }
+        ctx.mapDims[mapId] = { width: width || 0, height: height || 0 };
+
+        function inBounds(x, y) {
+          return isInt(x) && isInt(y) && x >= 0 && y >= 0 &&
+            x < (width || 0) && y < (height || 0);
+        }
+
+        if (map.overlays !== undefined) {
+          if (!Array.isArray(map.overlays)) {
+            fail(file, record, 'overlays must be an array.');
+          } else {
+            for (var oi = 0; oi < map.overlays.length; oi++) {
+              var o = map.overlays[oi];
+              var orec = record + ' overlay #' + (oi + 1);
+              if (!isObj(o)) { fail(file, orec, 'overlay must be an object.'); continue; }
+              if (!inBounds(o.x, o.y)) {
+                fail(file, orec, 'coordinates (' + String(o.x) + ',' + String(o.y) +
+                  ') are out of bounds for ' + width + 'x' + height + '.');
+              }
+              if (typeof o.tile !== 'string' || o.tile.length !== 1 || !isObj(map.tiles) || !own(map.tiles, o.tile)) {
+                fail(file, orec, 'tile "' + String(o.tile) + '" must name a single tile symbol defined in tiles.');
+              }
+              if (own(o, 'when')) validateCondition(file, orec, o.when);
+            }
+          }
+        }
+
+        if (!isObj(map.spawns)) {
+          fail(file, record, 'spawns must be an object keyed by spawn name.');
+        } else {
+          for (var sn in map.spawns) {
+            if (!own(map.spawns, sn)) continue;
+            var screc = record + ' spawn "' + sn + '"';
+            var sp = map.spawns[sn];
+            if (!isKey(sn)) fail(file, screc, 'spawn name must be non-empty without whitespace.');
+            if (!isObj(sp)) { fail(file, screc, 'spawn must be an object { x, y, facing }.'); continue; }
+            if (!inBounds(sp.x, sp.y)) {
+              fail(file, screc, 'coordinates (' + String(sp.x) + ',' + String(sp.y) +
+                ') are out of bounds for ' + width + 'x' + height + '.');
+            }
+            if (typeof sp.facing !== 'string' || !own(FACINGS, sp.facing)) {
+              fail(file, screc, 'facing must be one of up, down, left, right.');
+            }
+            if (inBounds(sp.x, sp.y)) {
+              var st = atlas.tile(baseState(mapId), sp.x, sp.y);
+              if (!st || st.walk !== true) {
+                fail(file, screc, 'spawn at (' + sp.x + ',' + sp.y +
+                  ') is not walkable (blocked tile, event, building or door).');
+              }
+            }
+          }
+        }
+
+        if (map.events !== undefined) {
+          if (!Array.isArray(map.events)) {
+            fail(file, record, 'events must be an array.');
+          } else {
+            for (var ei = 0; ei < map.events.length; ei++) {
+              var ev = map.events[ei];
+              var erec = record + ' event #' + (ei + 1);
+              if (!isObj(ev)) { fail(file, erec, 'event must be an object.'); continue; }
+              if (!isKey(ev.id)) {
+                fail(file, erec, 'id must be a non-empty id string.');
+              } else {
+                erec = record + ' event "' + ev.id + '"';
+                registerId(file, erec, ev.id);
+              }
+              if (!inBounds(ev.x, ev.y)) {
+                fail(file, erec, 'coordinates (' + String(ev.x) + ',' + String(ev.y) +
+                  ') are out of bounds for ' + width + 'x' + height + '.');
+              }
+              if (!isText(ev.art)) {
+                fail(file, erec, 'art must be a non-empty event art name.');
+              } else if (!own(art.events, ev.art)) {
+                fail(file, erec, 'unknown ' + (profile || 'map') + ' event art "' + ev.art + '".');
+              }
+              if (ev.name !== undefined && typeof ev.name !== 'string') {
+                fail(file, erec, 'name must be a string when present.');
+              }
+              if (own(ev, 'when')) validateCondition(file, erec, ev.when);
+              if (!own(ev, 'cases')) {
+                fail(file, erec, 'cases must be an array.');
+              } else {
+                validateCases(file, erec, ev.cases);
+              }
+            }
+          }
+        }
+
+        var templates = isObj(map.templates) ? map.templates : {};
+        if (map.templates !== undefined && !isObj(map.templates)) {
+          fail(file, record, 'templates must be an object keyed by template name.');
+        }
+        for (var tn in templates) {
+          if (!own(templates, tn)) continue;
+          var tpl = templates[tn];
+          var trec2 = record + ' template "' + tn + '"';
+          if (!isObj(tpl)) { fail(file, trec2, 'template must be an object.'); continue; }
+          if (!isText(tpl.art)) {
+            fail(file, trec2, 'art must be a non-empty building art name.');
+          } else if (!own(art.events, tpl.art) && !own(art.terrain, tpl.art)) {
+            fail(file, trec2, 'unknown ' + (profile || 'map') + ' building art "' + tpl.art + '".');
+          }
+          if (!isInt(tpl.w) || tpl.w < 1) fail(file, trec2, 'w must be a positive integer.');
+          if (!isInt(tpl.h) || tpl.h < 1) fail(file, trec2, 'h must be a positive integer.');
+          if (!isObj(tpl.door)) {
+            fail(file, trec2, 'door must be an object { x, y }.');
+          } else {
+            if (!isInt(tpl.door.x) || tpl.door.x < 0 || (isInt(tpl.w) && tpl.w >= 1 && tpl.door.x >= tpl.w)) {
+              fail(file, trec2, 'door.x must be an integer within the template width.');
+            }
+            if (!isInt(tpl.door.y) || tpl.door.y < 0 || (isInt(tpl.h) && tpl.h >= 1 && tpl.door.y >= tpl.h)) {
+              fail(file, trec2, 'door.y must be an integer within the template height.');
+            }
+            if (tpl.door.art !== undefined) {
+              if (!isText(tpl.door.art)) fail(file, trec2, 'door.art must be a non-empty event art name.');
+              else if (!own(art.events, tpl.door.art)) {
+                fail(file, trec2, 'unknown ' + (profile || 'map') + ' door art "' + tpl.door.art + '".');
+              }
+            }
+          }
+          if (tpl.cases !== undefined) validateCases(file, trec2, tpl.cases);
+        }
+
+        if (map.buildings !== undefined) {
+          if (!Array.isArray(map.buildings)) {
+            fail(file, record, 'buildings must be an array.');
+          } else {
+            for (var bi = 0; bi < map.buildings.length; bi++) {
+              var b = map.buildings[bi];
+              var brec = record + ' building #' + (bi + 1);
+              if (!isObj(b)) { fail(file, brec, 'building must be an object.'); continue; }
+              if (!isKey(b.id)) {
+                fail(file, brec, 'id must be a non-empty building id string.');
+              } else {
+                brec = record + ' building "' + b.id + '"';
+                registerId(file, brec, b.id);
+              }
+              var btpl = null;
+              if (!isKey(b.template)) {
+                fail(file, brec, 'template must name a template in map.templates.');
+              } else if (!own(templates, b.template) || !isObj(templates[b.template])) {
+                fail(file, brec, 'template "' + b.template + '" is not defined in map.templates.');
+              } else {
+                btpl = templates[b.template];
+              }
+              if (!isInt(b.x) || !isInt(b.y)) {
+                fail(file, brec, 'x and y must be integers.');
+              } else if (btpl && isInt(btpl.w) && isInt(btpl.h) && btpl.w >= 1 && btpl.h >= 1) {
+                if (b.x < 0 || b.y < 0 || b.x + btpl.w > (width || 0) || b.y + btpl.h > (height || 0)) {
+                  fail(file, brec, 'footprint (' + b.x + ',' + b.y + ' ' + btpl.w + 'x' + btpl.h +
+                    ') extends outside map bounds ' + width + 'x' + height + '.');
+                }
+              }
+              if (b.when !== undefined) validateCondition(file, brec, b.when);
+              if (b.name !== undefined && typeof b.name !== 'string') {
+                fail(file, brec, 'name must be a string when present.');
+              }
+              if (b.doorArt !== undefined) {
+                if (!isText(b.doorArt)) fail(file, brec, 'doorArt must be a non-empty event art name.');
+                else if (!own(art.events, b.doorArt)) fail(file, brec, 'unknown event art "' + b.doorArt + '".');
+              }
+              if (b.cases !== undefined) {
+                validateCases(file, brec, b.cases);
+              } else if (btpl && btpl.cases !== undefined) {
+                /* template cases already validated above */
+              } else {
+                fail(file, brec, 'cases must be an array (or the template must define cases).');
+              }
+              if (isKey(b.id) && isInt(b.x) && isInt(b.y) && btpl && isObj(btpl.door) &&
+                  isInt(btpl.door.x) && isInt(btpl.door.y)) {
+                var rp = atlas.spawn(mapId, 'return-' + b.id);
+                if (!isObj(rp)) {
+                  fail(file, brec, 'auto return spawn "return-' + b.id + '" could not be resolved.');
+                } else {
+                  if (!inBounds(rp.x, rp.y)) {
+                    fail(file, brec, 'auto return spawn "return-' + b.id +
+                      '" at (' + rp.x + ',' + rp.y + ') is outside map bounds ' + width + 'x' + height + '.');
+                  } else {
+                    var rt = atlas.tile(baseState(mapId), rp.x, rp.y);
+                    if (!rt || rt.walk !== true) {
+                      fail(file, brec, 'auto return spawn "return-' + b.id +
+                        '" at (' + rp.x + ',' + rp.y + ') is not walkable.');
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        if (map.encounters !== undefined) {
+          if (!isObj(map.encounters)) {
+            fail(file, record, 'encounters must be an object { chance, groups }.');
+          } else {
+            if (own(map.encounters, 'chance')) {
+              var chn = map.encounters.chance;
+              if (typeof chn !== 'number' || !isFinite(chn) || chn < 0 || chn > 100) {
+                fail(file, record + ' encounters', 'chance must be a number from 0 to 100.');
+              }
+            }
+            if (own(map.encounters, 'groups')) {
+              if (!Array.isArray(map.encounters.groups)) {
+                fail(file, record + ' encounters', 'groups must be an array of enemy id arrays.');
+              } else {
+                for (var gi = 0; gi < map.encounters.groups.length; gi++) {
+                  var grp = map.encounters.groups[gi];
+                  var grec = record + ' encounters group #' + (gi + 1);
+                  if (!Array.isArray(grp) || grp.length === 0) {
+                    fail(file, grec, 'must be a non-empty array of enemy ids.');
+                    continue;
+                  }
+                  if (grp.length > 5) fail(file, grec, 'may contain at most 5 enemies.');
+                  for (var gj = 0; gj < grp.length; gj++) {
+                    if (!isKey(grp[gj]) || !own(enemySet, grp[gj])) {
+                      fail(file, grec, 'unknown enemy "' + String(grp[gj]) + '".');
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      function validateSpawnRef(file, record, ref) {
+        if (!isObj(ref)) {
+          fail(file, record, 'must be an object { map, spawn }.');
+          return;
+        }
+        var mapOk = isKey(ref.map) && isObj(bookMaps[ref.map]);
+        if (!mapOk) fail(file, record, 'map refers to unknown map "' + String(ref.map) + '".');
+        if (!isKey(ref.spawn)) {
+          fail(file, record, 'spawn must be a non-empty spawn name.');
+        } else if (mapOk) {
+          var pt = atlas.spawn(ref.map, ref.spawn);
+          if (!isObj(pt)) {
+            fail(file, record, 'spawn "' + ref.spawn + '" does not exist on map "' + ref.map + '".');
+          }
+        }
+      }
+
+      /* ---------------- maps ---------------- */
+      var doneMaps = {};
+      for (var l = 0; l < manifestMaps.length; l++) {
+        var lid = manifestMaps[l];
+        if (doneMaps[lid]) continue;
+        doneMaps[lid] = true;
+        if (!isObj(bookMaps[lid])) continue; /* already reported above */
+        validateMap(lid, bookMaps[lid], sources.map(lid));
+      }
+      for (var key in bookMaps) {
+        if (!own(bookMaps, key) || doneMaps[key]) continue;
+        doneMaps[key] = true;
+        validateMap(key, bookMaps[key], sources.map(key));
+      }
+
+      /* ---------------- manifest refs and objectives ---------------- */
+      validateSpawnRef(manifestFile, 'manifest entry', manifest.entry);
+      validateSpawnRef(manifestFile, 'manifest recovery', manifest.recovery);
+      if (!isObj(manifest.legacy)) {
+        fail(manifestFile, 'manifest legacy', 'legacy must be an object (may have an empty {} when no legacy save exists).');
+      } else if (manifest.legacy.wild !== undefined) {
+        validateSpawnRef(manifestFile, 'manifest legacy.wild', manifest.legacy.wild);
+      }
+      if (!Array.isArray(manifest.objectives)) {
+        fail(manifestFile, 'manifest objectives', 'objectives must be an array.');
+      } else {
+        for (var oi2 = 0; oi2 < manifest.objectives.length; oi2++) {
+          var obj = manifest.objectives[oi2];
+          var orec2 = 'manifest objectives[' + oi2 + ']';
+          if (!isObj(obj)) { fail(manifestFile, orec2, 'objective must be an object { when, text }.'); continue; }
+          if (own(obj, 'when')) validateCondition(manifestFile, orec2, obj.when);
+          if (!isText(obj.text)) fail(manifestFile, orec2, 'text must be a non-empty string.');
+        }
+      }
+    } finally {
+      try { root.Book = prevBook; } catch (ignore) {}
+    }
+
+    if (errors.length) throwErrors(errors);
+    return true;
+  }
+
+  function throwErrors(errors) {
+    var lines = ['Campaign content validation failed with ' + errors.length + ' error' +
+      (errors.length === 1 ? '' : 's') + ':'];
+    for (var i = 0; i < errors.length; i++) {
+      var e = errors[i];
+      lines.push('  ' + e.file + ': ' + e.record + ': ' + e.msg);
+    }
+    throw new Error(lines.join('\n'));
+  }
+
+  function registerArt(renderer, category, names) {
+    if (!own(explicitRegistry, renderer)) explicitRegistry[renderer] = { terrain: {}, events: {} };
+    if (category !== 'terrain' && category !== 'events') return;
+    var set = explicitRegistry[renderer][category];
+    collectArtNames(names, set);
+  }
+
+  var API = {
+    validate: validate,
+    registerArt: registerArt,
+    art: explicitRegistry,
+    fallbackTest: fallbackTest
+  };
+
+  root.IslandValidation = API;
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+})();

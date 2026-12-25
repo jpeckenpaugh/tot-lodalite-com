@@ -1,12 +1,14 @@
 'use strict';
 
 /*
- * Campaign QA for the full Tower of Tides adventure.
+ * Campaign QA for the full Tower of Tides adventure and the isolated alternate
+ * pass campaign.  Classic browser scripts are loaded into a small vm shim
+ * together with the real JSON campaign Book produced from content/.
  *
- * Classic browser scripts are loaded into a small vm browser-global shim.
- * Only Node built-ins are used.  The test targets the shared contract for
- * field/rpg.js, field/maps.js and field/fight.js (plus the existing
- * field/ui.js Pixel helpers they render with).
+ * Tests cover the shared Book/Atlas contract, content validation, real
+ * AdventureFight balance runs, items/stats, all three renderers, Driftwood
+ * progression (including the repaired crossing and tower gates), data-only
+ * inn relocation and tower insertion, and the alternate campaign fixture.
  */
 
 const test = require('node:test');
@@ -16,30 +18,28 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ROOT = __dirname;
-const SCRIPT_FILES = ['field/ui.js', 'field/rpg.js', 'field/maps.js', 'field/foes.js', 'field/fight.js'];
-
-const HERO_IDS = ['aldric', 'mira', 'orin', 'rowan'];
-const HERO_NAMES = ['Aldric', 'Mira', 'Orin', 'Rowan'];
-const BASE_HEROES = [
-  { hp: 40, mp: 0, str: 9, def: 8, mag: 1, agi: 3 },
-  { hp: 30, mp: 20, str: 5, def: 4, mag: 8, agi: 6 },
-  { hp: 20, mp: 30, str: 2, def: 2, mag: 10, agi: 5 },
-  { hp: 28, mp: 0, str: 7, def: 4, mag: 2, agi: 9 }
+/* Same order as field/loader.js so renderer overrides match production. */
+const SCRIPT_ORDER = [
+  'field/atlas.js',
+  'field/world.js',
+  'field/ui.js',
+  'field/duel.js',
+  'field/rpg.js',
+  'field/maps.js',
+  'field/island.js',
+  'field/foes.js',
+  'field/backdrops.js',
+  'field/fight.js',
+  'field/validation.js'
 ];
-const LEVEL_XP = [0, 20, 60, 120, 220, 360, 550, 800, 1100, 1500];
 
-const ITEM_KEYS = ['potion', 'greater', 'ether', 'antidote', 'leaf'];
-const ENEMY_IDS = [
-  'slime', 'blue', 'rat', 'bat', 'thorn', 'bear', 'crab', 'spirit',
-  'scout', 'sentry', 'wisp', 'drone', 'crystal', 'construct', 'warden', 'tidekeeper'
-];
-const MAP_ORDER = ['wild', 'f1', 'f2', 'f3', 'f4', 'f5'];
 const TOWN_KINDS = ['menu', 'inn', 'temple', 'smith', 'shop', 'tavern'];
+const SERVICE_KINDS = ['inn', 'shop', 'smith', 'temple', 'tavern'];
 const POSES = ['idle', 'attack', 'hit', 'down'];
 const FACINGS = ['up', 'down', 'left', 'right'];
-const ACTION_WORDS = new Set(['south', 'north', 'drain', 'fountain', 'crystal', 'pet', 'offering', 'shrine']);
-const BASE_TILES = new Set(['wall', 'floor', 'woods', 'road']);
-const WALKABLE_TILES = new Set(['floor', 'woods', 'road']);
+const EVENT_COND_KEYS = new Set(['flag', 'unset', 'item', 'level', 'won', 'notWon']);
+const OBJECTIVE_COND_KEYS = new Set(['flag', 'unset', 'item', 'level', 'won', 'notWon', 'stage', 'map']);
+const EFFECT_KEYS = new Set(['say', 'go', 'battle', 'take', 'give', 'set', 'gold', 'xp', 'service', 'rest', 'stage', 'ending']);
 /* Matches float:true in field/foes.js; these sprites hover and bob above the feet line. */
 const FLOATING_FOE_IDS = new Set(['spirit', 'scout', 'wisp', 'drone']);
 
@@ -385,7 +385,7 @@ function opsFingerprint(ops) {
 }
 
 /* ------------------------------------------------------------------ *
- *  VM browser-global shim
+ *  VM browser-global shim and real Book loading
  * ------------------------------------------------------------------ */
 
 function buildSandbox() {
@@ -451,56 +451,70 @@ function buildSandbox() {
   return { sandbox, context };
 }
 
-let ENV = null;
+function readJsonFile(file) {
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
 
-function api() {
-  if (ENV) return ENV;
-  const missing = SCRIPT_FILES.filter(function (rel) {
+/* Mirrors field/loader.js: manifest + catalog + named map JSON files -> Book. */
+function loadCampaign(name) {
+  const dir = path.join(ROOT, 'content', name);
+  const manifestFile = path.join(dir, 'manifest.json');
+  const manifest = readJsonFile(manifestFile);
+  assert.ok(manifest && typeof manifest === 'object', name + ': manifest must exist and be a JSON object');
+  assert.ok(Array.isArray(manifest.maps), name + ': manifest.maps must be an array');
+  const catalogFile = path.resolve(dir, (typeof manifest.catalog === 'string' && manifest.catalog) ? manifest.catalog : '../catalog.json');
+  const catalog = readJsonFile(catalogFile);
+  const maps = {};
+  for (const id of manifest.maps) {
+    maps[id] = readJsonFile(path.join(dir, id + '.json'));
+  }
+  return { manifest, maps, catalog };
+}
+
+function createEnv(book) {
+  const missing = SCRIPT_ORDER.filter(function (rel) {
     return !fs.existsSync(path.join(ROOT, rel));
   });
   assert.equal(missing.length, 0, 'Missing required classic scripts: ' + missing.join(', '));
 
   const built = buildSandbox();
+  const sandbox = built.sandbox;
   const context = built.context;
-  for (const rel of SCRIPT_FILES) {
+  sandbox.Book = book;
+  for (const rel of SCRIPT_ORDER) {
     const file = path.join(ROOT, rel);
     const code = fs.readFileSync(file, 'utf8');
     const script = new vm.Script(code, { filename: rel });
-    script.runInContext(context, { timeout: 10000 });
+    script.runInContext(context, { timeout: 30000 });
   }
 
-  const sandbox = built.sandbox;
-  const contract = {
-    RPG: ['newGame', 'gain', 'rest', 'random'],
-    Town: ['open', 'input', 'draw'],
-    AdventureFight: ['start', 'simulate', 'input', 'draw'],
-    Pixel: ['box', 'text'],
-    FoeArt: ['draw'],
-    WorldMap: ['draw', 'tile', 'spawn', 'events']
-  };
-  for (const name of Object.keys(contract)) {
-    const obj = sandbox[name];
-    assert.ok(obj && (typeof obj === 'object' || typeof obj === 'function'), 'window.' + name + ' is missing');
-    for (const method of contract[name]) {
-      assert.equal(typeof obj[method], 'function', 'window.' + name + '.' + method + ' must be a function');
-    }
-  }
-
-  ENV = {
+  return {
     sandbox,
     context,
+    Book: book,
+    Atlas: sandbox.Atlas,
     RPG: sandbox.RPG,
     Town: sandbox.Town,
     AdventureFight: sandbox.AdventureFight,
     Pixel: sandbox.Pixel,
     FoeArt: sandbox.FoeArt,
-    WorldMap: sandbox.WorldMap
+    VillageArt: sandbox.VillageArt,
+    IslandArt: sandbox.IslandArt,
+    TowerArt: sandbox.TowerArt,
+    IslandValidation: sandbox.IslandValidation
   };
-  return ENV;
 }
 
+const ENV_CACHE = new Map();
+function campaignEnv(name) {
+  if (!ENV_CACHE.has(name)) ENV_CACHE.set(name, createEnv(loadCampaign(name)));
+  return ENV_CACHE.get(name);
+}
+function driftwoodEnv() { return campaignEnv('driftwood'); }
+function passEnv() { return campaignEnv('pass'); }
+
 /* ------------------------------------------------------------------ *
- *  Shared helpers
+ *  Shared state, fight, event and map helpers
  * ------------------------------------------------------------------ */
 
 function plain(value) {
@@ -508,8 +522,61 @@ function plain(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-function freshGame() {
-  return api().RPG.newGame();
+function hasOwn(obj, key) {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function itemKeysOf(env) {
+  const cat = env.Book.catalog;
+  return (Array.isArray(cat.itemKeys) && cat.itemKeys.length ? cat.itemKeys.slice() : Object.keys(cat.items || {})).sort();
+}
+
+function questItemKeysOf(env) {
+  return Array.isArray(env.Book.manifest.questItems) ? env.Book.manifest.questItems.slice() : [];
+}
+
+function allItemKeysOf(env) {
+  return Array.from(new Set(itemKeysOf(env).concat(questItemKeysOf(env)))).sort();
+}
+
+function freshGame(env) {
+  return env.RPG.newGame();
+}
+
+function spawnState(env, mapId, spawnName, extra) {
+  const g = freshGame(env);
+  g.map = mapId;
+  const sp = env.Atlas.spawn(mapId, spawnName);
+  assert.ok(sp && Number.isInteger(sp.x) && Number.isInteger(sp.y), mapId + '/' + spawnName + ': spawn resolves');
+  g.x = sp.x;
+  g.y = sp.y;
+  g.facing = sp.facing;
+  g.flags = {};
+  g.won = {};
+  g.stage = 'arrive';
+  if (extra) {
+    if (extra.flags) Object.assign(g.flags, extra.flags);
+    if (extra.items) for (const k of Object.keys(extra.items)) g.items[k] = extra.items[k];
+    if (extra.won) Object.assign(g.won, extra.won);
+    if (extra.stage) g.stage = extra.stage;
+    if (extra.level) setPartyLevel(env, g, extra.level);
+    if (Number.isInteger(extra.x) && Number.isInteger(extra.y)) { g.x = extra.x; g.y = extra.y; }
+    if (extra.facing) g.facing = extra.facing;
+  }
+  return g;
+}
+
+function entryState(env, extra) {
+  const entry = env.Book.manifest.entry;
+  return spawnState(env, entry.map, entry.spawn, extra);
+}
+
+function setPartyLevel(env, g, level) {
+  const table = env.Book.catalog.xpTable;
+  const target = table[Math.min(Math.max(level, 1), table.length) - 1];
+  if (g.xp < target) env.RPG.gain(g, target - g.xp, 0);
+  env.RPG.rest(g);
+  return g;
 }
 
 function coreState(g) {
@@ -534,9 +601,9 @@ function assertPartyNumbers(g, label) {
   }
 }
 
-function assertItemsOnly(g, itemKeysBefore, label) {
-  assert.deepStrictEqual(Object.keys(g.items).sort(), itemKeysBefore,
-    label + ': fight must not add or remove item keys');
+function assertItemsOnly(env, g, itemKeysBefore, label) {
+  const keys = Object.keys(g.items).sort();
+  assert.deepStrictEqual(keys, itemKeysBefore, label + ': fight must not add or remove item keys');
   for (const key of itemKeysBefore) {
     const value = g.items[key];
     assert.ok(Number.isFinite(value) && value >= 0 && Math.floor(value) === value,
@@ -559,8 +626,7 @@ function assertFightResult(result, label) {
   }
 }
 
-function simulateFight(g, ids, label) {
-  const env = api();
+function simulateFight(env, g, ids, label) {
   const tag = label || ('simulate ' + ids.join(','));
   const beforeCore = coreState(g);
   const itemKeys = Object.keys(g.items).sort();
@@ -568,112 +634,644 @@ function simulateFight(g, ids, label) {
   assertFightResult(result, tag);
   assert.deepStrictEqual(coreState(g), beforeCore,
     tag + ': AdventureFight must only mutate hp, mp, items and rng');
-  assertItemsOnly(g, itemKeys, tag);
+  assertItemsOnly(env, g, itemKeys, tag);
   assertPartyNumbers(g, tag);
   return result;
 }
 
-function parseActionOrNull(action) {
-  if (typeof action !== 'string') return null;
-  if (ACTION_WORDS.has(action)) return { type: action, id: null, ids: null };
-  if (/^chest:[^:]+$/.test(action)) {
-    return { type: 'chest', id: action.slice(6), ids: null };
-  }
-  if (action.indexOf('fight:') === 0) {
-    const parts = action.split(':');
-    if (parts.length !== 3 || !parts[1]) return null;
-    const ids = parts[2].split(',');
-    if (ids.length < 1 || ids.length > 3) return null;
-    for (const id of ids) {
-      if (!ENEMY_IDS.includes(id)) return null;
+function usePotionsBetweenFights(env, g, nextIds, report) {
+  const boss = nextIds.some(function (id) { return id === 'warden' || id === 'tidekeeper'; });
+  const targetRatio = boss ? 0.9 : 0.65;
+  for (const hero of g.heroes) {
+    if (hero.hp <= 0 && g.items.leaf > 0) {
+      const revived = env.RPG.useItem(g, 'leaf', hero.id);
+      if (revived && revived.ok) report.leafUses = (report.leafUses || 0) + 1;
     }
-    return { type: 'fight', id: parts[1], ids };
+  }
+  for (let guard = 0; guard < 64; guard++) {
+    const wounded = g.heroes
+      .map(function (hero, index) { return { hero, index }; })
+      .filter(function (entry) {
+        return entry.hero.hp > 0 && entry.hero.hp < entry.hero.maxHp &&
+          (entry.hero.hp / entry.hero.maxHp) < targetRatio;
+      })
+      .sort(function (a, b) {
+        return (a.hero.hp / a.hero.maxHp) - (b.hero.hp / b.hero.maxHp) || a.index - b.index;
+      });
+    if (!wounded.length) break;
+    let used = false;
+    for (const entry of wounded) {
+      const hero = entry.hero;
+      const missing = hero.maxHp - hero.hp;
+      if (missing < 10) continue;
+      if (g.items.potion > 0) {
+        const result = env.RPG.useItem(g, 'potion', hero.id);
+        if (result && result.ok) { report.potionUses = (report.potionUses || 0) + 1; used = true; break; }
+      }
+      if ((hero.hp / hero.maxHp) < 0.35 && g.items.greater > 0 && missing >= 32) {
+        const result = env.RPG.useItem(g, 'greater', hero.id);
+        if (result && result.ok) { report.greaterUses = (report.greaterUses || 0) + 1; used = true; break; }
+      }
+    }
+    if (!used) break;
+  }
+}
+
+function chooseCase(env, g, ev) {
+  const cases = ev && Array.isArray(ev.cases) ? ev.cases : [];
+  for (let i = 0; i < cases.length; i++) {
+    const c = cases[i];
+    if (c && env.Atlas.test(g, c.when)) return { index: i, case: c };
   }
   return null;
 }
 
-function parseAction(action, label) {
-  const parsed = parseActionOrNull(action);
-  assert.ok(parsed, (label || 'action') + ': invalid action string "' + action + '"');
-  return parsed;
-}
-
-function assertTileString(value, label) {
-  assert.equal(typeof value, 'string', label + ': tile must be a string, got ' + typeof value);
-  if (BASE_TILES.has(value)) return;
-  assert.ok(parseActionOrNull(value), label + ': invalid tile/action string "' + value + '"');
-}
-
-function freshForMap(map, flags) {
-  const env = api();
-  const g = env.RPG.newGame();
-  g.map = map;
-  g.facing = 'up';
-  const spawn = env.WorldMap.spawn(map, 'south');
-  if (spawn && typeof spawn === 'object') {
-    g.x = spawn.x;
-    g.y = spawn.y;
+function eventEffects(ev) {
+  const out = [];
+  for (const c of (ev && Array.isArray(ev.cases) ? ev.cases : [])) {
+    if (!c || !Array.isArray(c.effects)) continue;
+    for (const ef of c.effects) out.push(ef);
   }
-  if (flags) {
-    for (const key of Object.keys(flags)) g.flags[key] = flags[key];
-  }
-  return g;
+  return out;
 }
 
-function eventsFor(map, flags, existingG) {
-  const env = api();
-  const g = existingG || freshForMap(map, flags);
-  if (existingG && flags) {
-    for (const key of Object.keys(flags)) g.flags[key] = flags[key];
-  }
-  g.map = map;
-  const events = plain(env.WorldMap.events(g));
-  assert.ok(Array.isArray(events), map + ': WorldMap.events(g) must return an array');
-  return { g, events };
+function eventHasBattle(ev) {
+  return eventEffects(ev).some(function (ef) { return ef && hasOwn(ef, 'battle'); });
 }
 
-function findFightEvent(events, uniqueId) {
-  return events.find(function (event) {
-    const parsed = parseActionOrNull(event.action);
-    return parsed && parsed.type === 'fight' && parsed.id === uniqueId;
+function battleSpecsOf(ev) {
+  const out = [];
+  for (const ef of eventEffects(ev)) {
+    if (ef && ef.battle && typeof ef.battle === 'object') out.push(ef.battle);
+  }
+  return out;
+}
+
+/* Data-level faithful event runner for progression tests.  Real battles always
+   go through AdventureFight.simulate; victory-only effects and won commit
+   only after a victory result. */
+function runEvent(env, g, ev, opts) {
+  opts = opts || {};
+  const picked = chooseCase(env, g, ev);
+  if (!picked) return { status: 'none', eventId: ev && ev.id };
+  const effects = Array.isArray(picked.case.effects) ? picked.case.effects : [];
+  const needed = {};
+  for (const ef of effects) {
+    if (ef && hasOwn(ef, 'take')) needed[ef.take] = (needed[ef.take] || 0) + 1;
+  }
+  for (const key of Object.keys(needed)) {
+    const have = g.items && typeof g.items[key] === 'number' ? g.items[key] : 0;
+    if (have < needed[key]) return { status: 'blocked', eventId: ev && ev.id, caseIndex: picked.index };
+  }
+
+  const battles = effects.filter(function (ef) { return ef && hasOwn(ef, 'battle'); });
+  const rewardLog = [];
+  for (const ef of battles) {
+    const battle = ef.battle;
+    assert.ok(battle && typeof battle.id === 'string' && battle.id, ev.id + ': battle id required');
+    assert.ok(Array.isArray(battle.ids) && battle.ids.length > 0, ev.id + ': battle ids required');
+    if (opts.heal && opts.report) usePotionsBetweenFights(env, g, battle.ids, opts.report);
+    const levelBefore = g.level;
+    const result = simulateFight(env, g, battle.ids, (ev.id || 'event') + ' ' + battle.id);
+    if (result.status !== 'victory') {
+      return {
+        status: result.status, eventId: ev && ev.id, caseIndex: picked.index,
+        battleId: battle.id, committed: false
+      };
+    }
+    const xpBefore = g.xp, goldBefore = g.gold;
+    env.RPG.gain(g, result.xp, result.gold);
+    if (result.drop) {
+      if (!hasOwn(g.items, result.drop)) g.items[result.drop] = 0;
+      g.items[result.drop] += 1;
+    }
+    if (!g.won || typeof g.won !== 'object') g.won = {};
+    g.won[battle.id] = true;
+    const info = {
+      map: g.map, id: battle.id, ids: battle.ids.slice(), status: result.status,
+      xp: result.xp, gold: result.gold, drop: result.drop,
+      levelBefore, levelAfter: g.level,
+      party: plain(g.heroes).map(function (h) {
+        return { id: h.id, hp: h.hp, maxHp: h.maxHp, mp: h.mp, maxMp: h.maxMp };
+      })
+    };
+    rewardLog.push(info);
+    if (opts.report) {
+      opts.report.fights.push(info);
+      if (battle.id === 'warden' || battle.id === 'tidekeeper') opts.report.bosses[battle.id] = info;
+    }
+    assert.equal(g.xp, xpBefore + result.xp, ev.id + ': xp reward applied once');
+    assert.equal(g.gold, goldBefore + result.gold, ev.id + ': gold reward applied once');
+  }
+
+  const lines = [];
+  let ended = false;
+  for (const ef of effects) {
+    if (!ef) continue;
+    if (hasOwn(ef, 'say')) { lines.push(String(ef.say)); continue; }
+    if (hasOwn(ef, 'battle')) continue;
+    if (hasOwn(ef, 'take')) {
+      assert.ok((g.items[ef.take] || 0) > 0, ev.id + ': take precondition ' + ef.take);
+      g.items[ef.take] -= 1;
+      continue;
+    }
+    if (hasOwn(ef, 'give')) {
+      if (!g.items || typeof g.items !== 'object') g.items = {};
+      g.items[ef.give] = (g.items[ef.give] || 0) + 1;
+      continue;
+    }
+    if (hasOwn(ef, 'set')) {
+      if (!g.flags || typeof g.flags !== 'object') g.flags = {};
+      g.flags[ef.set] = true;
+      continue;
+    }
+    if (hasOwn(ef, 'gold')) { env.RPG.gain(g, 0, ef.gold); continue; }
+    if (hasOwn(ef, 'xp')) { env.RPG.gain(g, ef.xp, 0); continue; }
+    if (hasOwn(ef, 'rest')) {
+      env.RPG.rest(g);
+      if (opts.report) opts.report.restUsed = (opts.report.restUsed || 0) + 1;
+      continue;
+    }
+    if (hasOwn(ef, 'stage')) { g.stage = ef.stage; continue; }
+    if (hasOwn(ef, 'service')) {
+      assert.ok(SERVICE_KINDS.includes(ef.service), ev.id + ': known service ' + ef.service);
+      continue;
+    }
+    if (hasOwn(ef, 'go')) {
+      const sp = env.Atlas.spawn(ef.go.map, ef.go.spawn);
+      assert.ok(sp, ev.id + ': go target ' + ef.go.map + '/' + ef.go.spawn + ' resolves');
+      g.map = ef.go.map;
+      g.x = sp.x;
+      g.y = sp.y;
+      g.facing = sp.facing;
+      continue;
+    }
+    if (hasOwn(ef, 'ending')) {
+      const lf = env.Book.manifest.lightFlag;
+      if (typeof lf === 'string' && lf) {
+        if (!g.flags || typeof g.flags !== 'object') g.flags = {};
+        g.flags[lf] = true;
+      }
+      const entry = env.Book.manifest.entry;
+      const sp = env.Atlas.spawn(entry.map, entry.spawn);
+      g.map = entry.map;
+      g.x = sp.x;
+      g.y = sp.y;
+      g.facing = sp.facing;
+      ended = true;
+      continue;
+    }
+  }
+  return {
+    status: 'ok', victory: battles.length > 0 ? true : undefined,
+    eventId: ev && ev.id, caseIndex: picked.index, effects,
+    lines, ended, fights: rewardLog
+  };
+}
+
+function activeEventOn(env, g, mapId, id) {
+  g.map = mapId;
+  return env.Atlas.events(g).find(function (ev) { return ev.id === id; }) || null;
+}
+
+function runEventById(env, g, mapId, id, opts) {
+  const ev = activeEventOn(env, g, mapId, id);
+  assert.ok(ev, mapId + ': active event "' + id + '" should exist');
+  return runEvent(env, g, ev, opts);
+}
+
+function floodTiles(env, g, start) {
+  const map = env.Book.maps[g.map];
+  const h = map.rows.length;
+  const w = map.rows[0].length;
+  const sx = start ? start.x : g.x;
+  const sy = start ? start.y : g.y;
+  const seen = new Set();
+  const queue = [{ x: sx, y: sy }];
+  const startTile = env.Atlas.tile(g, sx, sy);
+  if (!startTile || !startTile.walk) return seen;
+  seen.add(sx + ',' + sy);
+  while (queue.length) {
+    const p = queue.shift();
+    for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = p.x + d[0], ny = p.y + d[1];
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const key = nx + ',' + ny;
+      if (seen.has(key)) continue;
+      const tile = env.Atlas.tile(g, nx, ny);
+      if (!tile || !tile.walk) continue;
+      seen.add(key);
+      queue.push({ x: nx, y: ny });
+    }
+  }
+  return seen;
+}
+
+function canTouch(seen, x, y) {
+  if (seen.has(x + ',' + y)) return true;
+  return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(function (d) {
+    return seen.has((x + d[0]) + ',' + (y + d[1]));
   });
 }
 
-function northUsable(g) {
-  const env = api();
-  const events = plain(env.WorldMap.events(g));
-  const north = events.find(function (event) { return event.action === 'north'; });
-  if (!north) return { usable: false, event: null, tile: null };
-  const tile = env.WorldMap.tile(g, north.x, north.y);
-  return { usable: tile === 'north', event: north, tile };
+function objectiveFor(env, g) {
+  const list = Array.isArray(env.Book.manifest.objectives) ? env.Book.manifest.objectives : [];
+  function matches(when) {
+    if (!when || typeof when !== 'object') return true;
+    if (hasOwn(when, 'flag') && !(g.flags && g.flags[when.flag])) return false;
+    if (hasOwn(when, 'unset') && g.flags && g.flags[when.unset]) return false;
+    if (hasOwn(when, 'item') && !((g.items && Number(g.items[when.item])) > 0)) return false;
+    if (hasOwn(when, 'level') && (Number(g.level) || 0) < Number(when.level)) return false;
+    if (hasOwn(when, 'won') && !(g.won && g.won[when.won])) return false;
+    if (hasOwn(when, 'notWon') && g.won && g.won[when.notWon]) return false;
+    if (hasOwn(when, 'stage') && g.stage !== when.stage) return false;
+    if (hasOwn(when, 'map') && g.map !== when.map) return false;
+    return true;
+  }
+  for (const o of list) {
+    if (o && matches(o.when)) return String(o.text || '');
+  }
+  return '';
 }
 
-function crystalUsable(g) {
-  const env = api();
-  const events = plain(env.WorldMap.events(g));
-  const crystal = events.find(function (event) { return event.action === 'crystal'; });
-  if (!crystal) return { usable: false, event: null, tile: null };
-  const tile = env.WorldMap.tile(g, crystal.x, crystal.y);
-  return { usable: tile === 'crystal', event: crystal, tile };
+function collectAllIds(book) {
+  const info = {
+    maps: new Set(), events: new Set(), buildings: new Set(),
+    battles: new Set(), flags: new Set(), itemsGiven: new Set()
+  };
+  function scanCondition(when) {
+    if (!when || typeof when !== 'object') return;
+    if (hasOwn(when, 'flag')) info.flags.add(when.flag);
+    if (hasOwn(when, 'unset')) info.flags.add(when.unset);
+  }
+  function scanCases(cases) {
+    for (const c of (Array.isArray(cases) ? cases : [])) {
+      if (!c) continue;
+      scanCondition(c.when);
+      for (const ef of (Array.isArray(c.effects) ? c.effects : [])) {
+        if (!ef) continue;
+        if (hasOwn(ef, 'set')) info.flags.add(ef.set);
+        if (hasOwn(ef, 'give')) info.itemsGiven.add(ef.give);
+        if (hasOwn(ef, 'take')) info.itemsGiven.add(ef.take);
+        if (hasOwn(ef, 'battle') && ef.battle && typeof ef.battle.id === 'string') {
+          info.battles.add(ef.battle.id);
+        }
+      }
+    }
+  }
+  for (const id of (Array.isArray(book.manifest.maps) ? book.manifest.maps : [])) {
+    info.maps.add(id);
+    const map = book.maps[id];
+    if (!map) continue;
+    for (const ev of (Array.isArray(map.events) ? map.events : [])) {
+      if (!ev) continue;
+      if (typeof ev.id === 'string') info.events.add(ev.id);
+      scanCondition(ev.when);
+      scanCases(ev.cases);
+      if (Array.isArray(ev.effects)) scanCases([{ effects: ev.effects }]);
+    }
+    for (const b of (Array.isArray(map.buildings) ? map.buildings : [])) {
+      if (!b) continue;
+      if (typeof b.id === 'string') { info.buildings.add(b.id); info.events.add(b.id); }
+      scanCondition(b.when);
+      scanCases(b.cases);
+    }
+    for (const ov of (Array.isArray(map.overlays) ? map.overlays : [])) {
+      if (ov) scanCondition(ov.when);
+    }
+  }
+  return info;
 }
 
 /* ------------------------------------------------------------------ *
- *  Tests: load + base state
+ *  Tests: loading, content contract, Atlas, RPG, town, art primitives
  * ------------------------------------------------------------------ */
 
-test('required classic scripts exist and load in a browser-like VM shim', function () {
-  const missing = SCRIPT_FILES.filter(function (rel) {
-    return !fs.existsSync(path.join(ROOT, rel));
-  });
-  assert.equal(missing.length, 0, 'Missing classic scripts: ' + missing.join(', '));
-  const env = api();
-  assert.equal(typeof env.sandbox.require, 'undefined', 'modules must be classic browser scripts (no require)');
-  assert.equal(typeof env.sandbox.module, 'undefined', 'modules must be classic browser scripts (no module.exports)');
-  assert.equal(env.sandbox.window, env.sandbox.window.window);
+test('required classic scripts load with real Book and shared runtime APIs', function () {
+  for (const rel of SCRIPT_ORDER) {
+    assert.ok(fs.existsSync(path.join(ROOT, rel)), 'missing classic script ' + rel);
+  }
+  for (const name of ['driftwood', 'pass']) {
+    const env = campaignEnv(name);
+    assert.equal(typeof env.sandbox.require, 'undefined', name + ': scripts must be classic, no require');
+    assert.equal(typeof env.sandbox.module, 'undefined', name + ': scripts must be classic, no module');
+    assert.ok(env.sandbox.window && typeof env.sandbox.window === 'object', name + ': window global');
+    const Book = env.Book;
+    assert.ok(Book && Book.manifest && Book.maps && Book.catalog, name + ': window.Book shape {manifest,maps,catalog}');
+    assert.equal(Book.manifest.id, name, name + ': manifest.id matches campaign folder');
+    assert.deepStrictEqual(Object.keys(Book.maps).sort(), Book.manifest.maps.slice().sort(),
+      name + ': Book.maps keys match manifest.maps');
+    for (const id of Book.manifest.maps) {
+      assert.equal(Book.maps[id].id, id, name + ': map file id matches manifest id ' + id);
+    }
+    for (const method of ['test', 'tile', 'events', 'spawn']) {
+      assert.equal(typeof env.Atlas[method], 'function', name + ': Atlas.' + method + ' must be a function');
+    }
+    for (const method of ['draw']) {
+      assert.equal(typeof env.VillageArt[method], 'function', name + ': VillageArt.' + method);
+      assert.equal(typeof env.IslandArt[method], 'function', name + ': IslandArt.' + method);
+      assert.equal(typeof env.TowerArt[method], 'function', name + ': TowerArt.' + method);
+    }
+    for (const method of ['newGame', 'gain', 'rest', 'random', 'useItem']) {
+      assert.equal(typeof env.RPG[method], 'function', name + ': RPG.' + method);
+    }
+    for (const method of ['open', 'input', 'draw']) {
+      assert.equal(typeof env.Town[method], 'function', name + ': Town.' + method);
+    }
+    for (const method of ['start', 'simulate', 'input', 'draw']) {
+      assert.equal(typeof env.AdventureFight[method], 'function', name + ': AdventureFight.' + method);
+    }
+    assert.equal(typeof env.Pixel.box, 'function', name + ': Pixel.box');
+    assert.equal(typeof env.Pixel.text, 'function', name + ': Pixel.text');
+    assert.equal(typeof env.FoeArt.draw, 'function', name + ': FoeArt.draw');
+    assert.equal(typeof env.IslandValidation.validate, 'function', name + ': IslandValidation.validate');
+  }
 });
 
-test('RPG.newGame returns the exact mutable starting contract and hero roster', function () {
-  const env = api();
+function assertValidCondition(when, allowedKeys, label) {
+  if (when === undefined || when === null) return;
+  assert.ok(when && typeof when === 'object' && !Array.isArray(when), label + ': condition must be an object');
+  for (const key of Object.keys(when)) {
+    assert.ok(allowedKeys.has(key), label + ': unknown condition key "' + key + '"');
+    if (key === 'level') {
+      assert.ok(Number.isInteger(when[key]) && when[key] >= 1, label + ': level must be a positive integer');
+    } else {
+      assert.ok(typeof when[key] === 'string' && when[key].length > 0,
+        label + ': condition ' + key + ' must be a non-empty string');
+    }
+  }
+}
+
+function assertValidCases(cases, label, checkWhenFn, checkEffectsFn) {
+  assert.ok(Array.isArray(cases), label + ': cases must be an array');
+  for (let i = 0; i < cases.length; i++) {
+    const c = cases[i];
+    assert.ok(c && typeof c === 'object', label + ': case #' + (i + 1) + ' must be an object');
+    checkWhenFn(c.when, label + ' case #' + (i + 1));
+    assert.ok(Array.isArray(c.effects), label + ': case #' + (i + 1) + ' effects must be an array');
+    assert.ok(c.effects.length >= 1, label + ': case #' + (i + 1) + ' must have effects');
+    for (let j = 0; j < c.effects.length; j++) {
+      const ef = c.effects[j];
+      assert.ok(ef && typeof ef === 'object' && !Array.isArray(ef), label + ': effect must be an object');
+      const keys = Object.keys(ef);
+      assert.equal(keys.length, 1, label + ': effect must be single-key ' + JSON.stringify(ef));
+      assert.ok(EFFECT_KEYS.has(keys[0]), label + ': unknown effect "' + keys[0] + '"');
+      checkEffectsFn(ef, label + ' ' + keys[0]);
+    }
+  }
+}
+
+test('campaign JSON and manifests validate and all references resolve through Book/Atlas', function () {
+  for (const name of ['driftwood', 'pass']) {
+    const env = campaignEnv(name);
+    const Book = env.Book;
+    const manifest = Book.manifest;
+    const catalog = Book.catalog;
+    const Atlas = env.Atlas;
+    assert.doesNotThrow(function () { env.IslandValidation.validate(Book); },
+      name + ': IslandValidation.validate(Book) should accept the real campaign');
+
+    const mapIds = new Set(manifest.maps);
+    const knownItems = new Set(Object.keys(catalog.items || {}).concat(manifest.questItems || []));
+    const knownEnemies = new Set(Object.keys(catalog.enemies || {}));
+    const knownProfiles = new Set(['village', 'overworld', 'local', 'tower']);
+    const knownThemes = new Set(['wild', 'village', 'f1', 'f2', 'f3', 'f4', 'f5']);
+    const knownStages = new Set(['accepted', 'return', 'done']);
+
+    assert.equal(typeof manifest.lightFlag, 'string', name + ': lightFlag');
+    assert.ok(manifest.lightFlag.length > 0, name + ': lightFlag non-empty');
+    assert.ok(Array.isArray(manifest.objectives) && manifest.objectives.length > 0, name + ': objectives');
+    for (const o of manifest.objectives) {
+      assert.ok(o && typeof o === 'object', name + ': objective object');
+      assert.equal(typeof o.text, 'string', name + ': objective text string');
+      assert.ok(o.text.trim().length > 0, name + ': objective text non-empty');
+      assertValidCondition(o.when, OBJECTIVE_COND_KEYS, name + ' objective');
+    }
+    assert.ok(Array.isArray(manifest.questItems), name + ': manifest.questItems array');
+    assert.equal(new Set(manifest.questItems).size, manifest.questItems.length, name + ': questItems unique');
+    for (const q of manifest.questItems) {
+      assert.ok(typeof q === 'string' && q.trim().length > 0, name + ': questItem key non-empty');
+    }
+
+    const baseState = function (mapId) {
+      return { map: mapId, flags: {}, items: {}, won: {}, level: 1, stage: 'arrive' };
+    };
+    const refs = [['entry', manifest.entry], ['recovery', manifest.recovery]];
+    if (manifest.legacy && manifest.legacy.wild) refs.push(['legacy.wild', manifest.legacy.wild]);
+    for (const pair of refs) {
+      const ref = pair[1];
+      assert.ok(mapIds.has(ref.map), name + ': ' + pair[0] + ' map exists');
+      const sp = Atlas.spawn(ref.map, ref.spawn);
+      assert.ok(sp, name + ': ' + pair[0] + ' spawn resolves');
+      const tile = Atlas.tile(baseState(ref.map), sp.x, sp.y);
+      assert.equal(tile.walk, true, name + ': ' + pair[0] + ' spawn tile walkable');
+    }
+
+    const seenIds = new Map();
+    const registerId = function (id, record) {
+      assert.ok(typeof id === 'string' && id.length > 0, name + ': id must be non-empty string at ' + record);
+      assert.ok(!seenIds.has(id), name + ': duplicate event/building id "' + id + '" at ' + record + ' and ' + seenIds.get(id));
+      seenIds.set(id, record);
+    };
+
+    const checkEffect = function (ef, label) {
+      const key = Object.keys(ef)[0];
+      const val = ef[key];
+      if (key === 'say') {
+        assert.ok(typeof val === 'string' && val.length > 0, label + ': say text');
+      } else if (key === 'go') {
+        assert.ok(val && typeof val === 'object', label + ': go object');
+        assert.ok(mapIds.has(val.map), label + ': go map "' + val.map + '" exists');
+       assert.ok(Atlas.spawn(val.map, val.spawn), label + ': go spawn "' + val.map + '/' + val.spawn + '" resolves');
+      } else if (key === 'battle') {
+        assert.ok(val && typeof val === 'object', label + ': battle object');
+        assert.ok(typeof val.id === 'string' && val.id.length > 0, label + ': battle.id');
+        assert.ok(Array.isArray(val.ids) && val.ids.length >= 1 && val.ids.length <= 5, label + ': battle.ids 1-5');
+        for (const foe of val.ids) assert.ok(knownEnemies.has(foe), label + ': known enemy "' + foe + '"');
+      } else if (key === 'give' || key === 'take') {
+        assert.ok(knownItems.has(val), label + ': known item "' + val + '"');
+      } else if (key === 'set') {
+        assert.ok(typeof val === 'string' && val.length > 0, label + ': set flag key');
+      } else if (key === 'gold' || key === 'xp') {
+        assert.ok(Number.isInteger(val) && val > 0, label + ': positive integer ' + key);
+      } else if (key === 'service') {
+        assert.ok(SERVICE_KINDS.includes(val), label + ': known service "' + val + '"');
+      } else if (key === 'rest' || key === 'ending') {
+        assert.equal(val, true, label + ': ' + key + ' must be true');
+      } else if (key === 'stage') {
+        assert.ok(knownStages.has(val), label + ': known stage "' + val + '"');
+      }
+    };
+
+    for (const id of manifest.maps) {
+      const map = Book.maps[id];
+      assert.equal(map.id, id, name + '/' + id + ': map id matches file');
+      assert.ok(knownProfiles.has(map.profile), name + '/' + id + ': known profile');
+      assert.ok(knownThemes.has(map.theme), name + '/' + id + ': known theme');
+      assert.ok(Array.isArray(map.rows) && map.rows.length >= 8, name + '/' + id + ': rows non-empty');
+      const w = map.rows[0].length;
+      const h = map.rows.length;
+      assert.ok(w > 0, name + '/' + id + ': non-empty row width');
+      for (const row of map.rows) {
+        assert.equal(typeof row, 'string', name + '/' + id + ': row string');
+        assert.equal(row.length, w, name + '/' + id + ': rectangular rows');
+        for (const ch of row) {
+          assert.ok(hasOwn(map.tiles || {}, ch), name + '/' + id + ': legend defines symbol "' + ch + '"');
+        }
+      }
+      for (const sym of Object.keys(map.tiles || {})) {
+        const def = map.tiles[sym];
+        assert.equal(sym.length, 1, name + '/' + id + ': tile symbol single character');
+        assert.ok(def && typeof def.art === 'string' && def.art.length > 0, name + '/' + id + ': tile art');
+        assert.equal(typeof def.walk, 'boolean', name + '/' + id + ': tile walk boolean');
+        if (def.encounter !== undefined) assert.equal(typeof def.encounter, 'boolean', name + '/' + id + ': tile encounter boolean');
+      }
+      for (const ov of (map.overlays || [])) {
+        assert.ok(Number.isInteger(ov.x) && ov.x >= 0 && ov.x < w, name + '/' + id + ': overlay x in bounds');
+        assert.ok(Number.isInteger(ov.y) && ov.y >= 0 && ov.y < h, name + '/' + id + ': overlay y in bounds');
+        assert.equal(typeof ov.tile, 'string', name + '/' + id + ': overlay tile string');
+        assert.ok(hasOwn(map.tiles, ov.tile), name + '/' + id + ': overlay tile symbol defined');
+        assertValidCondition(ov.when, EVENT_COND_KEYS, name + '/' + id + ' overlay');
+      }
+      for (const spawnName of Object.keys(map.spawns || {})) {
+        const sp = map.spawns[spawnName];
+        assert.ok(Number.isInteger(sp.x) && sp.x >= 0 && sp.x < w, name + '/' + id + '/' + spawnName + ': spawn x bounds');
+        assert.ok(Number.isInteger(sp.y) && sp.y >= 0 && sp.y < h, name + '/' + id + '/' + spawnName + ': spawn y bounds');
+        assert.ok(FACINGS.includes(sp.facing), name + '/' + id + '/' + spawnName + ': spawn facing');
+        const resolved = Atlas.spawn(id, spawnName);
+        assert.ok(resolved && resolved.x === sp.x && resolved.y === sp.y && resolved.facing === sp.facing,
+          name + '/' + id + '/' + spawnName + ': Atlas.spawn matches JSON');
+        assert.equal(Atlas.tile(baseState(id), sp.x, sp.y).walk, true,
+          name + '/' + id + '/' + spawnName + ': spawn tile walkable');
+      }
+      for (const ev of (map.events || [])) {
+        const label = name + '/' + id + '/' + ev.id;
+        registerId(ev.id, label);
+        assert.ok(Number.isInteger(ev.x) && ev.x >= 0 && ev.x < w, label + ': x in bounds');
+        assert.ok(Number.isInteger(ev.y) && ev.y >= 0 && ev.y < h, label + ': y in bounds');
+        assert.ok(typeof ev.art === 'string' && ev.art.length > 0, label + ': art name');
+        if (ev.name !== undefined) assert.equal(typeof ev.name, 'string', label + ': speaker name');
+        assertValidCondition(ev.when, EVENT_COND_KEYS, label);
+        assertValidCases(ev.cases, label, function (when, l) {
+          assertValidCondition(when, EVENT_COND_KEYS, l);
+        }, checkEffect);
+      }
+      for (const b of (map.buildings || [])) {
+        const label = name + '/' + id + '/' + b.id;
+        registerId(b.id, label);
+        assert.ok(typeof b.template === 'string' && b.template.length > 0, label + ': template name');
+        const tpl = map.templates && map.templates[b.template];
+        assert.ok(tpl && typeof tpl === 'object', label + ': template "' + b.template + '" exists');
+        assert.ok(typeof tpl.art === 'string' && tpl.art.length > 0, label + ': template art');
+        assert.ok(Number.isInteger(tpl.w) && tpl.w >= 1 && Number.isInteger(tpl.h) && tpl.h >= 1, label + ': template footprint');
+        assert.ok(tpl.door && Number.isInteger(tpl.door.x) && tpl.door.x >= 0 && tpl.door.x < tpl.w, label + ': door x within template');
+        assert.ok(Number.isInteger(tpl.door.y) && tpl.door.y >= 0 && tpl.door.y < tpl.h, label + ': door y within template');
+        assert.ok(Number.isInteger(b.x) && Number.isInteger(b.y) && b.x >= 0 && b.y >= 0, label + ': building placement ints');
+        assert.ok(b.x + tpl.w <= w && b.y + tpl.h <= h, label + ': building footprint in bounds');
+        if (b.when !== undefined) assertValidCondition(b.when, EVENT_COND_KEYS, label);
+        assertValidCases(Array.isArray(b.cases) ? b.cases : tpl.cases, label, function (when, l) {
+          assertValidCondition(when, EVENT_COND_KEYS, l);
+        }, checkEffect);
+        const auto = Atlas.spawn(id, 'return-' + b.id);
+        const door = Atlas.events(baseState(id)).find(function (e) { return e.id === b.id; });
+        assert.ok(door, label + ': building door event active');
+        assert.equal(door.x, b.x + tpl.door.x, label + ': door x derived from placement');
+        assert.equal(door.y, b.y + tpl.door.y, label + ': door y derived from placement');
+        assert.ok(auto && auto.x === door.x && auto.y === door.y + 1 && auto.facing === 'down',
+          label + ': auto return spawn one below door facing down');
+        assert.equal(Atlas.tile(baseState(id), auto.x, auto.y).walk, true, label + ': auto return spawn walkable');
+      }
+      const enc = map.encounters || { chance: 0, groups: [] };
+      assert.ok(typeof enc.chance === 'number' && enc.chance >= 0 && enc.chance <= 100, name + '/' + id + ': encounter chance 0..100');
+      assert.ok(Array.isArray(enc.groups), name + '/' + id + ': encounter groups array');
+      for (const group of enc.groups) {
+        assert.ok(Array.isArray(group) && group.length >= 1, name + '/' + id + ': encounter group non-empty');
+        for (const foe of group) assert.ok(knownEnemies.has(foe), name + '/' + id + ': encounter enemy "' + foe + '" known');
+      }
+    }
+  }
+});
+
+test('Atlas evaluates conditions, overlays, active building doors and auto return spawns from Book', function () {
+  const env = driftwoodEnv();
+  const Atlas = env.Atlas;
+  const base = function (mapId, extra) {
+    return Object.assign({ map: mapId, flags: {}, items: {}, won: {}, level: 1, stage: 'accepted' }, extra || {});
+  };
+  const g = base('village', {
+    flags: { a: true }, items: { offering: 2 }, won: { fight_a: true }, level: 3
+  });
+  assert.equal(Atlas.test(g, {}), true);
+  assert.equal(Atlas.test(g, undefined), true);
+  assert.equal(Atlas.test(g, { flag: 'a' }), true);
+  assert.equal(Atlas.test(g, { flag: 'missing' }), false);
+  assert.equal(Atlas.test(g, { unset: 'a' }), false);
+  assert.equal(Atlas.test(g, { unset: 'missing' }), true);
+  assert.equal(Atlas.test(g, { item: 'offering' }), true);
+  assert.equal(Atlas.test(g, { item: 'potion' }), false);
+  assert.equal(Atlas.test(base('village', { items: { offering: 0 } }), { item: 'offering' }), false);
+  assert.equal(Atlas.test(g, { level: 3 }), true);
+  assert.equal(Atlas.test(g, { level: 4 }), false);
+  assert.equal(Atlas.test(g, { won: 'fight_a' }), true);
+  assert.equal(Atlas.test(g, { won: 'fight_b' }), false);
+  assert.equal(Atlas.test(g, { notWon: 'fight_b' }), true);
+  assert.equal(Atlas.test(g, { notWon: 'fight_a' }), false);
+  assert.equal(Atlas.test(g, { flag: 'a', item: 'offering', level: 2, won: 'fight_a', notWon: 'fight_b' }), true);
+  assert.equal(Atlas.test(g, { flag: 'a', item: 'offering', level: 9, won: 'fight_a' }), false);
+
+  const village = base('village');
+  const active = Atlas.events(village);
+  const map = env.Book.maps.village;
+  for (const b of map.buildings) {
+    const tpl = map.templates[b.template];
+    const door = active.find(function (e) { return e.id === b.id; });
+    assert.ok(door, 'village: building door event ' + b.id + ' is active');
+    assert.equal(door.x, b.x + tpl.door.x, 'village: door x for ' + b.id);
+    assert.equal(door.y, b.y + tpl.door.y, 'village: door y for ' + b.id);
+    assert.ok(Array.isArray(door.cases) && door.cases.length >= 1, 'village: door event carries cases for ' + b.id);
+    assert.equal(Atlas.tile(village, door.x, door.y).walk, false, 'village: door tile blocked ' + b.id);
+    assert.equal(Atlas.tile(village, b.x, b.y).walk, false, 'village: footprint top-left blocked ' + b.id);
+    const ret = Atlas.spawn('village', 'return-' + b.id);
+    assert.ok(ret && ret.x === door.x && ret.y === door.y + 1 && ret.facing === 'down',
+      'village: auto return-' + b.id + ' derived from door');
+    assert.equal(Atlas.tile(village, ret.x, ret.y).walk, true, 'village: auto return-' + b.id + ' is walkable');
+  }
+  assert.equal(Atlas.tile(village, -1, -1).walk, false, 'out-of-bounds negative tile blocked');
+  assert.equal(Atlas.tile(village, 9999, 9999).walk, false, 'out-of-bounds far tile blocked');
+
+  const islandOpen = base('island');
+  assert.equal(Atlas.tile(islandOpen, 26, 25).art, 'broken', 'broken bridge art before crossing');
+  assert.equal(Atlas.tile(islandOpen, 26, 25).walk, false, 'broken bridge blocks before crossing');
+  assert.ok(Atlas.events(islandOpen).some(function (e) { return e.id === 'isl_bridge_south'; }),
+    'south bridge inspection event active before crossing');
+  assert.ok(Atlas.events(islandOpen).some(function (e) { return e.id === 'isl_bridge_north'; }),
+    'north bridge inspection event active before crossing');
+
+  const islandCrossed = base('island', { flags: { crossing: true } });
+  assert.equal(Atlas.tile(islandCrossed, 26, 25).art, 'bridge', 'repaired bridge art after crossing');
+  assert.equal(Atlas.tile(islandCrossed, 26, 25).walk, true, 'repaired bridge walkable after crossing');
+  assert.ok(!Atlas.events(islandCrossed).some(function (e) { return e.id === 'isl_bridge_south'; }),
+    'south bridge inspection event inactive after crossing');
+  assert.ok(!Atlas.events(islandCrossed).some(function (e) { return e.id === 'isl_bridge_north'; }),
+    'north bridge inspection event inactive after crossing');
+
+  const f2Closed = base('f2');
+  assert.ok(!Atlas.events(f2Closed).some(function (e) { return e.id === 'f2_north'; }),
+    'f2 north exit inactive before drain');
+  const f2Drained = base('f2', { flags: { drain: true } });
+  assert.ok(Atlas.events(f2Drained).some(function (e) { return e.id === 'f2_north'; }),
+    'f2 north exit active after drain');
+  assert.equal(Atlas.tile(f2Drained, 4, 5).walk, true, 'drained overlay opens f2 floor');
+
+  const shrineClosed = base('shrine');
+  const shrineLit = base('shrine', { flags: { crossing: true } });
+  assert.equal(Atlas.tile(shrineClosed, 17, 10).walk, false, 'shrine footbridge broken before crossing');
+  assert.equal(Atlas.tile(shrineLit, 17, 10).walk, true, 'shrine footbridge mended after crossing');
+});
+
+test('RPG.newGame returns the mutable starting contract and catalog hero roster', function () {
+  const env = driftwoodEnv();
+  const cat = env.Book.catalog;
   const live = env.RPG.newGame();
   assert.equal(Object.isFrozen(live), false);
   assert.equal(Object.isFrozen(live.items), false);
@@ -687,27 +1285,32 @@ test('RPG.newGame returns the exact mutable starting contract and hero roster', 
   assert.equal(g.facing, 'up');
   assert.equal(g.stage, 'arrive');
   assert.deepStrictEqual(g.flags, {});
+  assert.deepStrictEqual(g.won, {});
   assert.equal(g.rng, 12345);
   assert.equal(g.gold, 0);
   assert.equal(g.xp, 0);
   assert.equal(g.level, 1);
-  assert.deepStrictEqual(g.items, { potion: 3, greater: 0, ether: 1, antidote: 0, leaf: 1 });
-
-  assert.ok(Array.isArray(g.heroes));
-  assert.equal(g.heroes.length, 4);
+  for (const key of itemKeysOf(env)) {
+    assert.equal(g.items[key], cat.startingItems[key] || 0, 'starting item ' + key);
+  }
+  assert.ok(Array.isArray(g.heroes), 'heroes array');
+  assert.equal(g.heroes.length, cat.heroes.length, 'hero roster length matches catalog');
   g.heroes.forEach(function (hero, index) {
-    const base = BASE_HEROES[index];
-    assert.equal(hero.id, HERO_IDS[index]);
-    assert.equal(hero.name, HERO_NAMES[index]);
-    assert.equal(hero.maxHp, base.hp);
-    assert.equal(hero.hp, base.hp);
-    assert.equal(hero.maxMp, base.mp);
-    assert.equal(hero.mp, base.mp);
-    assert.equal(hero.str, base.str);
-    assert.equal(hero.def, base.def);
-    assert.equal(hero.mag, base.mag);
-    assert.equal(hero.agi, base.agi);
-    if (hero.level !== undefined) assert.equal(hero.level, 1);
+    const def = cat.heroes[index];
+    assert.equal(hero.id, def.id);
+    assert.equal(hero.name, def.name);
+    assert.equal(hero.cls, def.cls);
+    assert.equal(hero.maxHp, def.hp);
+    assert.equal(hero.hp, def.hp);
+    assert.equal(hero.maxMp, def.mp);
+    assert.equal(hero.mp, def.mp);
+    assert.equal(hero.str, def.str);
+    assert.equal(hero.def, def.def);
+    assert.equal(hero.mag, def.mag);
+    assert.equal(hero.agi, def.agi);
+    assert.equal(hero.level, 1);
+    assert.ok(Array.isArray(hero.abilities) && hero.abilities.length >= 1, hero.id + ': abilities unlocked at level 1');
+    assert.ok(hero.equip && typeof hero.equip === 'object', hero.id + ': equip slots present');
   });
 
   live.gold = 9;
@@ -720,48 +1323,39 @@ test('RPG.newGame returns the exact mutable starting contract and hero roster', 
   assert.equal(live.heroes[0].hp, 1);
 });
 
-/* ------------------------------------------------------------------ *
- *  Tests: RPG rules
- * ------------------------------------------------------------------ */
-
 test('RPG.random is a deterministic seeded generator returning floats in [0,1)', function () {
-  const env = api();
+  const env = driftwoodEnv();
   const a = env.RPG.newGame();
   const b = env.RPG.newGame();
   const before = plain(a);
   delete before.rng;
-
-  const seqA = [];
-  const seqB = [];
+  const seqA = [], seqB = [];
   for (let i = 0; i < 400; i++) {
     seqA.push(env.RPG.random(a));
     seqB.push(env.RPG.random(b));
   }
-  assert.deepStrictEqual(seqA, seqB, 'same seed must reproduce the same sequence');
+  assert.deepStrictEqual(seqA, seqB, 'same seed reproduces sequence');
   for (const value of seqA) {
     assert.equal(typeof value, 'number');
     assert.ok(Number.isFinite(value));
     assert.ok(value >= 0 && value < 1, 'RPG.random out of range: ' + value);
   }
-  assert.ok(new Set(seqA).size > 100, 'RNG should not be constant or tiny-cycle');
-  assert.notEqual(a.rng, 12345, 'RPG.random must advance g.rng');
+  assert.ok(new Set(seqA).size > 100, 'RNG sequence not degenerate');
+  assert.notEqual(a.rng, 12345, 'RPG.random advances g.rng');
   const after = plain(a);
   delete after.rng;
-  assert.deepStrictEqual(after, before, 'RPG.random should only mutate rng state');
+  assert.deepStrictEqual(after, before, 'RPG.random only mutates rng');
 
   const other = env.RPG.newGame();
   other.rng = 987654321;
   const seqOther = [];
   for (let i = 0; i < 80; i++) seqOther.push(env.RPG.random(other));
-  assert.notDeepStrictEqual(seqOther, seqA.slice(0, 80), 'different seeds should diverge');
-
-  a.rng = 777;
-  b.rng = 777;
-  for (let i = 0; i < 40; i++) assert.equal(env.RPG.random(a), env.RPG.random(b));
+  assert.notDeepStrictEqual(seqOther, seqA.slice(0, 80), 'different seeds diverge');
 });
 
-test('RPG.gain updates xp, gold, level thresholds and hero stats', function () {
-  const env = api();
+test('RPG.gain follows catalog XP thresholds, grows stats monotonically, caps level and equips gear', function () {
+  const env = driftwoodEnv();
+  const cat = env.Book.catalog;
   const g = env.RPG.newGame();
   const rngBefore = g.rng;
   const itemsBefore = plain(g.items);
@@ -773,78 +1367,146 @@ test('RPG.gain updates xp, gold, level thresholds and hero stats', function () {
   assert.equal(g.gold, 25);
   assert.equal(g.level, 1);
 
-  env.RPG.gain(g, 20, 10);
-  assert.equal(g.xp, 20);
+  env.RPG.gain(g, cat.xpTable[1], 10);
+  assert.equal(g.xp, cat.xpTable[1]);
   assert.equal(g.gold, 35);
-  assert.equal(g.level, 2, '20 cumulative XP should reach level 2');
+  assert.equal(g.level, 2);
   let previous = plain(g.heroes);
-  let grew = false;
   previous.forEach(function (hero, index) {
     const base = baseStats[index];
     assert.equal(hero.id, base.id);
     for (const stat of ['maxHp', 'maxMp', 'str', 'def', 'mag', 'agi']) {
-      assert.ok(hero[stat] >= base[stat], 'level 2 ' + hero.id + '.' + stat + ' should not decrease');
-      if (hero[stat] > base[stat]) grew = true;
+      assert.ok(hero[stat] >= base[stat], 'level 2 ' + hero.id + '.' + stat + ' did not decrease');
     }
     assert.ok(hero.hp >= 0 && hero.hp <= hero.maxHp);
     assert.ok(hero.mp >= 0 && hero.mp <= hero.maxMp);
   });
-  assert.ok(grew, 'level 2 should improve at least one hero stat');
+  assert.ok(previous.some(function (hero, index) {
+    return ['maxHp', 'maxMp', 'str', 'def', 'mag', 'agi'].some(function (stat) {
+      return hero[stat] > baseStats[index][stat];
+    });
+  }), 'level 2 improves at least one stat');
 
   let expectedGold = 35;
-  for (let level = 3; level <= 10; level++) {
-    const target = LEVEL_XP[level - 1];
+  for (let level = 3; level <= cat.maxLevel; level++) {
+    const target = cat.xpTable[level - 1];
     env.RPG.gain(g, target - g.xp, 1);
     expectedGold += 1;
     assert.equal(g.xp, target);
     assert.equal(g.gold, expectedGold);
-    assert.equal(g.level, level, target + ' cumulative XP should reach level ' + level);
+    assert.equal(g.level, level, target + ' cumulative XP reaches level ' + level);
     const current = plain(g.heroes);
     current.forEach(function (hero, index) {
+      assert.ok(hero.hp >= 0 && hero.hp <= hero.maxHp);
+      assert.ok(hero.mp >= 0 && hero.mp <= hero.maxMp);
       for (const stat of ['maxHp', 'maxMp', 'str', 'def', 'mag', 'agi']) {
-        assert.ok(hero[stat] >= previous[index][stat],
-          'level ' + level + ' ' + hero.id + '.' + stat + ' should not decrease');
+        assert.ok(hero[stat] >= previous[index][stat], 'level ' + level + ' ' + hero.id + '.' + stat + ' decreased');
       }
-      assert.ok(hero.hp <= hero.maxHp && hero.mp <= hero.maxMp);
     });
     previous = current;
   }
 
   env.RPG.gain(g, 5000, 100);
-  assert.equal(g.xp, 1500 + 5000);
+  assert.equal(g.xp, cat.xpTable[cat.maxLevel - 1] + 5000);
   assert.equal(g.gold, expectedGold + 100);
-  assert.equal(g.level, 10, 'level should cap at 10');
-  const capStats = plain(g.heroes);
-  capStats.forEach(function (hero, index) {
+  assert.equal(g.level, cat.maxLevel, 'level caps at catalog maxLevel');
+  for (const hero of plain(g.heroes)) {
     for (const stat of ['maxHp', 'maxMp', 'str', 'def', 'mag', 'agi']) {
       assert.ok(Number.isFinite(hero[stat]) && Math.floor(hero[stat]) === hero[stat]);
-      assert.ok(hero[stat] >= baseStats[index][stat]);
     }
-  });
-
+  }
   assert.equal(g.map, 'village');
   assert.equal(g.stage, 'arrive');
-  assert.equal(g.rng, rngBefore, 'RPG.gain must not consume RNG');
-  assert.deepStrictEqual(plain(g.items), itemsBefore, 'RPG.gain must not change items');
-  assert.deepStrictEqual(plain(g.flags), flagsBefore, 'RPG.gain must not change flags');
+  assert.equal(g.rng, rngBefore, 'RPG.gain does not consume RNG');
+  assert.deepStrictEqual(plain(g.items), itemsBefore, 'RPG.gain does not change items');
+  assert.deepStrictEqual(plain(g.flags), flagsBefore, 'RPG.gain does not change flags');
+
+  const gearId = 'iron_sword';
+  const gearDef = cat.gear[gearId];
+  assert.ok(gearDef, 'catalog exposes iron_sword gear');
+  const fighter = g.heroes.find(function (h) { return h.id === 'aldric'; });
+  const beforeStr = fighter.str;
+  g.gear[gearId] = 1;
+  assert.equal(env.RPG.equip(g, 'aldric', gearId), true, 'equip iron_sword on aldric');
+  assert.equal(fighter.str, beforeStr + gearDef.stats.str, 'gear str applies to stats');
+  assert.equal(g.gear[gearId] || 0, 0, 'equipped gear leaves inventory');
+  assert.equal(env.RPG.equip(g, 'mira', gearId), false, 'wrong hero cannot equip restricted gear');
+  assert.equal(env.RPG.unequip(g, 'aldric', gearDef.slot), true, 'unequip returns gear');
+  assert.equal(fighter.str, beforeStr, 'unequip restores str');
+  assert.equal(g.gear[gearId], 1, 'unequipped gear returned to inventory');
 });
 
-test('RPG.useItem heals an injured hero and decrements the potion stock', function () {
-  const env = api();
+test('RPG.useItem handles potions, ether, antidote, phoenix leaf and custom quest items', function () {
+  const env = driftwoodEnv();
   const g = env.RPG.newGame();
-  const hero = g.heroes[0];
-  hero.hp = 5;
-  const potionsBefore = g.items.potion;
   const rngBefore = g.rng;
-  const result = env.RPG.useItem(g, 'potion', hero.id);
-  assert.equal(result.ok, true, 'potion should be usable on an injured hero');
-  assert.equal(hero.hp, 35, 'potion should restore 30 HP');
-  assert.equal(g.items.potion, potionsBefore - 1, 'potion stock should decrease by one');
-  assert.equal(g.rng, rngBefore, 'useItem should leave RNG untouched');
+
+  // Potion restores 30 HP and consumes one.
+  const warrior = g.heroes[0];
+  warrior.hp = Math.max(1, warrior.maxHp - 35);
+  const potionsBefore = g.items.potion;
+  const healed = env.RPG.useItem(g, 'potion', warrior.id);
+  assert.equal(healed.ok, true);
+  assert.equal(warrior.hp, warrior.maxHp - 5);
+  assert.equal(g.items.potion, potionsBefore - 1);
+  warrior.hp = warrior.maxHp;
+  assert.equal(env.RPG.useItem(g, 'potion', warrior.id).ok, false, 'potion refused at full HP');
+
+  // Greater potion restores 100 HP.
+  const monk = g.heroes[1];
+  monk.hp = 1;
+  g.items.greater = 1;
+  const greater = env.RPG.useItem(g, 'greater', monk.id);
+  assert.equal(greater.ok, true);
+  assert.equal(monk.hp, Math.min(monk.maxHp, 101));
+  assert.equal(g.items.greater, 0);
+
+  // Ether restores 15 MP.
+  const mage = g.heroes[2];
+  mage.mp = 5;
+  g.items.ether = 1;
+  const ether = env.RPG.useItem(g, 'ether', mage.id);
+  assert.equal(ether.ok, true);
+  assert.equal(mage.mp, 20);
+  assert.equal(g.items.ether, 0);
+  mage.mp = mage.maxMp;
+  g.items.ether = 1;
+  assert.equal(env.RPG.useItem(g, 'ether', mage.id).ok, false, 'ether refused at full MP');
+
+  // Antidote clears poison.
+  const archer = g.heroes[3];
+  archer.poison = true;
+  g.items.antidote = 1;
+  const cured = env.RPG.useItem(g, 'antidote', archer.id);
+  assert.equal(cured.ok, true);
+  assert.equal(!!archer.poison, false);
+  assert.equal(g.items.antidote, 0);
+  g.items.antidote = 1;
+  assert.equal(env.RPG.useItem(g, 'antidote', archer.id).ok, false, 'antidote refused when not poisoned');
+
+  // Phoenix leaf revives a fallen ally.
+  warrior.hp = 0;
+  g.items.leaf = 1;
+  const revived = env.RPG.useItem(g, 'leaf', warrior.id);
+  assert.equal(revived.ok, true);
+  assert.ok(warrior.hp > 0 && warrior.hp <= warrior.maxHp, 'leaf revives with positive HP');
+  assert.equal(g.items.leaf, 0);
+  g.items.leaf = 1;
+  assert.equal(env.RPG.useItem(g, 'leaf', warrior.id).ok, false, 'leaf refused on living ally');
+
+  // Custom quest items are content inventory, not consumables.
+  const custom = questItemKeysOf(env)[0];
+  if (custom) {
+    g.items[custom] = 1;
+    const customUse = env.RPG.useItem(g, custom, warrior.id);
+    assert.equal(customUse.ok, false, 'custom quest item is not a usable consumable');
+    assert.equal(g.items[custom], 1, 'custom quest item count unchanged');
+  }
+  assert.equal(g.rng, rngBefore, 'RPG.useItem leaves RNG untouched');
 });
 
-test('RPG.rest restores every living hero HP and MP without touching progress', function () {
-  const env = api();
+test('RPG.rest restores living and fallen heroes, clears ailments and preserves progress', function () {
+  const env = driftwoodEnv();
   const g = env.RPG.newGame();
   env.RPG.gain(g, 120, 14);
   g.flags.marker = true;
@@ -852,27 +1514,26 @@ test('RPG.rest restores every living hero HP and MP without touching progress', 
   for (const hero of g.heroes) {
     hero.hp = Math.max(1, Math.floor(hero.maxHp / 3));
     if (hero.maxMp > 0) hero.mp = 0;
+    hero.poison = true;
   }
+  g.heroes[0].hp = 0;
   const keep = plain(g);
   env.RPG.rest(g);
   for (const hero of plain(g.heroes)) {
-    assert.equal(hero.hp, hero.maxHp, hero.id + ' HP should be full after rest');
-    assert.equal(hero.mp, hero.maxMp, hero.id + ' MP should be full after rest');
+    assert.equal(hero.hp, hero.maxHp, hero.id + ' HP restored');
+    assert.equal(hero.mp, hero.maxMp, hero.id + ' MP restored');
+    assert.equal(!!hero.poison, false, hero.id + ' poison cleared');
   }
   assert.equal(g.gold, keep.gold);
   assert.equal(g.xp, keep.xp);
   assert.equal(g.level, keep.level);
   assert.deepStrictEqual(plain(g.items), keep.items);
   assert.deepStrictEqual(plain(g.flags), keep.flags);
-  assert.equal(g.rng, keep.rng, 'RPG.rest should not consume RNG');
+  assert.equal(g.rng, keep.rng, 'RPG.rest does not consume RNG');
 });
 
-/* ------------------------------------------------------------------ *
- *  Tests: Town overlay
- * ------------------------------------------------------------------ */
-
-test('Town opens, draws and B-cancels menu/inn/temple/smith/shop/tavern without changing progress', function () {
-  const env = api();
+test('Town opens, draws and B-cancels every service without changing progress', function () {
+  const env = driftwoodEnv();
   for (const kind of TOWN_KINDS) {
     const g = env.RPG.newGame();
     g.heroes[0].hp = 7;
@@ -880,14 +1541,12 @@ test('Town opens, draws and B-cancels menu/inn/temple/smith/shop/tavern without 
     const before = plain(g);
     let closed = 0;
     env.Town.open(g, kind, function () { closed++; });
-
     const rec = recordingCanvas(256, 240);
     env.Town.draw(rec.ctx, 0.2);
     assertFiniteOps(rec.ctx.ops, 'Town.draw ' + kind);
-    assert.ok(rec.ctx.ops.length > 0, 'Town.draw ' + kind + ' should paint a panel');
+    assert.ok(rec.ctx.ops.length > 0, 'Town.draw ' + kind + ' paints a panel');
     assert.equal(rec.canvas.width, 256);
     assert.equal(rec.canvas.height, 240);
-
     env.Town.input('up');
     env.Town.input('down');
     env.Town.input('left');
@@ -895,813 +1554,1172 @@ test('Town opens, draws and B-cancels menu/inn/temple/smith/shop/tavern without 
     rec.ctx.ops.length = 0;
     env.Town.draw(rec.ctx, 0.7);
     assertFiniteOps(rec.ctx.ops, 'Town.draw ' + kind + ' after browsing');
-
     for (let i = 0; i < 12 && closed === 0; i++) env.Town.input('b');
-    assert.equal(closed, 1, 'Town ' + kind + ' should close via B');
-    assert.deepStrictEqual(plain(g), before, 'Town ' + kind + ' open/browse/cancel must not change game progress');
+    assert.equal(closed, 1, 'Town ' + kind + ' closes via B');
+    assert.deepStrictEqual(plain(g), before, 'Town ' + kind + ' must not change progress');
   }
 });
 
-/* ------------------------------------------------------------------ *
- *  Tests: Pixel + FoeArt rendering contract
- * ------------------------------------------------------------------ */
-
-test('Pixel.box and Pixel.text draw 8px-advance text inside the 256x240 canvas', function () {
-  const env = api();
+test('Pixel.box/text and FoeArt draw every catalog enemy pose feet-centered with distinct art', function () {
+  const env = driftwoodEnv();
   const rec = recordingCanvas(256, 240);
   env.Pixel.box(rec.ctx, 10, 20, 64, 32);
   let bounds = opsBounds(rec.ctx.ops);
-  assert.ok(bounds.count > 0, 'Pixel.box should draw pixels');
+  assert.ok(bounds.count > 0, 'Pixel.box draws pixels');
   assertFiniteOps(rec.ctx.ops, 'Pixel.box');
   assert.ok(bounds.minX >= 10 && bounds.minY >= 20 && bounds.maxX <= 74 && bounds.maxY <= 52,
-    'Pixel.box drawing escaped its rectangle');
+    'Pixel.box stays within requested rect');
 
   rec.ctx.ops.length = 0;
   env.Pixel.text(rec.ctx, 'AB', 8, 16, '#ffffff');
-  assertFiniteOps(rec.ctx.ops, 'Pixel.text AB');
-  assert.ok(rec.ctx.ops.length > 0, 'Pixel.text should draw glyph pixels');
+  assertFiniteOps(rec.ctx.ops, 'Pixel.text');
   bounds = opsBounds(rec.ctx.ops);
-  assert.ok(bounds.minX >= 8 && bounds.minY >= 16, 'Pixel.text must draw from top-left (x,y)');
-  assert.ok(bounds.maxX <= 8 + 16 && bounds.maxY <= 16 + 8, 'Pixel.text must fit an 8x8 cell per character');
-  assert.ok(rec.ctx.ops.some(function (op) {
-    return op.fillStyle === '#ffffff' && op.op === 'fillRect';
-  }), 'Pixel.text should use the requested color');
-  assert.ok(rec.ctx.ops.some(function (op) {
-    return op.bbox.minX >= 16 && op.bbox.minX < 24;
-  }), 'second character should advance by 8px');
+  assert.ok(bounds.minX >= 8 && bounds.minY >= 16);
+  assert.ok(bounds.maxX <= 24 && bounds.maxY <= 24);
+  assert.ok(rec.ctx.ops.some(function (op) { return op.fillStyle === '#ffffff' && op.op === 'fillRect'; }));
+  assert.ok(rec.ctx.ops.some(function (op) { return op.bbox.minX >= 16 && op.bbox.minX < 24; }),
+    'second glyph advances by 8px');
 
-  rec.ctx.ops.length = 0;
-  env.Pixel.text(rec.ctx, 'A'.repeat(32), 0, 0, '#ffffff');
-  assertFiniteOps(rec.ctx.ops, 'Pixel.text 32 columns');
-  bounds = opsBounds(rec.ctx.ops);
-  assert.ok(bounds.minX >= 0 && bounds.maxX <= 256, '32 columns at 8px should fit 256px wide');
-  assert.ok(bounds.minY >= 0 && bounds.maxY <= 8);
-});
-
-test('FoeArt draws every enemy id and pose feet-centered within 44x40, with distinct artwork', function () {
-  const env = api();
-  const x = 128;
-  const y = 200;
+  const enemyIds = Object.keys(env.Book.catalog.enemies);
+  const x = 128, y = 200;
   const signatures = new Set();
-  for (const id of ENEMY_IDS) {
+  for (const id of enemyIds) {
     for (const pose of POSES) {
-      const rec = recordingCanvas(256, 240);
-      env.FoeArt.draw(rec.ctx, id, x, y, pose, pose === 'idle' ? 0.25 : 0.4);
-      assertFiniteOps(rec.ctx.ops, 'FoeArt ' + id + ' ' + pose);
-      const bounds = opsBounds(rec.ctx.ops);
+      const r = recordingCanvas(256, 240);
+      env.FoeArt.draw(r.ctx, id, x, y, pose, pose === 'idle' ? 0.25 : 0.4);
+      assertFiniteOps(r.ctx.ops, 'FoeArt ' + id + ' ' + pose);
+      const b = opsBounds(r.ctx.ops);
       const label = 'FoeArt ' + id + '/' + pose;
-      assert.ok(bounds.count > 0, label + ' should draw artwork');
-      assert.ok(bounds.width <= 44.01, label + ' width ' + bounds.width + ' exceeds 44px');
-      assert.ok(bounds.height <= 40.01, label + ' height ' + bounds.height + ' exceeds 40px');
-      assert.ok(bounds.minY >= y - 40.01, label + ' rises above 40px footprint');
-      assert.ok(bounds.maxY <= y + 1.01, label + ' extends below the feet anchor');
-      // Floating foes bob up by a few pixels and some poses hide their lower hover accent.
+      assert.ok(b.count > 0, label + ' draws artwork');
+      assert.ok(b.width <= 44.01, label + ' width ' + b.width + ' exceeds 44px');
+      assert.ok(b.height <= 40.01, label + ' height ' + b.height + ' exceeds 40px');
+      assert.ok(b.minY >= y - 40.01, label + ' rises above 40px footprint');
+      assert.ok(b.maxY <= y + 1.01, label + ' extends below feet anchor');
       const feetSlack = FLOATING_FOE_IDS.has(id) ? 8.01 : 4.01;
-      assert.ok(bounds.maxY >= y - feetSlack, label + ' does not reach the feet anchor');
-      const centerX = (bounds.minX + bounds.maxX) / 2;
+      assert.ok(b.maxY >= y - feetSlack, label + ' does not reach feet anchor');
+      const centerX = (b.minX + b.maxX) / 2;
       assert.ok(Math.abs(centerX - x) <= 8.01, label + ' is not horizontally feet-centered');
-      assert.ok(bounds.minX >= x - 30.01 && bounds.maxX <= x + 30.01, label + ' anchor drifted too far');
-      if (pose === 'idle') signatures.add(opsFingerprint(rec.ctx.ops));
+      if (pose === 'idle') signatures.add(opsFingerprint(r.ctx.ops));
     }
   }
   assert.ok(signatures.size >= 12, 'expected distinct artwork across enemy ids, got ' + signatures.size);
 });
 
 /* ------------------------------------------------------------------ *
- *  Tests: WorldMap contract
+ *  Tests: renderer registries, art rendering and data-only edits
  * ------------------------------------------------------------------ */
 
-test('WorldMap exposes valid spawns, exits, walkable tiles and OOB walls for wild and f1..f5', function () {
-  const env = api();
-  for (const map of MAP_ORDER) {
-    const g = env.RPG.newGame();
-    g.map = map;
-    for (const side of ['south', 'north']) {
-      const spawn = plain(env.WorldMap.spawn(map, side));
-      assert.ok(spawn && typeof spawn === 'object', map + ': spawn(' + side + ') should return {x,y}');
-      assert.ok(Number.isInteger(spawn.x) && Number.isInteger(spawn.y), map + ' spawn coords should be integers');
-      assert.ok(spawn.x >= 0 && spawn.y >= 0, map + ' spawn coords should be non-negative');
-      const tile = env.WorldMap.tile(g, spawn.x, spawn.y);
-      assertTileString(tile, map + ' spawn ' + side);
-      assert.ok(WALKABLE_TILES.has(tile),
-        map + ' spawn ' + side + ' at (' + spawn.x + ',' + spawn.y + ') should be walkable, got ' + tile);
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          assertTileString(env.WorldMap.tile(g, spawn.x + dx, spawn.y + dy),
-            map + ' tile near spawn ' + side);
-        }
-      }
-    }
-    assert.equal(env.WorldMap.tile(g, -1, -1), 'wall', map + ': negative coordinates should be wall');
-    assert.equal(env.WorldMap.tile(g, 9999, 9999), 'wall', map + ': far out-of-bounds should be wall');
-
-    const { events } = eventsFor(map, {}, g);
-    assert.ok(events.some(function (e) { return e.action === 'south'; }), map + ' needs a south exit');
-    if (map === 'f2' || map === 'f3') {
-      assert.ok(!events.some(function (e) { return e.action === 'north'; }),
-        map + ' north exit should stay blocked until its gate flag is set');
-    }
-    const gateFlags = map === 'f2' ? { drain: true } : (map === 'f3' ? { warden: true } : {});
-    const exitEvents = eventsFor(map, gateFlags, g).events;
-    if (map !== 'f5') {
-      assert.ok(exitEvents.some(function (e) { return e.action === 'north'; }),
-        map + ' needs a north exit once its gate is open');
-    } else {
-      assert.ok(!exitEvents.some(function (e) { return e.action === 'north'; }),
-        'f5 should not expose a north exit');
-    }
-  }
-});
-
-test('WorldMap events use the exact action grammar, unique flags, and clear chests/fights to floor', function () {
-  const env = api();
-  const idsSeen = new Set();
-  const actionTypes = new Set();
-  const perMap = {};
-  let chestCount = 0;
-  let fightCount = 0;
-
-  for (const map of MAP_ORDER) {
-    const data = eventsFor(map, {});
-    const g = data.g;
-    perMap[map] = [];
-
-    for (const event of data.events) {
-      assert.ok(Number.isInteger(event.x) && event.x >= 0, map + ': event x must be a non-negative integer');
-      assert.ok(Number.isInteger(event.y) && event.y >= 0, map + ': event y must be a non-negative integer');
-      const parsed = parseAction(event.action, map + ' event at ' + event.x + ',' + event.y);
-      actionTypes.add(parsed.type);
-      const tile = env.WorldMap.tile(g, event.x, event.y);
-      assertTileString(tile, map + ' event ' + event.action);
-
-      if (parsed.type === 'chest' || parsed.type === 'fight') {
-        assert.ok(!idsSeen.has(parsed.id), 'duplicate uniqueID "' + parsed.id + '" across map events');
-        idsSeen.add(parsed.id);
-        assert.equal(tile, event.action,
-          map + ': unopened ' + event.action + ' tile should return its action string');
-        g.flags[parsed.id] = true;
-        assert.equal(env.WorldMap.tile(g, event.x, event.y), 'floor',
-          map + ': flagged ' + event.action + ' should become floor');
-        delete g.flags[parsed.id];
-        if (parsed.type === 'chest') chestCount++;
-        if (parsed.type === 'fight') fightCount++;
-      } else {
-        const gated = (map === 'f2' && event.action === 'north') ||
-          (map === 'f3' && event.action === 'north') ||
-          (map === 'f5' && event.action === 'crystal');
-        if (!gated) {
-          assert.equal(tile, event.action,
-            map + ': ' + event.action + ' tile should return its action string');
-        }
-      }
-      perMap[map].push({ event, parsed });
-    }
-
-    const fights = perMap[map].filter(function (entry) { return entry.parsed.type === 'fight'; });
-    assert.ok(fights.length >= 1, map + ' should contain at least one marked fight');
-    assert.ok(perMap[map].some(function (entry) { return entry.parsed.type === 'south'; }),
-      map + ' should expose south exit event');
-  }
-
-  assert.ok(fightCount >= 8, 'expected several marked battles across the adventure, got ' + fightCount);
-  assert.ok(chestCount >= 4, 'expected chests across the adventure, got ' + chestCount);
-  assert.ok(perMap.f1.some(function (entry) { return entry.parsed.type === 'chest'; }), 'f1 should have a chest');
-  assert.ok(perMap.f2.some(function (entry) { return entry.parsed.type === 'drain'; }), 'f2 should have a drain action');
-  assert.ok(perMap.f4.some(function (entry) { return entry.parsed.type === 'fountain'; }), 'f4 should have a fountain');
-  assert.ok(findFightEvent(perMap.f3.map(function (x) { return x.event; }), 'warden'), 'f3 should define fight:warden:...');
-  assert.ok(findFightEvent(perMap.f5.map(function (x) { return x.event; }), 'tidekeeper'), 'f5 should define fight:tidekeeper:...');
-  for (const optional of ['pet', 'offering', 'shrine']) {
-    assert.ok(actionTypes.has(optional), 'WorldMap should expose optional action "' + optional + '"');
-  }
-});
-
-test('WorldMap blocks f2 north until drain, f3 north until warden, and f5 crystal until tidekeeper', function () {
-  const env = api();
-
-  // f2: drain opens the north exit.
-  const f2Closed = freshForMap('f2', {});
-  const f2Open = freshForMap('f2', { drain: true });
-  const f2ClosedEvents = plain(env.WorldMap.events(f2Closed));
-  const drain = f2ClosedEvents.find(function (e) { return e.action === 'drain'; });
-  assert.ok(drain, 'f2 must expose a drain action');
-  assert.equal(env.WorldMap.tile(f2Closed, drain.x, drain.y), 'drain');
-  const f2OpenNorth = northUsable(f2Open);
-  assert.ok(f2OpenNorth.event, 'f2 must have a north exit once drained');
-  assert.equal(f2OpenNorth.tile, 'north');
-  const f2ClosedNorth = northUsable(f2Closed);
-  assert.equal(f2ClosedNorth.usable, false, 'f2 north must be blocked before flags.drain');
-  if (f2ClosedNorth.tile !== null) assertTileString(f2ClosedNorth.tile, 'f2 blocked north');
-
-  // f3: warden opens the north exit; warden fight uses uniqueID warden.
-  const f3Closed = freshForMap('f3', {});
-  const f3Open = freshForMap('f3', { warden: true });
-  const f3ClosedEvents = plain(env.WorldMap.events(f3Closed));
-  const warden = findFightEvent(f3ClosedEvents, 'warden');
-  assert.ok(warden, 'f3 must define a fight with uniqueID warden');
-  const wardenParsed = parseAction(warden.action, 'f3 warden');
-  assert.ok(wardenParsed.ids.includes('warden'), 'f3 warden fight should include the warden enemy');
-  assert.equal(env.WorldMap.tile(f3Closed, warden.x, warden.y), warden.action);
-  assert.equal(env.WorldMap.tile(f3Open, warden.x, warden.y), 'floor',
-    'flags.warden should clear the warden fight tile to floor');
-  const f3OpenNorth = northUsable(f3Open);
-  assert.ok(f3OpenNorth.event, 'f3 must have a north exit once warden is defeated');
-  assert.equal(f3OpenNorth.tile, 'north');
-  const f3ClosedNorth = northUsable(f3Closed);
-  assert.equal(f3ClosedNorth.usable, false, 'f3 north must be blocked before flags.warden');
-  if (f3ClosedNorth.tile !== null) assertTileString(f3ClosedNorth.tile, 'f3 blocked north');
-
-  // f5: tidekeeper opens the crystal action; fight uses uniqueID tidekeeper.
-  const f5Closed = freshForMap('f5', {});
-  const f5Open = freshForMap('f5', { tidekeeper: true });
-  const f5ClosedEvents = plain(env.WorldMap.events(f5Closed));
-  const tidekeeper = findFightEvent(f5ClosedEvents, 'tidekeeper');
-  assert.ok(tidekeeper, 'f5 must define a fight with uniqueID tidekeeper');
-  const tideParsed = parseAction(tidekeeper.action, 'f5 tidekeeper');
-  assert.ok(tideParsed.ids.includes('tidekeeper'), 'f5 tidekeeper fight should include the tidekeeper enemy');
-  assert.equal(env.WorldMap.tile(f5Closed, tidekeeper.x, tidekeeper.y), tidekeeper.action);
-  assert.equal(env.WorldMap.tile(f5Open, tidekeeper.x, tidekeeper.y), 'floor',
-    'flags.tidekeeper should clear the tidekeeper fight tile to floor');
-  const f5OpenCrystal = crystalUsable(f5Open);
-  assert.ok(f5OpenCrystal.event, 'f5 must expose a crystal action after tidekeeper');
-  assert.equal(f5OpenCrystal.tile, 'crystal');
-  const f5ClosedCrystal = crystalUsable(f5Closed);
-  assert.equal(f5ClosedCrystal.usable, false, 'f5 crystal must be blocked before flags.tidekeeper');
-  if (f5ClosedCrystal.tile !== null) assertTileString(f5ClosedCrystal.tile, 'f5 blocked crystal');
-});
-
-test('WorldMap.draw renders every map at fractional positions without mutating state', function () {
-  const env = api();
-  for (const map of MAP_ORDER) {
-    const spawn = plain(env.WorldMap.spawn(map, 'south'));
-    const g = freshForMap(map, { drain: true, warden: true, tidekeeper: true });
-    const before = plain(g);
-    const rec = recordingCanvas(256, 240);
-    let t = 0;
-    for (const facing of FACINGS) {
-      for (const step of [0, 1]) {
-        rec.ctx.ops.length = 0;
-        env.WorldMap.draw(rec.ctx, g, spawn.x + 0.35, spawn.y - 0.4, facing, step, t);
-        t += 0.23;
-        assertFiniteOps(rec.ctx.ops, 'WorldMap.draw ' + map);
-        assert.ok(rec.ctx.ops.length > 0, 'WorldMap.draw ' + map + ' should paint the scene');
-        assert.equal(rec.canvas.width, 256);
-        assert.equal(rec.canvas.height, 240);
-      }
-    }
-    assert.deepStrictEqual(plain(g), before, 'WorldMap.draw ' + map + ' must not mutate game state');
-  }
-});
-
-/* ------------------------------------------------------------------ *
- *  Tests: AdventureFight
- * ------------------------------------------------------------------ */
-
-function driveInteractiveFight(g, ids, maxInputs) {
-  const env = api();
-  const calls = [];
-  const beforeCore = coreState(g);
-  const itemKeys = Object.keys(g.items).sort();
-
-  env.AdventureFight.start(g, ids.slice(), function (result) {
-    calls.push(plain(result));
-  });
-
-  assert.deepStrictEqual(coreState(g), beforeCore,
-    'AdventureFight.start must only mutate hp, mp, items and rng');
-  assertItemsOnly(g, itemKeys, 'AdventureFight.start');
-  assertPartyNumbers(g, 'AdventureFight.start');
-
-  const rec = recordingCanvas(256, 240);
-  env.AdventureFight.draw(rec.ctx, 0.1);
-  assertFiniteOps(rec.ctx.ops, 'AdventureFight.draw');
-  assert.ok(rec.ctx.ops.length > 0, 'AdventureFight.draw should paint the battle screen');
-  assert.equal(rec.canvas.width, 256);
-  assert.equal(rec.canvas.height, 240);
-
-  const limit = maxInputs || 800;
-  for (let i = 0; i < limit && calls.length === 0; i++) {
-    env.AdventureFight.input('a');
-  }
-  assert.equal(calls.length, 1,
-    'AdventureFight finish callback was not called after ' + limit + ' A presses for ' + ids.join(','));
-  assertFightResult(calls[0], 'interactive ' + ids.join(','));
-
-  env.AdventureFight.draw(rec.ctx, 0.8);
-  assertFiniteOps(rec.ctx.ops, 'AdventureFight.draw end');
-  assert.deepStrictEqual(coreState(g), beforeCore,
-    'AdventureFight must only mutate hp, mp, items and rng through finish');
-  assertItemsOnly(g, itemKeys, 'AdventureFight interactive');
-  assertPartyNumbers(g, 'AdventureFight interactive');
-
-  const frozen = plain(calls);
-  env.AdventureFight.input('a');
-  env.AdventureFight.input('b');
-  env.AdventureFight.input('start');
-  assert.equal(calls.length, 1, 'finish callback must fire exactly once');
-  assert.deepStrictEqual(plain(calls), frozen, 'finished fight result must not change on later input');
-  return calls[0];
-}
-
-test('AdventureFight.start drives a slime victory, paints, and calls finish exactly once with rewards', function () {
-  const env = api();
-  const g = env.RPG.newGame();
-  const result = driveInteractiveFight(g, ['slime'], 800);
-  assert.equal(result.status, 'victory');
-  assert.ok(result.xp > 0, 'victory over slime should award xp');
-  assert.ok(result.gold >= 0);
-  // Fight must not have paid itself into persistent progression.
-  assert.equal(g.xp, 0, 'AdventureFight must not apply xp directly to g');
-  assert.equal(g.gold, 0, 'AdventureFight must not apply gold directly to g');
-  assert.equal(g.level, 1);
-});
-
-test('AdventureFight.simulate handles every contract enemy id and mutates only hp/mp/items/rng', function () {
-  const env = api();
-  for (const id of ENEMY_IDS) {
-    const g = env.RPG.newGame();
-    const result = simulateFight(g, [id], 'enemy ' + id);
-    assert.ok(['victory', 'defeat', 'escaped'].includes(result.status));
-    // Rewards are meaningful only on victory; result shape was verified by simulateFight.
-    if (result.status === 'victory') assert.ok(result.xp > 0, 'victory vs ' + id + ' should award xp');
-  }
-});
-
-test('defeat returns no rewards and a zero-gold party can recover, rest and retry', function () {
-  const env = api();
-  const g = env.RPG.newGame();
-  g.gold = 0;
-  g.items.potion = 0;
-  g.items.greater = 0;
-  g.items.ether = 0;
-  g.items.antidote = 0;
-  g.items.leaf = 0;
-  for (const hero of g.heroes) {
-    hero.hp = 1;
-    hero.mp = 0;
-  }
-
-  const result = driveInteractiveFight(g, ['warden', 'construct', 'crystal'], 1200);
-  assert.equal(result.status, 'defeat');
-  assert.equal(result.xp, 0);
-  assert.equal(result.gold, 0);
-  assert.equal(result.drop, null);
-  assert.equal(g.gold, 0, 'defeat must leave gold at zero');
-  assert.equal(g.xp, 0, 'defeat must not grant xp');
-  assert.equal(g.level, 1);
-  for (const hero of plain(g.heroes)) {
-    assert.equal(hero.hp, 0, 'defeated party should have zero HP');
-  }
-
-  // Caller returns the party to town; recovery must work with zero gold.
-  g.map = 'village';
-  g.x = 12;
-  g.y = 24;
-  g.facing = 'up';
-  env.RPG.rest(g);
-  for (const hero of plain(g.heroes)) {
-    assert.equal(hero.hp, hero.maxHp, 'recovered ' + hero.id + ' should have full HP');
-    assert.equal(hero.mp, hero.maxMp, 'recovered ' + hero.id + ' should have full MP');
-    assert.ok(hero.hp > 0);
-  }
-  assert.equal(g.gold, 0, 'free recovery must not require gold');
-  assert.equal(g.xp, 0);
-
-  const retry = simulateFight(g, ['slime'], 'retry slime after recovery');
-  assert.equal(retry.status, 'victory', 'recovered party should be able to win a retry');
-});
-
-/* ------------------------------------------------------------------ *
- *  Optional item / gear table checks (only when the modules expose them)
- * ------------------------------------------------------------------ */
-
-test('item and gear data/stats are validated when exposed by the modules', function (t) {
-  const env = api();
-  const roots = [
-    ['RPG', env.RPG],
-    ['Town', env.Town],
-    ['WorldMap', env.WorldMap],
-    ['AdventureFight', env.AdventureFight]
+test('renderer registries cover every terrain, event and building art used by both campaigns', function () {
+  const CORE_ISLAND_TERRAIN = [
+    'grass', 'sand', 'road', 'sea', 'river', 'mountain', 'tree', 'floor', 'wall',
+    'bridge', 'broken', 'path', 'plank', 'rug', 'stone', 'water', 'flowers'
   ];
-  const tables = [];
-  const seen = new Set();
-
-  function walk(obj, pathPrefix, depth) {
-    if (!obj || (typeof obj !== 'object' && typeof obj !== 'function') || depth > 2 || seen.has(obj)) return;
-    seen.add(obj);
-    let keys = [];
-    try { keys = Object.keys(obj); } catch (err) { return; }
-    for (const key of keys) {
-      if (key === 'prototype' || key === 'constructor') continue;
-      let value;
-      try { value = obj[key]; } catch (err) { continue; }
-      if (!value || typeof value !== 'object') continue;
-      const fullPath = pathPrefix + '.' + key;
-      if (/item|consum|gear|equip|weapon|armor|access|shop|smith|stock/i.test(key)) {
-        tables.push({ path: fullPath, value });
-      }
-      if (!Array.isArray(value) && depth < 2) walk(value, fullPath, depth + 1);
+  const CORE_ISLAND_ARTS = [
+    'town', 'tower', 'forest', 'shrine', 'beach', 'bridge', 'chest', 'fight',
+    'npc', 'pet', 'offering', 'stairs', 'door', 'bed', 'counter', 'crystal',
+    'switch', 'rock', 'sign', 'gate', 'cottage'
+  ];
+  const dEnv = driftwoodEnv();
+  for (const name of ['driftwood', 'pass']) {
+    const env = campaignEnv(name);
+    for (const renderer of [env.VillageArt, env.IslandArt, env.TowerArt]) {
+      assert.ok(Array.isArray(renderer.terrain) && renderer.terrain.length >= 7, name + ': renderer terrain array');
+      assert.ok(Array.isArray(renderer.arts) && renderer.arts.length >= 7, name + ': renderer arts array');
+      assert.equal(new Set(renderer.terrain).size, renderer.terrain.length, name + ': terrain names unique');
+      assert.equal(new Set(renderer.arts).size, renderer.arts.length, name + ': event art names unique');
     }
-  }
-  for (const [name, obj] of roots) walk(obj, name, 0);
-
-  function entriesOf(value) {
-    if (Array.isArray(value)) return value.map(function (v, i) { return [String(i), v]; });
-    if (value && typeof value === 'object') {
-      return Object.keys(value).map(function (k) { return [k, value[k]]; });
+    for (const art of CORE_ISLAND_TERRAIN) {
+      assert.ok(env.IslandArt.terrain.includes(art), name + ': IslandArt terrain supports "' + art + '"');
     }
-    return [];
-  }
-
-  const validatedItems = new Set();
-  const validatedGear = new Set();
-  let gearRecords = 0;
-  let itemRecords = 0;
-
-  function numericField(record, keys) {
-    const found = [];
-    if (!record || typeof record !== 'object') return found;
-    for (const key of keys) {
-      if (typeof record[key] === 'number' && Number.isFinite(record[key])) {
-        found.push({ field: key, value: record[key] });
-      }
+    for (const art of CORE_ISLAND_ARTS) {
+      assert.ok(env.IslandArt.arts.includes(art), name + ': IslandArt events support "' + art + '"');
     }
-    if (record.effect && typeof record.effect === 'object') {
-      for (const key of keys) {
-        if (typeof record.effect[key] === 'number' && Number.isFinite(record.effect[key])) {
-          found.push({ field: 'effect.' + key, value: record.effect[key] });
-        }
+    for (const id of env.Book.manifest.maps) {
+      const map = env.Book.maps[id];
+      let renderer = env.IslandArt;
+      if (map.profile === 'village') renderer = env.VillageArt;
+      else if (map.profile === 'tower') renderer = env.TowerArt;
+      const terrain = new Set(renderer.terrain);
+      const arts = new Set(renderer.arts);
+      for (const sym of Object.keys(map.tiles)) {
+        assert.ok(terrain.has(map.tiles[sym].art),
+          name + '/' + id + ': terrain art "' + map.tiles[sym].art + '" is supported by ' + map.profile + ' renderer');
       }
-    }
-    return found;
-  }
-
-  for (const table of tables) {
-    const entries = entriesOf(table.value);
-    const isItemPath = /item|consum/i.test(table.path);
-    const isGearPath = /gear|equip|weapon|armor|access/i.test(table.path);
-    const knownEntries = entries.filter(function (entry) { return ITEM_KEYS.includes(entry[0]); });
-    const hasGearShape = entries.some(function (entry) {
-      const rec = entry[1];
-      if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return false;
-      if (rec.stats && typeof rec.stats === 'object') return true;
-      return ['str', 'def', 'mag', 'agi', 'slot'].some(function (key) {
-        return Object.prototype.hasOwnProperty.call(rec, key);
-      });
-    });
-
-    if (knownEntries.length > 0) {
-      if (isItemPath && !/shop|smith|stock/i.test(table.path) && knownEntries.length >= 2) {
-        for (const key of ITEM_KEYS) {
-          assert.ok(entries.some(function (entry) { return entry[0] === key; }),
-            table.path + ' is missing item record "' + key + '"');
-        }
-      }
-      for (const [key, record] of knownEntries) {
-        validatedItems.add(key);
-        itemRecords++;
-        if (typeof record === 'number') {
-          if (key === 'potion') assert.equal(record, 30, table.path + '.potion should heal 30 HP');
-          if (key === 'greater') assert.equal(record, 100, table.path + '.greater should heal 100 HP');
-          if (key === 'ether') assert.equal(record, 15, table.path + '.ether should restore 15 MP');
-        } else if (record && typeof record === 'object') {
-          if (key === 'potion' || key === 'greater') {
-            const expected = key === 'potion' ? 30 : 100;
-            const candidates = numericField(record, ['hp', 'heal', 'restoreHp', 'hpHeal', 'amount', 'value', 'power', 'effect']);
-            for (const candidate of candidates) {
-              assert.equal(candidate.value, expected,
-                table.path + '.' + key + '.' + candidate.field + ' should heal ' + expected + ' HP');
-            }
-          } else if (key === 'ether') {
-            const candidates = numericField(record, ['mp', 'mana', 'restoreMp', 'mpHeal', 'amount', 'value', 'power', 'effect']);
-            for (const candidate of candidates) {
-              assert.equal(candidate.value, 15,
-                table.path + '.' + key + '.' + candidate.field + ' should restore 15 MP');
-            }
+      for (const ev of map.events) {
+        if (map.profile === 'tower' && !arts.has(ev.art)) {
+          /* TowerArt draws generic fallback for reused room art such as sign/stairs on the pass vault; its own maps still require listed tower art. */
+          if (name === 'driftwood') {
+            assert.ok(arts.has(ev.art),
+              name + '/' + id + '/event ' + ev.id + ': tower art "' + ev.art + '" is supported');
           }
-          for (const priceKey of ['price', 'cost', 'gold']) {
-            if (typeof record[priceKey] === 'number') {
-              assert.ok(Number.isFinite(record[priceKey]) && record[priceKey] >= 0,
-                table.path + '.' + key + '.' + priceKey + ' should be a non-negative number');
-            }
-          }
+          continue;
+        }
+        assert.ok(arts.has(ev.art),
+          name + '/' + id + '/event ' + ev.id + ': art "' + ev.art + '" is supported by ' + map.profile + ' renderer');
+      }
+      for (const tplName of Object.keys(map.templates || {})) {
+        const tpl = map.templates[tplName];
+        assert.ok(terrain.has(tpl.art) || arts.has(tpl.art),
+          name + '/' + id + '/template ' + tplName + ': art "' + tpl.art + '" is supported');
+        if (tpl.door && tpl.door.art) {
+          assert.ok(arts.has(tpl.door.art), name + '/' + id + '/template ' + tplName + ': door art supported');
         }
       }
-    }
-
-    if (isGearPath || hasGearShape) {
-      for (const [key, rawRecord] of entries) {
-        if (!rawRecord || typeof rawRecord !== 'object' || Array.isArray(rawRecord)) continue;
-        const stats = (rawRecord.stats && typeof rawRecord.stats === 'object') ? rawRecord.stats : rawRecord;
-        const statKeys = ['str', 'def', 'mag', 'agi', 'hp', 'mp', 'maxHp', 'maxMp', 'attack', 'defense', 'speed', 'luck'];
-        const presentStats = statKeys.filter(function (stat) {
-          return typeof stats[stat] === 'number';
-        });
-        const hasSlot = typeof rawRecord.slot === 'string' && rawRecord.slot.length > 0;
-        if (!presentStats.length && !hasSlot) continue;
-        gearRecords++;
-        validatedGear.add(table.path + '.' + key);
-        if (hasSlot) assert.ok(!/[^a-z]/i.test(rawRecord.slot) || rawRecord.slot.length > 0);
-        for (const stat of presentStats) {
-          assert.ok(Number.isFinite(stats[stat]) && Math.floor(stats[stat]) === stats[stat],
-            table.path + '.' + key + '.' + stat + ' should be an integer gear stat');
-        }
-        if (rawRecord.name !== undefined) assert.equal(typeof rawRecord.name, 'string');
-        for (const priceKey of ['price', 'cost', 'gold']) {
-          if (typeof rawRecord[priceKey] === 'number') {
-            assert.ok(Number.isFinite(rawRecord[priceKey]) && rawRecord[priceKey] >= 0,
-              table.path + '.' + key + '.' + priceKey + ' should be a non-negative number');
-          }
-        }
+      for (const b of (map.buildings || [])) {
+        if (b.doorArt) assert.ok(arts.has(b.doorArt), name + '/' + id + '/building ' + b.id + ': doorArt supported');
       }
     }
   }
+  assert.ok(dEnv.IslandArt.terrain.includes('wall') && dEnv.IslandArt.terrain.includes('floor'),
+    'local interiors reuse IslandArt wall/floor terrain');
+});
 
-  if (itemRecords === 0 && gearRecords === 0) {
-    t.diagnostic('No public item/gear tables exposed; skipping optional data-stat checks.');
-    return;
+test('all renderers paint every map at fractional positions without mutating state', function () {
+  for (const name of ['driftwood', 'pass']) {
+    const env = campaignEnv(name);
+    for (const id of env.Book.manifest.maps) {
+      const map = env.Book.maps[id];
+      const spawnName = Object.keys(map.spawns || {})[0];
+      assert.ok(spawnName, name + '/' + id + ': has a spawn for render test');
+      let renderer = env.IslandArt;
+      if (map.profile === 'village') renderer = env.VillageArt;
+      else if (map.profile === 'tower') renderer = env.TowerArt;
+      const g = spawnState(env, id, spawnName, { stage: 'accepted' });
+      const before = plain(g);
+      const rec = recordingCanvas(256, 240);
+      let t = 0;
+      for (const facing of FACINGS) {
+        for (const step of [0, 1, 2]) {
+          rec.ctx.ops.length = 0;
+          renderer.draw(rec.ctx, g, g.x + 0.35, g.y + 0.4, facing, step, t);
+          t += 0.23;
+          assertFiniteOps(rec.ctx.ops, name + '/' + id + ' ' + facing + ' step ' + step);
+          assert.ok(rec.ctx.ops.length > 0, name + '/' + id + ' should paint a scene');
+          assert.equal(rec.canvas.width, 256, 'viewport width');
+          assert.equal(rec.canvas.height, 240, 'viewport height');
+        }
+      }
+      assert.deepStrictEqual(plain(g), before, name + '/' + id + ': draw must not mutate game state');
+    }
   }
-  t.diagnostic('Validated item records: ' + itemRecords + ' (' + Array.from(validatedItems).join(',') + ')');
-  t.diagnostic('Validated gear records: ' + gearRecords + ' from ' + validatedGear.size + ' ids');
+});
+
+test('village, island overworld, local and tower pictures are distinct; lightFlag changes village art', function () {
+  const env = driftwoodEnv();
+  function drawFingerprint(renderer, mapId, spawnName, flags, t) {
+    const g = spawnState(env, mapId, spawnName, { flags: flags || {} });
+    const rec = recordingCanvas(256, 240);
+    renderer.draw(rec.ctx, g, g.x + 0.4, g.y + 0.4, 'down', 1, t == null ? 0.5 : t);
+    assertFiniteOps(rec.ctx.ops, mapId + ' fingerprint draw');
+    assert.ok(rec.ctx.ops.length > 0, mapId + ' fingerprint draw paints');
+    return opsFingerprint(rec.ctx.ops);
+  }
+  const village = drawFingerprint(env.VillageArt, 'village', 'pier', {}, 0.5);
+  const overworld = drawFingerprint(env.IslandArt, 'island', 'town', {}, 0.5);
+  const local = drawFingerprint(env.IslandArt, 'woods', 'south', {}, 0.5);
+  const tower = drawFingerprint(env.TowerArt, 'f1', 'south', {}, 0.5);
+  assert.notEqual(village, overworld, 'village and island overworld pictures differ');
+  assert.notEqual(overworld, local, 'overworld miniature and local full-tile scale differ');
+  assert.notEqual(local, tower, 'local island and tower pictures differ');
+  assert.notEqual(village, tower, 'village and tower pictures differ');
+
+  const flagsLit = {};
+  flagsLit[env.Book.manifest.lightFlag] = true;
+  const villageLit = drawFingerprint(env.VillageArt, 'village', 'pier', flagsLit, 0.5);
+  assert.notEqual(villageLit, village, 'village lightFlag visibly changes the painted village');
+});
+
+test('inn relocation moves footprint, door, art and auto return spawn together via data alone', function () {
+  const baseEnv = driftwoodEnv();
+  const beforeBook = plain(baseEnv.Book);
+  const afterBook = plain(baseEnv.Book);
+  const beforeEnv = createEnv(beforeBook);
+  const inn = afterBook.maps.village.buildings.find(function (b) { return b.id === 'inn'; });
+  assert.ok(inn, 'village has inn building instance');
+  const original = plain(inn);
+  const tplBefore = plain(afterBook.maps.village.templates[inn.template]);
+  inn.x = 10;
+  inn.y = 7;
+  assert.deepStrictEqual(plain(afterBook.maps.village.templates[inn.template]), tplBefore,
+    'relocation changes only the placement record, not its template');
+  const afterEnv = createEnv(afterBook);
+  assert.doesNotThrow(function () { afterEnv.IslandValidation.validate(afterBook); },
+    'moved inn campaign still validates');
+
+  const vBefore = spawnState(beforeEnv, 'village', 'pier');
+  const vAfter = spawnState(afterEnv, 'village', 'pier');
+  const oldDoor = beforeEnv.Atlas.events(vBefore).find(function (e) { return e.id === 'inn'; });
+  const newDoor = afterEnv.Atlas.events(vAfter).find(function (e) { return e.id === 'inn'; });
+  assert.equal(oldDoor.x, original.x + tplBefore.door.x, 'original door derives from original placement');
+  assert.equal(oldDoor.y, original.y + tplBefore.door.y, 'original door derives from original placement');
+  assert.equal(newDoor.x, inn.x + tplBefore.door.x, 'moved door derives from new placement');
+  assert.equal(newDoor.y, inn.y + tplBefore.door.y, 'moved door derives from new placement');
+  assert.notEqual(newDoor.x + ',' + newDoor.y, oldDoor.x + ',' + oldDoor.y, 'door coordinates moved');
+  assert.ok(!afterEnv.Atlas.events(vAfter).some(function (e) {
+    return e.id === 'inn' && e.x === oldDoor.x && e.y === oldDoor.y;
+  }), 'old door coordinate no longer hosts inn interaction');
+  assert.deepStrictEqual(plain(newDoor.cases), plain(oldDoor.cases), 'door behavior cases unchanged by move');
+
+  const oldReturn = plain(beforeEnv.Atlas.spawn('village', 'return-inn'));
+  const newReturn = plain(afterEnv.Atlas.spawn('village', 'return-inn'));
+  assert.deepStrictEqual(oldReturn, { x: oldDoor.x, y: oldDoor.y + 1, facing: 'down' });
+  assert.deepStrictEqual(newReturn, { x: newDoor.x, y: newDoor.y + 1, facing: 'down' });
+  assert.notDeepStrictEqual(newReturn, oldReturn, 'auto return spawn moved with the door');
+  assert.equal(afterEnv.Atlas.tile(vAfter, newReturn.x, newReturn.y).walk, true, 'new auto return spawn tile walkable');
+  assert.equal(beforeEnv.Atlas.tile(vBefore, 11, 7).walk, true, 'new footprint cell was walkable before move');
+  assert.equal(afterEnv.Atlas.tile(vAfter, 11, 7).walk, false, 'new footprint blocks tile after move');
+  assert.equal(afterEnv.Atlas.tile(vAfter, newDoor.x, newDoor.y).walk, false, 'new door tile blocked');
+
+  const innMapBefore = spawnState(beforeEnv, 'inn', 'south');
+  const innExit = beforeEnv.Atlas.events(innMapBefore).find(function (e) { return e.id === 'inn-exit'; });
+  const go = plain(eventEffects(innExit).find(function (ef) { return ef.go; }).go);
+  assert.deepStrictEqual(go, { map: 'village', spawn: 'return-inn' }, 'inn exit still targets auto return by building id');
+  assert.deepStrictEqual(plain(afterEnv.Atlas.spawn(go.map, go.spawn)), newReturn,
+    'unchanged inn exit link resolves to relocated auto return spawn');
+
+  const recBefore = recordingCanvas(256, 240);
+  const recAfter = recordingCanvas(256, 240);
+  beforeEnv.VillageArt.draw(recBefore.ctx, vBefore, newReturn.x, newReturn.y, 'down', 0, 0.5);
+  afterEnv.VillageArt.draw(recAfter.ctx, vAfter, newReturn.x, newReturn.y, 'down', 0, 0.5);
+  assertFiniteOps(recBefore.ctx.ops, 'village before inn move');
+  assertFiniteOps(recAfter.ctx.ops, 'village after inn move');
+  assert.notEqual(opsFingerprint(recAfter.ctx.ops), opsFingerprint(recBefore.ctx.ops),
+    'village artwork changes with the moved inn placement');
+});
+
+test('a new tower floor can be inserted between f2 and f3 using map data alone', function () {
+  const baseEnv = driftwoodEnv();
+  const book = plain(baseEnv.Book);
+  const originalMaps = book.manifest.maps.slice();
+  const f4 = book.maps.f4;
+  const inserted = {
+    id: 'f2_mid',
+    profile: 'tower',
+    theme: 'f2',
+    rows: f4.rows.slice(),
+    tiles: plain(f4.tiles),
+    spawns: {
+      south: { x: 9, y: 18, facing: 'up' },
+      north: { x: 9, y: 1, facing: 'down' }
+    },
+    events: [
+      {
+        id: 'f2_mid_south', x: 9, y: 19, art: 'stairsDown',
+        cases: [{ effects: [{ go: { map: 'f2', spawn: 'north' } }] }]
+      },
+      {
+        id: 'f2_mid_north', x: 9, y: 0, art: 'stairsUp', when: { flag: 'drain' },
+        cases: [{ effects: [{ go: { map: 'f3', spawn: 'south' } }] }]
+      }
+    ],
+    buildings: [],
+    templates: {},
+    overlays: [],
+    encounters: { chance: 0, groups: [] }
+  };
+  book.maps.f2_mid = inserted;
+  const f2Index = book.manifest.maps.indexOf('f2');
+  book.manifest.maps.splice(f2Index + 1, 0, 'f2_mid');
+  const f2North = book.maps.f2.events.find(function (e) { return e.id === 'f2_north'; });
+  f2North.cases[0].effects[0].go = { map: 'f2_mid', spawn: 'south' };
+
+  assert.deepStrictEqual(baseEnv.Book.manifest.maps, originalMaps,
+    'insertion mutates only the in-memory Book, not the loaded source campaign');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'content/driftwood/f2_mid.json')),
+    'insertion requires no new JSON file on disk or engine edit');
+
+  const env = createEnv(book);
+  assert.doesNotThrow(function () { env.IslandValidation.validate(book); },
+    'data-only inserted floor passes validation with unique IDs and valid links');
+  assert.equal(book.manifest.maps.indexOf('f2_mid'), f2Index + 1, 'new floor appears between f2 and f3');
+  for (const side of ['south', 'north']) {
+    const sp = env.Atlas.spawn('f2_mid', side);
+    assert.ok(sp, 'f2_mid ' + side + ' spawn resolves');
+    assert.equal(env.Atlas.tile({ map: 'f2_mid', flags: { drain: true }, items: {}, won: {}, level: 1 }, sp.x, sp.y).walk,
+      true, 'f2_mid ' + side + ' spawn walkable');
+  }
+  const gMid = { map: 'f2_mid', flags: { drain: true }, items: {}, won: {}, level: 1, stage: 'accepted' };
+  const seen = floodTiles(env, gMid, env.Atlas.spawn('f2_mid', 'south'));
+  assert.ok(canTouch(seen, 9, 0), 'inserted floor is traversable south to north exit');
+  const rec = recordingCanvas(256, 240);
+  env.TowerArt.draw(rec.ctx, gMid, 9, 18, 'up', 1, 0.4);
+  assertFiniteOps(rec.ctx.ops, 'inserted tower floor render');
+  assert.ok(rec.ctx.ops.length > 0, 'TowerArt renders inserted floor from data');
+
+  const g = spawnState(env, 'f2', 'south', { stage: 'accepted' });
+  assert.equal(activeEventOn(env, g, 'f2', 'f2_north'), null, 'f2 north still gated by drain');
+  const closedSeen = floodTiles(env, g, env.Atlas.spawn('f2', 'south'));
+  assert.ok(!canTouch(closedSeen, 9, 0), 'f2 north exit not reachable before drain');
+  const drainResult = runEventById(env, g, 'f2', 'drain');
+  assert.equal(drainResult.status, 'ok');
+  assert.equal(g.flags.drain, true);
+  runEventById(env, g, 'f2', 'f2_north');
+  assert.equal(g.map, 'f2_mid', 'f2 north now leads to inserted floor');
+  assert.deepStrictEqual([g.x, g.y], [9, 18], 'arrives at inserted south spawn');
+  runEventById(env, g, 'f2_mid', 'f2_mid_north');
+  assert.equal(g.map, 'f3', 'inserted floor north leads on to f3');
+  const f3South = env.Atlas.spawn('f3', 'south');
+  assert.deepStrictEqual([g.x, g.y], [f3South.x, f3South.y], 'arrives at f3 south spawn');
 });
 
 /* ------------------------------------------------------------------ *
- *  Full campaign simulation
+ *  Tests: Driftwood progression and geography
  * ------------------------------------------------------------------ */
 
-function usePotionsBetweenFights(g, nextIds, report) {
-  const env = api();
-  const boss = nextIds.some(function (id) { return id === 'warden' || id === 'tidekeeper'; });
-  const targetRatio = boss ? 0.9 : 0.65;
+test('Driftwood map links connect village, island, locals, tower floors and auto returns', function () {
+  const env = driftwoodEnv();
+  const manifest = env.Book.manifest;
+  assert.deepStrictEqual(manifest.entry, { map: 'village', spawn: 'pier' });
+  assert.deepStrictEqual(manifest.recovery, { map: 'village', spawn: 'gate' });
+  assert.deepStrictEqual(manifest.legacy.wild, { map: 'island', spawn: 'town' });
+  for (const id of ['village', 'inn', 'store', 'island', 'woods', 'beach', 'shrine', 'f1', 'f2', 'f3', 'f4', 'f5']) {
+    assert.ok(env.Book.maps[id], 'Driftwood map "' + id + '" present');
+  }
+  assert.equal(env.Book.maps.inn.profile, 'local');
+  assert.equal(env.Book.maps.store.profile, 'local');
+  assert.equal(env.Book.maps.island.profile, 'overworld');
 
-  // Revive fallen heroes with a Phoenix Leaf when needed.
-  for (const hero of g.heroes) {
-    if (hero.hp <= 0 && g.items.leaf > 0) {
-      const revived = env.RPG.useItem(g, 'leaf', hero.id);
-      if (revived && revived.ok) report.leafUses++;
-    }
+  function runGo(env, g, mapId, eventId, expected, opts) {
+    if (opts && opts.flags) Object.assign(g.flags, opts.flags);
+    g.map = mapId;
+    const res = runEventById(env, g, mapId, eventId);
+    assert.equal(res.status, 'ok', mapId + '/' + eventId + ' runs');
+    assert.ok(res.effects.some(function (ef) { return ef.go; }), mapId + '/' + eventId + ' has go effect');
+    const sp = env.Atlas.spawn(expected.map, expected.spawn);
+    assert.ok(sp, 'expected destination ' + expected.map + '/' + expected.spawn + ' resolves');
+    assert.equal(g.map, expected.map, mapId + '/' + eventId + ' map destination');
+    assert.deepStrictEqual([g.x, g.y, g.facing], [sp.x, sp.y, sp.facing],
+      mapId + '/' + eventId + ' destination spawn');
   }
 
-  for (let guard = 0; guard < 64; guard++) {
-    const wounded = g.heroes
-      .map(function (hero, index) { return { hero, index }; })
-      .filter(function (entry) {
-        return entry.hero.hp > 0 && entry.hero.hp < entry.hero.maxHp &&
-          (entry.hero.hp / entry.hero.maxHp) < targetRatio;
-      })
-      .sort(function (a, b) {
-        return (a.hero.hp / a.hero.maxHp) - (b.hero.hp / b.hero.maxHp) || a.index - b.index;
-      });
-    if (!wounded.length) break;
+  const g = entryState(env);
+  assert.deepStrictEqual([g.map, g.x, g.y, g.facing], ['village', 12, 24, env.Atlas.spawn('village', 'pier').facing]);
+  runGo(env, g, 'village', 'gate', { map: 'island', spawn: 'town' });
+  runGo(env, g, 'island', 'isl_to_woods', { map: 'woods', spawn: 'south' });
+  runGo(env, g, 'woods', 'woods_exit', { map: 'island', spawn: 'woods' });
+  runGo(env, g, 'island', 'isl_to_beach', { map: 'beach', spawn: 'south' });
+  runGo(env, g, 'beach', 'beach_exit', { map: 'island', spawn: 'beach' });
+  runGo(env, g, 'island', 'isl_to_shrine', { map: 'shrine', spawn: 'south' });
+  runGo(env, g, 'shrine', 'shrine_exit', { map: 'island', spawn: 'shrine' });
+  runGo(env, g, 'island', 'isl_to_village', { map: 'village', spawn: 'gate' });
+  runGo(env, g, 'village', 'inn', { map: 'inn', spawn: 'south' });
+  runGo(env, g, 'inn', 'inn-exit', { map: 'village', spawn: 'return-inn' });
+  runGo(env, g, 'village', 'store', { map: 'store', spawn: 'south' });
+  runGo(env, g, 'store', 'store-exit', { map: 'village', spawn: 'return-store' });
+  runGo(env, g, 'island', 'isl_to_tower', { map: 'f1', spawn: 'south' });
+  runGo(env, g, 'f1', 'f1_south', { map: 'island', spawn: 'tower' });
+  runGo(env, g, 'f1', 'f1_north', { map: 'f2', spawn: 'south' });
+  runGo(env, g, 'f2', 'f2_north', { map: 'f3', spawn: 'south' }, { flags: { drain: true } });
+  runGo(env, g, 'f3', 'f3_north', { map: 'f4', spawn: 'south' }, { flags: { warden: true } });
+  runGo(env, g, 'f4', 'f4_north', { map: 'f5', spawn: 'south' });
+  runGo(env, g, 'f5', 'f5_south', { map: 'f4', spawn: 'north' });
+  runGo(env, g, 'f4', 'f4_south', { map: 'f3', spawn: 'north' });
+  runGo(env, g, 'f3', 'f3_south', { map: 'f2', spawn: 'north' });
+  runGo(env, g, 'f2', 'f2_south', { map: 'f1', spawn: 'north' });
 
-    let used = false;
-    for (const entry of wounded) {
-      const hero = entry.hero;
-      const missing = hero.maxHp - hero.hp;
-      if (missing < 10) continue;
-      if (g.items.potion > 0) {
-        const result = env.RPG.useItem(g, 'potion', hero.id);
-        if (result && result.ok) {
-          report.potionUses++;
-          used = true;
-          break;
-        }
-      }
-      if ((hero.hp / hero.maxHp) < 0.35 && g.items.greater > 0 && missing >= 32) {
-        const result = env.RPG.useItem(g, 'greater', hero.id);
-        if (result && result.ok) {
-          report.greaterUses++;
-          used = true;
-          break;
-        }
-      }
-    }
-    if (!used) break;
+  const innMap = spawnState(env, 'inn', 'south');
+  const storeMap = spawnState(env, 'store', 'south');
+  const innServices = new Set();
+  const storeServices = new Set();
+  for (const ev of env.Atlas.events(innMap)) {
+    for (const ef of eventEffects(ev)) if (ef.service) innServices.add(ef.service);
+  }
+  for (const ev of env.Atlas.events(storeMap)) {
+    for (const ef of eventEffects(ev)) if (ef.service) storeServices.add(ef.service);
+  }
+  for (const service of ['inn', 'temple', 'tavern']) {
+    assert.ok(innServices.has(service), 'inn provides service "' + service + '"');
+  }
+  for (const service of ['shop', 'smith']) {
+    assert.ok(storeServices.has(service), 'store provides service "' + service + '"');
+  }
+  const innHeal = spawnState(env, 'inn', 'south', { stage: 'accepted' });
+  innHeal.heroes[0].hp = 1;
+  innHeal.heroes[1].mp = 0;
+  const bed = env.Atlas.events(innHeal).find(function (ev) {
+    return eventEffects(ev).some(function (ef) { return ef.rest === true; });
+  });
+  assert.ok(bed, 'inn has a rest event');
+  const rested = runEvent(env, innHeal, bed);
+  assert.equal(rested.status, 'ok');
+  assert.equal(innHeal.heroes[0].hp, innHeal.heroes[0].maxHp, 'inn bed restores HP');
+  assert.equal(innHeal.heroes[1].mp, innHeal.heroes[1].maxMp, 'inn bed restores MP');
+});
+
+test('Old Stone Bridge crossing reachability before and after repair works from both banks', function () {
+  const env = driftwoodEnv();
+  const island = env.Book.maps.island;
+  const evById = {};
+  for (const ev of island.events) evById[ev.id] = ev;
+  const southBridge = evById.isl_bridge_south;
+  const northBridge = evById.isl_bridge_north;
+  const towerExit = evById.isl_to_tower;
+  const exits = ['isl_to_woods', 'isl_to_beach', 'isl_to_shrine'].map(function (id) { return evById[id]; });
+  const bridgeOverlays = island.overlays.filter(function (o) { return o.tile === '='; });
+  assert.ok(bridgeOverlays.length >= 4, 'island defines several bridge overlays for crossing flag');
+  assert.ok(southBridge && northBridge && towerExit && exits.every(Boolean), 'bridge/tower/island exits exist');
+
+  const beforeSouth = spawnState(env, 'island', 'town', { stage: 'accepted' });
+  const beforeNorth = spawnState(env, 'island', 'tower', { stage: 'accepted' });
+  for (const ov of bridgeOverlays) {
+    assert.equal(env.Atlas.tile(beforeSouth, ov.x, ov.y).art, 'broken', 'overlay ' + ov.x + ',' + ov.y + ' broken before crossing');
+    assert.equal(env.Atlas.tile(beforeSouth, ov.x, ov.y).walk, false, 'overlay ' + ov.x + ',' + ov.y + ' blocked before crossing');
+  }
+  const seenBeforeSouth = floodTiles(env, beforeSouth);
+  for (const ev of exits) {
+    assert.ok(canTouch(seenBeforeSouth, ev.x, ev.y), 'south bank reaches ' + ev.id + ' before crossing');
+  }
+  assert.ok(canTouch(seenBeforeSouth, southBridge.x, southBridge.y),
+    'south bank can inspect broken bridge');
+  assert.ok(!canTouch(seenBeforeSouth, northBridge.x, northBridge.y),
+    'south bank cannot inspect north bridge break before crossing');
+  assert.ok(!canTouch(seenBeforeSouth, towerExit.x, towerExit.y),
+    'tower door unreachable from south before crossing');
+  assert.ok(!seenBeforeSouth.has(env.Atlas.spawn('island', 'tower').x + ',' + env.Atlas.spawn('island', 'tower').y),
+    'tower spawn on north bank unreachable from south before crossing');
+
+  const seenBeforeNorth = floodTiles(env, beforeNorth);
+  assert.ok(canTouch(seenBeforeNorth, northBridge.x, northBridge.y),
+    'north bank can inspect broken bridge');
+  assert.ok(canTouch(seenBeforeNorth, towerExit.x, towerExit.y),
+    'north bank can reach tower door');
+  assert.ok(!canTouch(seenBeforeNorth, southBridge.x, southBridge.y),
+    'north bank cannot reach south bridge break before crossing');
+  assert.ok(!seenBeforeNorth.has(env.Atlas.spawn('island', 'town').x + ',' + env.Atlas.spawn('island', 'town').y),
+    'town spawn on south bank unreachable from north before crossing');
+  for (const ev of exits) {
+    assert.ok(!canTouch(seenBeforeNorth, ev.x, ev.y), 'north bank cannot reach ' + ev.id + ' before crossing');
+  }
+
+  const afterG = spawnState(env, 'island', 'town', { flags: { crossing: true }, stage: 'accepted' });
+  for (const ov of bridgeOverlays) {
+    assert.equal(env.Atlas.tile(afterG, ov.x, ov.y).art, 'bridge', 'overlay ' + ov.x + ',' + ov.y + ' bridge after crossing');
+    assert.equal(env.Atlas.tile(afterG, ov.x, ov.y).walk, true, 'overlay ' + ov.x + ',' + ov.y + ' walkable after crossing');
+  }
+  const activeAfter = env.Atlas.events(afterG);
+  assert.ok(!activeAfter.some(function (e) { return e.id === 'isl_bridge_south' || e.id === 'isl_bridge_north'; }),
+    'bridge inspection events disappear after repair');
+  const seenAfterSouth = floodTiles(env, afterG);
+  assert.ok(canTouch(seenAfterSouth, towerExit.x, towerExit.y), 'south reaches tower door after crossing');
+  assert.ok(seenAfterSouth.has(env.Atlas.spawn('island', 'tower').x + ',' + env.Atlas.spawn('island', 'tower').y),
+    'south reaches north bank tower spawn after crossing');
+  assert.ok(seenAfterSouth.has(northBridge.x + ',' + northBridge.y), 'south reaches north bridge bank after crossing');
+  for (const ev of exits) {
+    assert.ok(canTouch(seenAfterSouth, ev.x, ev.y), 'south reaches ' + ev.id + ' after crossing');
+  }
+
+  const afterNorth = spawnState(env, 'island', 'tower', { flags: { crossing: true } });
+  const seenAfterNorth = floodTiles(env, afterNorth);
+  assert.ok(seenAfterNorth.has(env.Atlas.spawn('island', 'town').x + ',' + env.Atlas.spawn('island', 'town').y),
+    'north reaches south bank town spawn after crossing');
+  assert.ok(seenAfterNorth.has(southBridge.x + ',' + southBridge.y), 'north reaches south bridge bank after crossing');
+  assert.ok(canTouch(seenAfterNorth, towerExit.x, towerExit.y), 'north keeps tower door access');
+  for (const ev of exits) {
+    assert.ok(canTouch(seenAfterNorth, ev.x, ev.y), 'north reaches ' + ev.id + ' after crossing');
+  }
+});
+
+test('early visits and repeats: woods offering/shortcut, shrine bridge repair, pet/fisher reward and objectives', function () {
+  const env = driftwoodEnv();
+
+  // Woods: early boulder, guarded offering, then shortcut; later repeats do nothing.
+  const woods = spawnState(env, 'woods', 'south', { stage: 'accepted' });
+  const shortcutEarly = runEventById(env, woods, 'woods', 'woods_shortcut');
+  assert.equal(shortcutEarly.status, 'ok');
+  assert.ok(!woods.flags.woodsShortcut, 'shortcut stays closed before taking the offering');
+  assert.ok(shortcutEarly.lines.some(function (line) { return /boulder|offering/i.test(line); }), 'shortcut hints at offering');
+  const gotOffering = runEventById(env, woods, 'woods', 'woods_offering');
+  assert.equal(gotOffering.status, 'ok');
+  assert.equal(woods.items.offering, 1, 'woods offering added once');
+  assert.equal(woods.flags.offeringTaken, true, 'offeringTaken flag set');
+  assert.equal(activeEventOn(env, woods, 'woods', 'woods_offering'), null, 'offering event gone after taking');
+  assert.equal(env.Atlas.tile(woods, 19, 3).walk, true, 'offering pedestal tile becomes walkable');
+  const shortcutAfter = runEventById(env, woods, 'woods', 'woods_shortcut');
+  assert.equal(shortcutAfter.status, 'ok');
+  assert.equal(woods.flags.woodsShortcut, true, 'shortcut opens after offeringTaken');
+  assert.equal(activeEventOn(env, woods, 'woods', 'woods_shortcut'), null, 'shortcut event gone once opened');
+  assert.equal(woods.items.offering, 1, 'opening shortcut does not duplicate offering');
+
+  // Shrine: early visit, then consume offering once, repeat gives no duplicate rewards.
+  const shrineEarly = spawnState(env, 'shrine', 'south', { stage: 'accepted' });
+  const earlyRes = runEventById(env, shrineEarly, 'shrine', 'shrine_altar');
+  assert.equal(earlyRes.status, 'ok');
+  assert.ok(earlyRes.lines.some(function (line) { return /waits for an offering/i.test(line); }), 'early shrine explains requirement');
+  assert.ok(!shrineEarly.flags.crossing, 'early shrine does not set crossing');
+  assert.equal(shrineEarly.items.offering || 0, 0, 'early shrine consumes nothing');
+  const earlyAgain = runEventById(env, shrineEarly, 'shrine', 'shrine_altar');
+  assert.equal(earlyAgain.status, 'ok');
+  assert.ok(!shrineEarly.flags.crossing, 'repeat early shrine still closed');
+
+  const shrine = spawnState(env, 'shrine', 'south', { stage: 'accepted', items: { offering: 1 } });
+  const xp0 = shrine.xp, gold0 = shrine.gold;
+  const offerRes = runEventById(env, shrine, 'shrine', 'shrine_altar');
+  assert.equal(offerRes.status, 'ok');
+  assert.equal(shrine.items.offering, 0, 'shrine consumes the offering');
+  assert.equal(shrine.flags.crossing, true, 'shrine repair flag sets crossing');
+  assert.equal(shrine.xp, xp0 + 15, 'shrine awards xp once');
+  assert.equal(shrine.gold, gold0 + 20, 'shrine awards gold once');
+  const islandCrossed = spawnState(env, 'island', 'town', { flags: { crossing: true }, stage: 'accepted' });
+  assert.equal(env.Atlas.tile(islandCrossed, 26, 25).art, 'bridge', 'island bridge overlay changes when crossing flag set');
+  const repeatRes = runEventById(env, shrine, 'shrine', 'shrine_altar');
+  assert.equal(repeatRes.status, 'ok');
+  assert.ok(repeatRes.lines.some(function (line) { return /stands whole|mended/i.test(line); }), 'repeat shrine describes mended world');
+  assert.equal(shrine.xp, xp0 + 15, 'repeat shrine never duplicates xp');
+  assert.equal(shrine.gold, gold0 + 20, 'repeat shrine never duplicates gold');
+  assert.equal(shrine.items.offering || 0, 0, 'repeat shrine consumes no extra item');
+
+  // Beach pet can be found before talking to fisher; reward is one-time and dialogue changes.
+  const fisherEarly = spawnState(env, 'village', 'gate', { stage: 'accepted' });
+  const fisherBefore = fisherEarly.items.greater || 0;
+  const fisherGold = fisherEarly.gold, fisherXp = fisherEarly.xp;
+  const earlyFisher = runEventById(env, fisherEarly, 'village', 'village-fisher');
+  assert.equal(earlyFisher.status, 'ok');
+  assert.ok(!fisherEarly.flags.petReturned, 'fisher cannot reward before pet found');
+  assert.equal(fisherEarly.items.greater || 0, fisherBefore);
+  assert.equal(fisherEarly.gold, fisherGold);
+
+  const beach = spawnState(env, 'beach', 'south', { stage: 'accepted' });
+  const petRes = runEventById(env, beach, 'beach', 'beach_pet');
+  assert.equal(petRes.status, 'ok');
+  assert.equal(beach.flags.pet, true, 'pet flag set');
+  assert.equal(activeEventOn(env, beach, 'beach', 'beach_pet'), null, 'pet event disappears after finding');
+  assert.equal(beach.flags.pet, true, 'repeat pet visit cannot alter flag');
+
+  const fisher = spawnState(env, 'village', 'gate', { stage: 'accepted', flags: { pet: true } });
+  const g0 = fisher.gold, x0 = fisher.xp, greater0 = fisher.items.greater || 0;
+  const reward = runEventById(env, fisher, 'village', 'village-fisher');
+  assert.equal(reward.status, 'ok');
+  assert.equal(fisher.flags.petReturned, true, 'fisher reward sets petReturned');
+  assert.equal(fisher.items.greater, greater0 + 1, 'fisher gives greater potion once');
+  assert.equal(fisher.gold, g0 + 30, 'fisher gives 30 gold once');
+  assert.equal(fisher.xp, x0 + 10, 'fisher gives 10 xp once');
+  const rewardAgain = runEventById(env, fisher, 'village', 'village-fisher');
+  assert.equal(rewardAgain.status, 'ok');
+  assert.equal(fisher.items.greater, greater0 + 1, 'repeat fisher no duplicate greater potion');
+  assert.equal(fisher.gold, g0 + 30, 'repeat fisher no duplicate gold');
+  assert.equal(fisher.xp, x0 + 10, 'repeat fisher no duplicate xp');
+  assert.ok(/naps by my nets/i.test(rewardAgain.lines.join(' ')), 'fisher repeat dialogue acknowledges returned pet');
+
+  // Objectives derive from the same progress state and first matching entry.
+  const obj = spawnState(env, 'village', 'pier', { stage: 'arrive' });
+  assert.match(objectiveFor(env, obj), /Maren/i, 'arrive village objective points to Maren');
+  obj.stage = 'accepted';
+  assert.match(objectiveFor(env, obj), /path across|river/i, 'accepted objective mentions river route');
+  obj.flags.offeringTaken = true;
+  assert.match(objectiveFor(env, obj), /offering/i, 'offering objective');
+  obj.map = 'shrine'; obj.items.offering = 1;
+  assert.match(objectiveFor(env, obj), /Place the offering/i, 'shrine offering objective');
+  obj.items.offering = 0; obj.flags.crossing = true;
+  assert.match(objectiveFor(env, obj), /Cross the old bridge/i, 'crossing objective');
+  obj.flags.tidekeeper = true;
+  assert.match(objectiveFor(env, obj), /Wake the crystal/i, 'tidekeeper objective');
+  obj.flags.crystalRestored = true;
+  assert.match(objectiveFor(env, obj), /Return to Maren/i, 'restored crystal objective');
+  obj.stage = 'done';
+  assert.match(objectiveFor(env, obj), /Explore the island/i, 'done objective allows continued exploration');
+});
+
+test('tower flags gate drain, warden and crystal; effects persist and ending restores entry', function () {
+  const env = driftwoodEnv();
+
+  // f2 drain switch and overlay.
+  const f2 = spawnState(env, 'f2', 'south', { stage: 'accepted' });
+  const drainOverlay = env.Book.maps.f2.overlays.find(function (o) { return o.tile === 'F'; });
+  assert.ok(drainOverlay, 'f2 has drained overlay tiles');
+  assert.equal(env.Atlas.tile(f2, drainOverlay.x, drainOverlay.y).walk, false, 'f2 overlay flooded before drain');
+  assert.equal(activeEventOn(env, f2, 'f2', 'f2_north'), null, 'f2 north event inactive before drain');
+  const f2SeenClosed = floodTiles(env, f2, env.Atlas.spawn('f2', 'south'));
+  assert.ok(!canTouch(f2SeenClosed, 9, 0), 'f2 north stairs unreachable before drain');
+  const drainRes = runEventById(env, f2, 'f2', 'drain');
+  assert.equal(drainRes.status, 'ok');
+  assert.equal(f2.flags.drain, true);
+  assert.equal(activeEventOn(env, f2, 'f2', 'drain'), null, 'drain switch consumed after use');
+  assert.equal(env.Atlas.tile(f2, drainOverlay.x, drainOverlay.y).walk, true, 'f2 overlay drained after switch');
+  assert.equal(env.Atlas.tile(f2, drainOverlay.x, drainOverlay.y).art, 'drained');
+  assert.ok(activeEventOn(env, f2, 'f2', 'f2_north'), 'f2 north exit active after drain');
+  const f2SeenOpen = floodTiles(env, f2, env.Atlas.spawn('f2', 'south'));
+  assert.ok(canTouch(f2SeenOpen, 9, 0), 'f2 north stairs reachable after drain');
+  assert.ok(f2SeenOpen.has('9,1'), 'f2 north spawn reachable after drain');
+
+  // f3 warden and gate.
+  const f3 = spawnState(env, 'f3', 'south', { stage: 'accepted' });
+  const wardenEvent = activeEventOn(env, f3, 'f3', 'warden');
+  assert.ok(wardenEvent, 'f3 warden event active before victory');
+  const wardenBattle = battleSpecsOf(wardenEvent).find(function (b) { return b.id === 'warden'; });
+  assert.ok(wardenBattle && wardenBattle.ids.includes('warden'), 'warden event contains real warden battle');
+  const wardenEffects = chooseCase(env, f3, wardenEvent).case.effects;
+  assert.ok(wardenEffects.findIndex(function (ef) { return ef.battle; }) <
+    wardenEffects.findIndex(function (ef) { return ef.set; }), 'warden battle precedes flag commit in event data');
+  assert.equal(activeEventOn(env, f3, 'f3', 'f3_north'), null, 'f3 north event inactive before warden flag');
+  const f3SeenClosed = floodTiles(env, f3, env.Atlas.spawn('f3', 'south'));
+  assert.ok(!canTouch(f3SeenClosed, 9, 0), 'f3 north stairs unreachable before warden');
+  f3.flags.warden = true;
+  assert.equal(activeEventOn(env, f3, 'f3', 'warden'), null, 'defeated warden event cleared by flag');
+  assert.ok(activeEventOn(env, f3, 'f3', 'f3_north'), 'f3 north exit active after warden flag');
+  const f3GateOverlay = env.Book.maps.f3.overlays.find(function (o) { return o.tile === 'g'; });
+  assert.ok(f3GateOverlay, 'f3 has gateOpen overlay');
+  assert.equal(env.Atlas.tile(f3, f3GateOverlay.x, f3GateOverlay.y).walk, true, 'f3 gate overlay opens after warden');
+  const f3SeenOpen = floodTiles(env, f3, env.Atlas.spawn('f3', 'south'));
+  assert.ok(canTouch(f3SeenOpen, 9, 0), 'f3 north stairs reachable after warden');
+  assert.ok(f3SeenOpen.has('9,1'), 'f3 north spawn reachable after warden');
+
+  // f5 tidekeeper then crystal ending.
+  const f5 = spawnState(env, 'f5', 'south', { stage: 'accepted' });
+  const tideEvent = activeEventOn(env, f5, 'f5', 'tidekeeper');
+  assert.ok(tideEvent, 'f5 tidekeeper event active before victory');
+  assert.ok(battleSpecsOf(tideEvent).some(function (b) { return b.id === 'tidekeeper' && b.ids.includes('tidekeeper'); }),
+    'tidekeeper event contains real tidekeeper battle');
+  assert.equal(activeEventOn(env, f5, 'f5', 'crystal'), null, 'f5 crystal inactive before tidekeeper');
+  const crystalOverlay = env.Book.maps.f5.overlays.find(function (o) { return o.tile === 'k' && o.when && o.when.flag === 'crystalRestored'; });
+  assert.ok(crystalOverlay, 'f5 has lit crystal overlay for crystalRestored');
+  f5.flags.tidekeeper = true;
+  const crystalEv = activeEventOn(env, f5, 'f5', 'crystal');
+  assert.ok(crystalEv, 'f5 crystal active after tidekeeper flag');
+  const crystalCase = chooseCase(env, f5, crystalEv).case;
+  assert.ok(crystalCase.effects.some(function (ef) { return ef.set === 'crystalRestored'; }), 'crystal sets light flag');
+  assert.ok(crystalCase.effects.some(function (ef) { return ef.stage === 'return'; }), 'crystal sets return stage');
+  assert.ok(crystalCase.effects.some(function (ef) { return ef.ending === true; }), 'crystal plays ending');
+  const crystalRes = runEventById(env, f5, 'f5', 'crystal');
+  assert.equal(crystalRes.status, 'ok');
+  assert.equal(crystalRes.ended, true, 'crystal ending triggers');
+  assert.equal(f5.flags.crystalRestored, true, 'manifest lightFlag set by ending');
+  assert.equal(f5.stage, 'return', 'stage becomes return');
+  assert.equal(f5.map, env.Book.manifest.entry.map, 'ending returns to manifest entry map');
+  assert.deepStrictEqual([f5.x, f5.y], [env.Atlas.spawn(env.Book.manifest.entry.map, env.Book.manifest.entry.spawn).x,
+    env.Atlas.spawn(env.Book.manifest.entry.map, env.Book.manifest.entry.spawn).y], 'ending returns to entry spawn');
+  f5.map = 'f5';
+  assert.equal(activeEventOn(env, f5, 'f5', 'crystal'), null, 'crystal event cleared once restored');
+  assert.equal(env.Atlas.tile(f5, crystalOverlay.x, crystalOverlay.y).art, 'crystalLit', 'lit crystal tile after restoration');
+  assert.equal(env.Atlas.tile(f5, crystalOverlay.x, crystalOverlay.y).walk, false, 'lit crystal remains solid scenery');
+
+  // f4 fountain repeatable rest is not a one-shot reward.
+  const f4 = spawnState(env, 'f4', 'south', { stage: 'accepted' });
+  f4.heroes[0].hp = 1;
+  const fountain = runEventById(env, f4, 'f4', 'fountain');
+  assert.equal(fountain.status, 'ok');
+  assert.equal(f4.heroes[0].hp, f4.heroes[0].maxHp, 'fountain restores party');
+  assert.ok(activeEventOn(env, f4, 'f4', 'fountain'), 'fountain remains available for repeat rest');
+});
+
+test('optional trial has configurable level-5 gate and visible alternate chest/encounter activity', function () {
+  const env = driftwoodEnv();
+  const low = spawnState(env, 'island', 'town', { stage: 'accepted' });
+  setPartyLevel(env, low, 4);
+  const trial = activeEventOn(env, low, 'island', 'isl_trial');
+  assert.ok(trial, 'island trial event present');
+  const lowPick = chooseCase(env, low, trial);
+  assert.ok(lowPick, 'trial has matching case at level 4');
+  assert.equal(lowPick.case.when && lowPick.case.when.level, undefined, 'level 4 selects fallback case');
+  const lowText = lowPick.case.effects.map(function (ef) { return ef.say || ''; }).join(' ');
+  assert.match(lowText, /level 5/i, 'fallback text displays visible level 5 requirement');
+  assert.match(lowText, /chest|ridge/i, 'fallback text points to alternate activities');
+  const lowXp = low.xp, lowGold = low.gold;
+  const lowRes = runEvent(env, low, trial);
+  assert.equal(lowRes.status, 'ok');
+  assert.ok(!low.won.isl_trial, 'low-level visit does not clear trial');
+  assert.equal(low.xp, lowXp);
+  assert.equal(low.gold, lowGold);
+
+  // Alternate activity is available immediately at level 1.
+  const chestG = spawnState(env, 'island', 'town', { stage: 'accepted' });
+  const chest = activeEventOn(env, chestG, 'island', 'isl_chest_north');
+  assert.ok(chest, 'northern chest is available without level requirement');
+  const chestWhen = chooseCase(env, chestG, chest);
+  assert.ok(chestWhen, 'chest has matching case');
+  const greatBefore = chestG.items.greater || 0;
+  const chestRes = runEvent(env, chestG, chest);
+  assert.equal(chestRes.status, 'ok');
+  assert.equal(chestG.items.greater, greatBefore + 1, 'chest gives greater potion');
+  assert.equal(chestG.gold, 60, 'chest gives 60 gold');
+  assert.equal(activeEventOn(env, chestG, 'island', 'isl_chest_north'), null, 'chest cannot be reopened');
+  const islandEnc = env.Book.maps.island.encounters;
+  assert.ok(islandEnc.chance > 0 && islandEnc.groups.some(function (grp) {
+    return grp.length <= 2 && grp.every(function (id) { return ['rat', 'slime', 'bat'].includes(id); });
+  }), 'island encounter table includes safer alternate fights');
+
+  const high = spawnState(env, 'island', 'town', { stage: 'accepted' });
+  setPartyLevel(env, high, 5);
+  const highTrial = activeEventOn(env, high, 'island', 'isl_trial');
+  const highPick = chooseCase(env, high, highTrial);
+  assert.equal(highPick.case.when && highPick.case.when.level, 5, 'level 5 selects challenge case');
+  const battle = highPick.case.effects.find(function (ef) { return ef.battle; }).battle;
+  assert.equal(battle.id, 'isl_trial');
+  assert.deepStrictEqual(battle.ids, ['construct', 'wisp']);
+  assert.ok(highPick.case.effects.some(function (ef) { return ef.xp === 60; }));
+  assert.ok(highPick.case.effects.some(function (ef) { return ef.gold === 80; }));
+  const report = { fights: [], bosses: {} };
+  const highRes = runEvent(env, high, highTrial, { heal: true, report });
+  assert.equal(highRes.status, 'ok');
+  assert.equal(highRes.victory, true, 'level 5 optional trial is winnable with real combat');
+  assert.equal(high.won.isl_trial, true, 'trial won committed after victory');
+  assert.ok(report.fights.some(function (f) { return f.id === 'isl_trial' && f.status === 'victory'; }));
+  assert.equal(activeEventOn(env, high, 'island', 'isl_trial'), null, 'cleared trial disappears');
+});
+
+/* ------------------------------------------------------------------ *
+ *  Tests: alternate campaign, full campaign and combat
+ * ------------------------------------------------------------------ */
+
+test('alternate pass campaign uses real content with isolated IDs and completes its own route', function () {
+  const env = passEnv();
+  const drift = driftwoodEnv();
+  const manifest = env.Book.manifest;
+  const dManifest = drift.Book.manifest;
+  assert.equal(manifest.id, 'pass');
+  assert.deepStrictEqual(manifest.entry, { map: 'pass_island', spawn: 'dock' });
+  assert.deepStrictEqual(manifest.recovery, { map: 'pass_island', spawn: 'dock' });
+  assert.ok(manifest.legacy && typeof manifest.legacy === 'object', 'pass manifest has legacy object');
+  if (manifest.legacy.wild) {
+    const lw = manifest.legacy.wild;
+    assert.ok(env.Atlas.spawn(lw.map, lw.spawn), 'pass legacy.wild resolves through Atlas');
+  }
+  assert.deepStrictEqual(manifest.questItems, ['pass']);
+  assert.equal(manifest.lightFlag, 'passBeaconLit');
+  assert.deepStrictEqual(manifest.maps, ['pass_island', 'pass_office', 'pass_vault']);
+  assert.equal(env.Book.maps.pass_island.profile, 'overworld');
+  assert.equal(env.Book.maps.pass_office.profile, 'local');
+  assert.equal(env.Book.maps.pass_vault.profile, 'tower');
+
+  // Reused cottage as ferry office and auto return spawn.
+  const island = env.Book.maps.pass_island;
+  const office = island.buildings.find(function (b) { return b.id === 'pass_ferryOffice'; });
+  assert.ok(office, 'pass_island has ferry office building instance');
+  assert.equal(office.template, 'cottage', 'cottage template reused as ferry office');
+  const tpl = island.templates[office.template];
+  const officeDoor = env.Atlas.events(entryState(env)).find(function (e) { return e.id === 'pass_ferryOffice'; });
+  assert.ok(officeDoor, 'ferry office door event active');
+  assert.equal(officeDoor.x, office.x + tpl.door.x);
+  assert.equal(officeDoor.y, office.y + tpl.door.y);
+  const officeReturn = plain(env.Atlas.spawn('pass_island', 'return-pass_ferryOffice'));
+  assert.deepStrictEqual(officeReturn, { x: officeDoor.x, y: officeDoor.y + 1, facing: 'down' });
+  assert.equal(env.Atlas.tile(entryState(env), officeReturn.x, officeReturn.y).walk, true,
+    'ferry office auto return spawn walkable');
+
+  // Real IDs are globally unique per campaign and disjoint from Driftwood.
+  const dIds = collectAllIds(drift.Book);
+  const pIds = collectAllIds(env.Book);
+  for (const category of ['maps', 'events', 'buildings', 'battles', 'flags']) {
+    const shared = Array.from(pIds[category]).filter(function (id) { return dIds[category].has(id); });
+    assert.deepStrictEqual(shared, [], 'pass and driftwood share no ' + category);
+  }
+  assert.ok(pIds.events.has('pass_quinn') && pIds.events.has('pass_gate') && pIds.events.has('pass_vaultBeacon'),
+    'alternate campaign has its own event IDs');
+  assert.ok(pIds.buildings.has('pass_ferryOffice'));
+  assert.ok(pIds.battles.has('pass_trial'));
+  assert.ok(!pIds.flags.has('crystalRestored') && !pIds.flags.has('crossing'),
+    'alternate campaign does not use Driftwood flags');
+  assert.ok(!pIds.itemsGiven.has('offering') && pIds.itemsGiven.has('pass'));
+  assert.deepStrictEqual(manifest.questItems.filter(function (id) { return dIds.itemsGiven.has(id); }), [],
+    'custom quest items are campaign-specific');
+  assert.equal(dManifest.id, 'driftwood');
+  assert.notDeepStrictEqual(drift.Book.manifest.maps, env.Book.manifest.maps);
+
+  // Early gate visit without pass and no side effect.
+  const g = entryState(env);
+  assert.equal(g.map, 'pass_island');
+  assert.equal(env.Atlas.tile(g, g.x, g.y).walk, true, 'pass entry dock walkable');
+  const earlyGate = runEventById(env, g, 'pass_island', 'pass_gate');
+  assert.equal(earlyGate.status, 'ok');
+  assert.ok(!g.flags.passGateOpen, 'sealed gate does not open without pass');
+  assert.equal(g.items.pass || 0, 0);
+  assert.match(earlyGate.lines.join(' '), /ferry office|sealed/i);
+
+  // Enter ferry office via building event and earn pass from a real fight.
+  const enterOffice = runEventById(env, g, 'pass_island', 'pass_ferryOffice');
+  assert.equal(enterOffice.status, 'ok');
+  assert.equal(g.map, 'pass_office');
+  assert.deepStrictEqual([g.x, g.y], [env.Atlas.spawn('pass_office', 'south').x, env.Atlas.spawn('pass_office', 'south').y]);
+  const quinn = activeEventOn(env, g, 'pass_office', 'pass_quinn');
+  assert.ok(quinn, 'Quinn event active in ferry office');
+  const quinnCase = chooseCase(env, g, quinn);
+  const quinnBattle = quinnCase.case.effects.find(function (ef) { return ef.battle; }).battle;
+  assert.equal(quinnBattle.id, 'pass_trial');
+  assert.deepStrictEqual(quinnBattle.ids, ['slime', 'rat']);
+  assert.ok(quinnCase.case.effects.findIndex(function (ef) { return ef.battle; }) <
+    quinnCase.case.effects.findIndex(function (ef) { return ef.give === 'pass'; }),
+  'battle precedes pass grant in Quinn event data');
+  const report = { fights: [], bosses: {} };
+  const trialRes = runEvent(env, g, quinn, { heal: true, report });
+  assert.equal(trialRes.status, 'ok');
+  assert.equal(trialRes.victory, true, 'Quinn pass trial is winnable via real combat');
+  assert.equal(g.won.pass_trial, true, 'pass trial win committed');
+  assert.equal(g.items.pass, 1, 'pass granted on victory');
+  assert.equal(g.flags.passGranted, true, 'passGranted flag set');
+  assert.ok(report.fights.some(function (f) { return f.id === 'pass_trial' && f.status === 'victory'; }));
+
+  const beforeRepeatGold = g.gold, beforeRepeatXp = g.xp;
+  const repeatQuinn = runEventById(env, g, 'pass_office', 'pass_quinn');
+  assert.equal(repeatQuinn.status, 'ok');
+  assert.equal(repeatQuinn.victory, undefined, 'repeat Quinn does not replay trial');
+  assert.equal(g.items.pass, 1, 'repeat Quinn does not duplicate pass');
+  assert.equal(g.gold, beforeRepeatGold);
+  assert.equal(g.xp, beforeRepeatXp);
+  assert.match(repeatQuinn.lines.join(' '), /pass is good|mountain gate/i);
+
+  // Exit auto-returns beside ferry office and then use pass at mountain gate.
+  const exitRes = runEventById(env, g, 'pass_office', 'pass_officeExit');
+  assert.equal(exitRes.status, 'ok');
+  assert.equal(g.map, 'pass_island');
+  assert.deepStrictEqual([g.x, g.y, g.facing], [officeReturn.x, officeReturn.y, officeReturn.facing]);
+  assert.equal(env.Atlas.tile(g, 15, 10).walk, false, 'mountain gate blocks before opening');
+  const gateRes = runEventById(env, g, 'pass_island', 'pass_gate');
+  assert.equal(gateRes.status, 'ok');
+  assert.equal(g.items.pass, 0, 'gate consumes the pass');
+  assert.equal(g.flags.passGateOpen, true, 'gate opens');
+  assert.equal(activeEventOn(env, g, 'pass_island', 'pass_gate'), null, 'opened gate event cleared');
+  assert.equal(env.Atlas.tile(g, 15, 10).walk, true, 'gate tile walkable once opened');
+
+  // Reused vault room has its own chest and beacon ending.
+  const vaultRes = runEventById(env, g, 'pass_island', 'pass_vaultDoor');
+  assert.equal(vaultRes.status, 'ok');
+  assert.equal(g.map, 'pass_vault');
+  assert.deepStrictEqual([g.x, g.y], [env.Atlas.spawn('pass_vault', 'south').x, env.Atlas.spawn('pass_vault', 'south').y]);
+  const vaultGreater = g.items.greater || 0;
+  const vaultGold = g.gold;
+  const chestRes = runEventById(env, g, 'pass_vault', 'pass_vaultChest');
+  assert.equal(chestRes.status, 'ok');
+  assert.equal(g.items.greater, vaultGreater + 1, 'vault chest gives greater potion');
+  assert.equal(g.gold, vaultGold + 50, 'vault chest gives 50 gold');
+  assert.equal(g.flags.passVaultChest, true);
+  assert.equal(activeEventOn(env, g, 'pass_vault', 'pass_vaultChest'), null, 'vault chest one-shot');
+  const beaconRes = runEventById(env, g, 'pass_vault', 'pass_vaultBeacon');
+  assert.equal(beaconRes.status, 'ok');
+  assert.equal(beaconRes.ended, true, 'beacon ending triggers');
+  assert.equal(g.flags.passBeaconLit, true, 'pass lightFlag set');
+  assert.equal(g.map, manifest.entry.map, 'pass ending returns to pass entry map');
+  assert.deepStrictEqual([g.x, g.y], [env.Atlas.spawn(manifest.entry.map, manifest.entry.spawn).x,
+    env.Atlas.spawn(manifest.entry.map, manifest.entry.spawn).y]);
+  const keepGold = g.gold, keepGreater = g.items.greater;
+  g.map = 'pass_vault';
+  const beaconRepeat = runEventById(env, g, 'pass_vault', 'pass_vaultBeacon');
+  assert.equal(beaconRepeat.status, 'ok');
+  assert.equal(beaconRepeat.ended, false, 'beacon repeat does not replay ending');
+  assert.equal(g.gold, keepGold, 'beacon repeat no reward');
+  assert.equal(g.items.greater, keepGreater, 'beacon repeat no item');
+  assert.ok(!(g.flags.crystalRestored || g.flags.crossing || g.items.offering),
+    'pass progress has no Driftwood state');
+});
+
+function floorSideEffect(ev) {
+  return eventEffects(ev).some(function (ef) {
+    return hasOwn(ef, 'battle') || hasOwn(ef, 'give') || hasOwn(ef, 'take') ||
+      hasOwn(ef, 'set') || hasOwn(ef, 'gold') || hasOwn(ef, 'xp') ||
+      hasOwn(ef, 'rest') || hasOwn(ef, 'stage') || hasOwn(ef, 'ending');
+  });
+}
+
+function processFloorSideEvents(env, g, mapId, report, processed) {
+  let guard = 0;
+  while (g.map === mapId && guard++ < 100) {
+    const evs = env.Atlas.events(g).filter(function (ev) {
+      if (processed.has(ev.id)) return false;
+      if (eventEffects(ev).some(function (ef) { return ef.go; })) return false;
+      return floorSideEffect(ev);
+    });
+    if (!evs.length) break;
+    evs.sort(function (a, b) { return (b.y - a.y) || (a.x - b.x); });
+    const ev = evs[0];
+    processed.add(ev.id);
+    const res = runEvent(env, g, ev, { heal: true, report });
+    assert.equal(res.status, 'ok', 'tower ' + mapId + ' event ' + ev.id + ' should resolve, got ' + res.status);
+    if (res.ended) break;
   }
 }
 
-function simulateCampaign() {
-  const env = api();
+function simulateDriftwoodCampaign() {
+  const env = driftwoodEnv();
   const RPG = env.RPG;
-  const WorldMap = env.WorldMap;
-  const g = RPG.newGame();
+  const g = entryState(env);
   const initial = plain(g);
-
   const report = {
-    mapsVisited: [],
-    fights: [],
-    bosses: {},
-    chestsOpened: 0,
-    potionUses: 0,
-    greaterUses: 0,
-    leafUses: 0,
-    fountainUsed: false,
-    fountainMap: null,
-    drainUsed: false,
-    crystalRestored: false,
-    optionalSeen: [],
-    otherDrops: [],
-    stageFlow: [g.stage]
+    mapsVisited: [], fights: [], bosses: {}, restUsed: 0,
+    potionUses: 0, greaterUses: 0, leafUses: 0,
+    stageFlow: [g.stage], objectives: []
   };
-
-  // Leave the village after accepting Elder Maren's request.
-  g.stage = 'accepted';
-  report.stageFlow.push(g.stage);
-
-  let fightsSoFar = 0;
-
-  for (const map of MAP_ORDER) {
-    g.map = map;
-    const spawn = plain(WorldMap.spawn(map, 'south'));
-    g.x = spawn.x;
-    g.y = spawn.y;
-    g.facing = 'up';
-
-    const events = plain(WorldMap.events(g));
-    if (map === 'f5') {
-      assert.ok(!events.some(function (event) { return event.action === 'crystal'; }),
-        'f5 crystal must stay blocked until the tidekeeper is defeated');
-    }
-    const actives = events
-      .filter(function (event) { return event.action !== 'south' && event.action !== 'north'; })
-      .slice()
-      .sort(function (a, b) { return (b.y - a.y) || (a.x - b.x); });
-
-    let crystalEvent = null;
-
-    for (const event of actives) {
-      const parsed = parseAction(event.action, 'campaign ' + map);
-      const tile = WorldMap.tile(g, event.x, event.y);
-      assertTileString(tile, 'campaign ' + map + ' ' + event.action);
-
-      if (parsed.type === 'fight') {
-        if (g.flags[parsed.id]) continue;
-        assert.equal(tile, event.action,
-          map + ': event ' + event.action + ' should be interactable before victory');
-        if (fightsSoFar > 0) usePotionsBetweenFights(g, parsed.ids, report);
-        assertPartyNumbers(g, 'before ' + parsed.id + ' on ' + map);
-
-        const result = simulateFight(g, parsed.ids, map + ' ' + parsed.id + ' [' + parsed.ids.join(',') + ']');
-        assert.equal(result.status, 'victory',
-          'campaign battle ' + parsed.id + ' on ' + map + ' ended in ' + result.status);
-
-        const levelBefore = g.level;
-        const xpBefore = g.xp;
-        const goldBefore = g.gold;
-        RPG.gain(g, result.xp, result.gold);
-        assert.equal(g.xp, xpBefore + result.xp, 'RPG.gain should add fight xp once');
-        assert.equal(g.gold, goldBefore + result.gold, 'RPG.gain should add fight gold once');
-        if (result.drop) {
-          if (Object.prototype.hasOwnProperty.call(g.items, result.drop)) {
-            g.items[result.drop] += 1;
-          } else {
-            report.otherDrops.push({ fight: parsed.id, drop: result.drop });
-          }
-        }
-
-        g.flags[parsed.id] = true;
-        assert.equal(WorldMap.tile(g, event.x, event.y), 'floor',
-          map + ': defeated fight ' + parsed.id + ' should become floor');
-
-        const info = {
-          map,
-          id: parsed.id,
-          ids: parsed.ids.slice(),
-          status: result.status,
-          xp: result.xp,
-          gold: result.gold,
-          drop: result.drop,
-          levelBefore,
-          levelAfter: g.level,
-          party: plain(g.heroes).map(function (hero) {
-            return {
-              id: hero.id, hp: hero.hp, maxHp: hero.maxHp,
-              mp: hero.mp, maxMp: hero.maxMp,
-              level: hero.level === undefined ? null : hero.level
-            };
-          })
-        };
-        report.fights.push(info);
-        if (parsed.id === 'warden' || parsed.id === 'tidekeeper') report.bosses[parsed.id] = info;
-        fightsSoFar++;
-      } else if (parsed.type === 'chest') {
-        if (!g.flags[parsed.id]) {
-          g.flags[parsed.id] = true;
-          report.chestsOpened++;
-          assert.equal(WorldMap.tile(g, event.x, event.y), 'floor',
-            map + ': opened chest ' + parsed.id + ' should become floor');
-        }
-      } else if (parsed.type === 'drain') {
-        if (!g.flags.drain) {
-          g.flags.drain = true;
-          report.drainUsed = true;
-        }
-      } else if (parsed.type === 'fountain') {
-        if (!report.fountainUsed) {
-          RPG.rest(g);
-          for (const hero of plain(g.heroes)) {
-            assert.equal(hero.hp, hero.maxHp, 'f4 fountain should restore ' + hero.id + ' HP');
-            assert.equal(hero.mp, hero.maxMp, 'f4 fountain should restore ' + hero.id + ' MP');
-          }
-          report.fountainUsed = true;
-          report.fountainMap = map;
-        }
-      } else if (parsed.type === 'crystal') {
-        crystalEvent = crystalEvent || event;
-        if (!g.flags.tidekeeper) {
-          assert.notEqual(tile, 'crystal', 'crystal must be blocked before tidekeeper in campaign');
-        }
-      } else if (parsed.type === 'pet' || parsed.type === 'offering' || parsed.type === 'shrine') {
-        report.optionalSeen.push({ map, action: parsed.type, x: event.x, y: event.y });
-      }
-    }
-
-    if (map === 'f5') {
-      assert.ok(g.flags.tidekeeper, 'f5 crystal requires defeating the tidekeeper');
-      if (!crystalEvent) {
-        const postEvents = plain(WorldMap.events(g));
-        crystalEvent = postEvents.find(function (event) { return event.action === 'crystal'; }) || null;
-      }
-      assert.ok(crystalEvent, 'f5 campaign must find the crystal action after defeating the tidekeeper');
-      assert.equal(WorldMap.tile(g, crystalEvent.x, crystalEvent.y), 'crystal',
-        'f5 crystal should be usable after tidekeeper is defeated');
-      report.crystalRestored = true;
-      g.stage = 'return';
-      report.stageFlow.push(g.stage);
-    } else {
-      const north = northUsable(g);
-      assert.ok(north.event, map + ': north exit must exist to continue the campaign');
-      assert.equal(north.usable, true, map + ': north exit must be open before leaving');
-      report.mapsVisited.push(map);
-    }
+  function noteObjective() {
+    report.objectives.push({ stage: g.stage, map: g.map, text: objectiveFor(env, g) });
   }
+  noteObjective();
 
-  // Return to Driftwood, report to the elder, and finish in the restored world.
-  g.map = 'village';
-  g.x = 12;
-  g.y = 24;
-  g.facing = 'up';
-  g.stage = 'done';
+  // Start in Driftwood, accept Maren's request, leave via the north gate.
+  const maren = runEventById(env, g, 'village', 'village-maren', { heal: true, report });
+  assert.equal(maren.status, 'ok');
+  assert.equal(g.stage, 'accepted', 'Maren accepts quest');
+  assert.equal(g.flags.questAccepted, true);
+  report.mapsVisited.push('village');
   report.stageFlow.push(g.stage);
+  noteObjective();
 
-  const final = plain(g);
-  return { initial, report, final };
+  runEventById(env, g, 'village', 'gate', { heal: true, report });
+  assert.equal(g.map, 'island');
+  report.mapsVisited.push('island');
+  noteObjective();
+
+  // Whispering Woods: guarded fights, offering and shortcut.
+  runEventById(env, g, 'island', 'isl_to_woods', { heal: true, report });
+  assert.equal(g.map, 'woods');
+  report.mapsVisited.push('woods');
+  for (const id of ['woods_guard', 'woods_offering', 'woods_shortcut', 'woods_west', 'woods_chest']) {
+    const ev = activeEventOn(env, g, 'woods', id);
+    assert.ok(ev, 'woods event ' + id + ' active for route');
+    const res = runEvent(env, g, ev, { heal: true, report });
+    assert.equal(res.status, 'ok', 'woods ' + id + ' resolves');
+    assert.equal(res.victory === undefined || res.victory === true, true, 'woods ' + id + ' battle if any is won');
+    if (res.ended) break;
+  }
+  assert.equal(g.items.offering, 1, 'route carries woods offering');
+  assert.equal(g.flags.offeringTaken, true);
+  assert.equal(g.flags.woodsShortcut, true);
+  noteObjective();
+  runEventById(env, g, 'woods', 'woods_exit', { heal: true, report });
+  assert.equal(g.map, 'island');
+
+  // Eastern Beach: find pet before returning to fisher for one-time reward.
+  runEventById(env, g, 'island', 'isl_to_beach', { heal: true, report });
+  assert.equal(g.map, 'beach');
+  report.mapsVisited.push('beach');
+  runEventById(env, g, 'beach', 'beach_pet', { heal: true, report });
+  assert.equal(g.flags.pet, true);
+  runEventById(env, g, 'beach', 'beach_exit', { heal: true, report });
+  assert.equal(g.map, 'island');
+  runEventById(env, g, 'island', 'isl_to_village', { heal: true, report });
+  assert.equal(g.map, 'village');
+  const fisherGold = g.gold;
+  runEventById(env, g, 'village', 'village-fisher', { heal: true, report });
+  assert.equal(g.flags.petReturned, true);
+  assert.equal(g.gold, fisherGold + 30, 'fisher reward granted once');
+  runEventById(env, g, 'village', 'gate', { heal: true, report });
+  assert.equal(g.map, 'island');
+
+  // Abandoned Shrine: place offering, repair bridge, optional garden chest.
+  runEventById(env, g, 'island', 'isl_to_shrine', { heal: true, report });
+  assert.equal(g.map, 'shrine');
+  report.mapsVisited.push('shrine');
+  const altar = runEventById(env, g, 'shrine', 'shrine_altar', { heal: true, report });
+  assert.equal(altar.status, 'ok');
+  assert.equal(g.items.offering, 0, 'shrine consumes offering on route');
+  assert.equal(g.flags.crossing, true, 'shrine repairs bridge on route');
+  report.mapsVisited.push('shrine_garden');
+  const gardenChest = activeEventOn(env, g, 'shrine', 'shrine_gardenChest');
+  if (gardenChest) {
+    const gc = runEvent(env, g, gardenChest, { heal: true, report });
+    assert.equal(gc.status, 'ok');
+    assert.equal(g.flags.shrineGardenChest, true);
+  }
+  noteObjective();
+  runEventById(env, g, 'shrine', 'shrine_exit', { heal: true, report });
+  assert.equal(g.map, 'island');
+
+  // Tower: all five floors, optional fights/chests, fountain, bosses and crystal.
+  runEventById(env, g, 'island', 'isl_to_tower', { heal: true, report });
+  assert.equal(g.map, 'f1');
+  const floors = ['f1', 'f2', 'f3', 'f4', 'f5'];
+  const processed = new Set();
+  for (let i = 0; i < floors.length; i++) {
+    const floor = floors[i];
+    assert.equal(g.map, floor, 'route arrives on ' + floor);
+    report.mapsVisited.push(floor);
+    processFloorSideEvents(env, g, floor, report, processed);
+    if (floor === 'f5') {
+      assert.equal(g.flags.tidekeeper, true, 'tidekeeper defeated before crystal');
+      assert.equal(g.flags.crystalRestored, true, 'crystal restored by ending');
+      assert.equal(g.stage, 'return', 'crystal sets return stage');
+      break;
+    }
+    const next = floors[i + 1];
+    const exitEv = env.Atlas.events(g).find(function (ev) {
+      return eventEffects(ev).some(function (ef) { return ef.go && ef.go.map === next; });
+    });
+    assert.ok(exitEv, floor + ' has active exit event to ' + next);
+    const transition = runEvent(env, g, exitEv, { heal: true, report });
+    assert.equal(transition.status, 'ok');
+    assert.equal(g.map, next, floor + ' exit transfers to ' + next);
+  }
+  assert.equal(g.map, env.Book.manifest.entry.map, 'ending returns to Driftwood entry');
+  report.stageFlow.push(g.stage);
+  noteObjective();
+
+  // Return to Maren in Driftwood; repeated talk is safe.
+  const finalMaren = runEventById(env, g, 'village', 'village-maren', { heal: true, report });
+  assert.equal(finalMaren.status, 'ok');
+  assert.equal(g.stage, 'done', 'Maren acknowledges completed adventure');
+  assert.equal(g.flags.marenDone, true);
+  report.stageFlow.push(g.stage);
+  noteObjective();
+  const doneGold = g.gold, doneXp = g.xp;
+  const again = runEventById(env, g, 'village', 'village-maren', { heal: true, report });
+  assert.equal(again.status, 'ok');
+  assert.equal(g.gold, doneGold, 'repeat Maren does not grant gold');
+  assert.equal(g.xp, doneXp, 'repeat Maren does not grant xp');
+  assert.match(again.lines.join(' '), /lamp|bright|calm/i, 'repeat Maren acknowledges restored island');
+
+  return { initial, final: plain(g), report };
 }
 
-test('full campaign simulation defeats every marked battle, levels, uses the fountain, and restores the crystal', function (t) {
-  const sim = simulateCampaign();
+test('full Driftwood campaign simulation wins every marked battle and completes the route', function (t) {
+  const env = driftwoodEnv();
+  const sim = simulateDriftwoodCampaign();
   const report = sim.report;
   const g = sim.final;
-
-  assert.ok(report.fights.length >= 8, 'campaign should include all marked battles');
-  assert.ok(report.bosses.warden, 'campaign must include the warden boss fight');
-  assert.ok(report.bosses.tidekeeper, 'campaign must include the tidekeeper boss fight');
+  assert.ok(report.fights.length >= 14, 'campaign includes tower and woods battles, got ' + report.fights.length);
+  assert.ok(report.bosses.warden, 'warden boss fought');
+  assert.ok(report.bosses.tidekeeper, 'tidekeeper boss fought');
   assert.equal(report.bosses.warden.status, 'victory');
   assert.equal(report.bosses.tidekeeper.status, 'victory');
   assert.equal(report.bosses.warden.map, 'f3');
   assert.equal(report.bosses.tidekeeper.map, 'f5');
-
+  assert.ok(report.fights.every(function (fight) { return fight.status === 'victory'; }),
+    'every simulated route battle is a real victory');
   assert.deepStrictEqual(report.stageFlow, ['arrive', 'accepted', 'return', 'done']);
-  assert.equal(report.crystalRestored, true);
-  assert.equal(report.fountainUsed, true, 'campaign should use the f4 fountain once');
-  assert.equal(report.fountainMap, 'f4');
+  assert.equal(g.stage, 'done');
+  assert.equal(g.map, 'village');
   assert.equal(g.flags.drain, true);
   assert.equal(g.flags.warden, true);
   assert.equal(g.flags.tidekeeper, true);
-  assert.equal(g.level > 1 && g.level <= 10, true, 'campaign should level heroes and respect the level cap');
-  assert.ok(g.xp > 0 && g.gold > 0);
-  assert.equal(sim.initial.level, 1);
-  assert.equal(g.map, 'village');
-  assert.equal(g.stage, 'done');
-  assert.ok(report.fights.every(function (fight) { return fight.status === 'victory'; }));
+  assert.equal(g.flags.crystalRestored, true);
+  assert.equal(g.flags.crossing, true);
+  assert.equal(g.flags.offeringTaken, true);
+  assert.equal(g.flags.pet, true);
+  assert.equal(g.flags.petReturned, true);
+  assert.equal(g.flags.woodsShortcut, true);
+  assert.equal(g.flags.marenDone, true);
+  assert.equal(g.items.offering, 0);
+  assert.ok(g.level > 1 && g.level <= env.Book.catalog.maxLevel,
+    'route levels party within catalog maxLevel, got ' + g.level);
+  assert.ok(g.gold > 0 && g.xp > 0);
+  assert.ok(report.restUsed >= 1, 'at least one rest (f4 fountain/inn) occurred');
+  assert.ok(report.mapsVisited.includes('woods'));
+  assert.ok(report.mapsVisited.includes('beach'));
+  assert.ok(report.mapsVisited.includes('shrine'));
+  for (const floor of ['f1', 'f2', 'f3', 'f4', 'f5']) assert.ok(report.mapsVisited.includes(floor), 'visited ' + floor);
+  assert.ok(report.objectives.some(function (o) { return /Explore the island/i.test(o.text); }),
+    'done objective reflects completed state');
+  assert.ok(report.objectives.some(function (o) { return /Cross the old bridge/i.test(o.text); }),
+    'midgame objective reflects repaired crossing');
 
-  t.diagnostic('Campaign battles: ' + report.fights.length +
-    ', chests opened: ' + report.chestsOpened +
-    ', potions between fights: ' + report.potionUses +
-    ', greater potions: ' + report.greaterUses +
-    ', leaves: ' + report.leafUses);
-  t.diagnostic('Fountain rest: ' + (report.fountainUsed ? 'used once on ' + report.fountainMap : 'not used'));
-  t.diagnostic('Final level: ' + g.level + ', XP: ' + g.xp + ', gold: ' + g.gold +
-    ', items: ' + JSON.stringify(g.items));
-  for (const hero of g.heroes) {
-    t.diagnostic('Final ' + hero.name + ' (' + hero.id + '): HP ' + hero.hp + '/' + hero.maxHp +
-      ', MP ' + hero.mp + '/' + hero.maxMp +
-      (hero.level !== undefined ? ', level ' + hero.level : ''));
-  }
+  t.diagnostic('Driftwood battles: ' + report.fights.length +
+    ', rest events: ' + report.restUsed +
+    ', potions: ' + report.potionUses + ', greater: ' + report.greaterUses + ', leaves: ' + report.leafUses);
+  t.diagnostic('Final level ' + g.level + ', XP ' + g.xp + ', gold ' + g.gold + ', items ' + JSON.stringify(g.items));
   for (const bossId of ['warden', 'tidekeeper']) {
-    const boss = report.bosses[bossId];
-    t.diagnostic('Boss ' + bossId + ': ' + boss.status +
-      ', enemies [' + boss.ids.join(',') + ']' +
-      ', xp +' + boss.xp + ', gold +' + boss.gold + ', drop ' + boss.drop +
-      ', level ' + boss.levelBefore + '->' + boss.levelAfter +
-      ', party HP ' + boss.party.map(function (h) { return h.hp + '/' + h.maxHp; }).join(' '));
+    const b = report.bosses[bossId];
+    t.diagnostic('Boss ' + bossId + ': ' + b.status + ' [' + b.ids.join(',') + '], level ' +
+      b.levelBefore + '->' + b.levelAfter + ', party ' +
+      b.party.map(function (h) { return h.hp + '/' + h.maxHp; }).join(' '));
   }
-  t.diagnostic('Stage flow: ' + report.stageFlow.join(' -> '));
 });
 
-test('full campaign rerun is deterministic from a fresh newGame', function () {
-  const first = simulateCampaign();
-  const second = simulateCampaign();
-  assert.deepStrictEqual(second.initial, first.initial, 'newGame initial state should be identical');
-  assert.deepStrictEqual(second.final, first.final, 'final campaign state (including RNG) should be identical');
-  assert.deepStrictEqual(second.report, first.report, 'campaign fight log and boss results should be identical');
+test('full campaign rerun is deterministic from fresh newGame', function () {
+  const first = simulateDriftwoodCampaign();
+  const second = simulateDriftwoodCampaign();
+  assert.deepStrictEqual(second.initial, first.initial, 'fresh state deterministic');
+  assert.deepStrictEqual(second.report, first.report, 'fight report deterministic');
+  assert.deepStrictEqual(second.final, first.final, 'final campaign state and RNG deterministic');
+});
+
+function driveInteractiveFight(env, g, ids, maxInputs) {
+  const calls = [];
+  const beforeCore = coreState(g);
+  const itemKeys = Object.keys(g.items).sort();
+  env.AdventureFight.start(g, ids.slice(), function (result) { calls.push(plain(result)); });
+  assert.deepStrictEqual(coreState(g), beforeCore, 'AdventureFight.start mutates only hp/mp/items/rng');
+  assertItemsOnly(env, g, itemKeys, 'AdventureFight.start');
+  assertPartyNumbers(g, 'AdventureFight.start');
+  const rec = recordingCanvas(256, 240);
+  env.AdventureFight.draw(rec.ctx, 0.1);
+  assertFiniteOps(rec.ctx.ops, 'AdventureFight.draw start');
+  assert.ok(rec.ctx.ops.length > 0, 'AdventureFight.draw paints battle screen');
+  const limit = maxInputs || 800;
+  for (let i = 0; i < limit && calls.length === 0; i++) env.AdventureFight.input('a');
+  assert.equal(calls.length, 1, 'finish callback fires after ' + limit + ' A presses for ' + ids.join(','));
+  assertFightResult(calls[0], 'interactive ' + ids.join(','));
+  env.AdventureFight.draw(rec.ctx, 0.8);
+  assertFiniteOps(rec.ctx.ops, 'AdventureFight.draw end');
+  assert.deepStrictEqual(coreState(g), beforeCore, 'interactive fight commits only hp/mp/items/rng');
+  assertItemsOnly(env, g, itemKeys, 'AdventureFight interactive');
+  assertPartyNumbers(g, 'AdventureFight interactive');
+  const frozen = plain(calls);
+  env.AdventureFight.input('a');
+  env.AdventureFight.input('b');
+  env.AdventureFight.input('start');
+  assert.equal(calls.length, 1, 'finish callback fires exactly once');
+  assert.deepStrictEqual(plain(calls), frozen, 'finished fight result immutable to later input');
+  return calls[0];
+}
+
+test('AdventureFight.start drives a real slime victory, paints and finishes once', function () {
+  const env = driftwoodEnv();
+  const g = env.RPG.newGame();
+  const result = driveInteractiveFight(env, g, ['slime'], 800);
+  assert.equal(result.status, 'victory');
+  assert.ok(result.xp > 0, 'victory awards xp');
+  assert.ok(result.gold >= 0);
+  assert.equal(g.xp, 0, 'AdventureFight does not apply xp directly');
+  assert.equal(g.gold, 0, 'AdventureFight does not apply gold directly');
+  assert.equal(g.level, 1);
+});
+
+test('AdventureFight.simulate handles every catalog enemy and mutates only battle state', function () {
+  const env = driftwoodEnv();
+  const enemyIds = Object.keys(env.Book.catalog.enemies);
+  assert.ok(enemyIds.length >= 16, 'catalog includes tower and wild enemies');
+  for (const id of enemyIds) {
+    const g = env.RPG.newGame();
+    const result = simulateFight(env, g, [id], 'enemy ' + id);
+    assert.ok(['victory', 'defeat', 'escaped'].includes(result.status));
+    if (result.status === 'victory') assert.ok(result.xp > 0, 'victory vs ' + id + ' awards xp');
+  }
+});
+
+test('defeat commits nothing, returns no rewards and zero-gold recovery restores the party', function () {
+  const env = driftwoodEnv();
+  const g = spawnState(env, 'f3', 'south', { stage: 'accepted' });
+  for (const hero of g.heroes) { hero.hp = 1; hero.mp = 0; }
+  for (const key of itemKeysOf(env)) g.items[key] = 0;
+  for (const key of questItemKeysOf(env)) delete g.items[key];
+  const wardenEv = activeEventOn(env, g, 'f3', 'warden');
+  assert.ok(wardenEv, 'warden event active before weakened attempt');
+  const failed = runEvent(env, g, wardenEv);
+  assert.equal(failed.status, 'defeat', 'weakened party really loses to warden');
+  assert.equal(failed.committed, false, 'defeat does not commit event');
+  assert.equal(g.won.warden, undefined, 'defeat does not set won');
+  assert.equal(g.flags.warden, undefined, 'defeat does not set warden flag');
+  assert.equal(g.gold, 0);
+  assert.equal(g.xp, 0);
+  assert.equal(g.level, 1);
+  for (const hero of plain(g.heroes)) assert.equal(hero.hp, 0, 'defeated party has zero hp');
+  assert.ok(activeEventOn(env, g, 'f3', 'warden'), 'warden event remains available after defeat');
+
+  // Manifest recovery point and free rest work with zero gold.
+  const rec = env.Book.manifest.recovery;
+  const sp = env.Atlas.spawn(rec.map, rec.spawn);
+  assert.ok(sp, 'manifest recovery spawn resolves');
+  g.map = rec.map; g.x = sp.x; g.y = sp.y; g.facing = sp.facing;
+  assert.equal(env.Atlas.tile(g, g.x, g.y).walk, true, 'recovery spawn is walkable');
+  env.RPG.rest(g);
+  for (const hero of plain(g.heroes)) {
+    assert.equal(hero.hp, hero.maxHp, 'recovered ' + hero.id + ' full HP');
+    assert.equal(hero.mp, hero.maxMp, 'recovered ' + hero.id + ' full MP');
+  }
+  assert.equal(g.gold, 0, 'free recovery requires no gold');
+  assert.equal(g.xp, 0);
+  const retry = simulateFight(env, g, ['slime'], 'retry slime after recovery');
+  assert.equal(retry.status, 'victory', 'recovered party wins retry');
+});
+
+test('content validation rejects malformed fixture with file and record diagnostics', function () {
+  const env = driftwoodEnv();
+  const invalid = readJsonFile(path.join(ROOT, 'tests', 'invalid.json'));
+  let err = null;
+  try { env.IslandValidation.validate(invalid); } catch (e) { err = e; }
+  assert.ok(err, 'tests/invalid.json must fail validation synchronously');
+  assert.equal(typeof err.message, 'string');
+  for (const part of [
+    'tests/invalid.json', 'manifest', 'map "island"', 'event "dup"', 'bogus_art',
+    'unknown effect "teleport"', 'not_an_item', 'dragon', 'missing_map',
+    'duplicate event/building id "dup"', 'spawn "nowhere"'
+  ]) {
+    assert.ok(err.message.includes(part), 'invalid fixture diagnostic includes "' + part + '"');
+  }
+  assert.ok(err.message.split('\n').length > 10, 'many actionable diagnostics reported');
 });

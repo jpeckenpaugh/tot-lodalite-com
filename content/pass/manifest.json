@@ -1,0 +1,52 @@
+{
+  "id": "pass",
+  "entry": {
+    "map": "pass_island",
+    "spawn": "dock"
+  },
+  "recovery": {
+    "map": "pass_island",
+    "spawn": "dock"
+  },
+  "maps": [
+    "pass_island",
+    "pass_office",
+    "pass_vault"
+  ],
+  "catalog": "../catalog.json",
+  "questItems": [
+    "pass"
+  ],
+  "objectives": [
+    {
+      "when": {
+        "flag": "passBeaconLit"
+      },
+      "text": "The mountain beacon\nburns bright again."
+    },
+    {
+      "when": {
+        "flag": "passGateOpen"
+      },
+      "text": "Enter the vault and\nwake the beacon."
+    },
+    {
+      "when": {
+        "flag": "passGranted"
+      },
+      "text": "Show your pass at\nthe mountain gate."
+    },
+    {
+      "when": {
+        "map": "pass_office"
+      },
+      "text": "Ask Ferrymaster Quinn\nfor a mountain pass."
+    },
+    {
+      "when": {},
+      "text": "Visit the ferry office\nsouth of the mountain."
+    }
+  ],
+  "lightFlag": "passBeaconLit",
+  "legacy": {}
+}

@@ -1,0 +1,1045 @@
+{
+  "id": "f2",
+  "profile": "tower",
+  "theme": "f2",
+  "rows": [
+    "#########.##########",
+    "#######.....########",
+    "#######.....########",
+    "########GGG#########",
+    "########...#########",
+    "###~fffff..fffff~###",
+    "###~fffff..fffff~###",
+    "###fpffff..ffffpf###",
+    "###ffffff..ffffff###",
+    "###...fff..fff...###",
+    "###..............###",
+    "###...fff..fff...###",
+    "###ffffff..ffffff###",
+    "###fffpff..ffpfff###",
+    "###~fffff..fffff~###",
+    "###~ffff...fffff~###",
+    "#######......#######",
+    "#######......#######",
+    "#######......#######",
+    "#########.##########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    "~": {
+      "art": "water",
+      "walk": false
+    },
+    "f": {
+      "art": "flooded",
+      "walk": false
+    },
+    "F": {
+      "art": "drained",
+      "walk": true
+    },
+    "p": {
+      "art": "pillar",
+      "walk": false
+    },
+    "G": {
+      "art": "gate",
+      "walk": false
+    },
+    "g": {
+      "art": "gateOpen",
+      "walk": true
+    },
+    "L": {
+      "art": "lockedStairs",
+      "walk": false
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 9,
+      "y": 18,
+      "facing": "up"
+    },
+    "north": {
+      "x": 9,
+      "y": 1,
+      "facing": "down"
+    }
+  },
+  "events": [
+    {
+      "id": "f2_south",
+      "x": 9,
+      "y": 19,
+      "art": "stairsDown",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "f1",
+                "spawn": "north"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f2_north",
+      "x": 9,
+      "y": 0,
+      "art": "stairsUp",
+      "when": {
+        "flag": "drain"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "f3",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drain",
+      "x": 4,
+      "y": 10,
+      "art": "switch",
+      "when": {
+        "unset": "drain"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "set": "drain"
+            },
+            {
+              "say": "You pull the old switch. Water drains from the north passage."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f2_c1",
+      "x": 15,
+      "y": 9,
+      "art": "chest",
+      "when": {
+        "unset": "f2_c1"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "give": "potion"
+            },
+            {
+              "set": "f2_c1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f2_c2",
+      "x": 4,
+      "y": 6,
+      "art": "chest",
+      "when": {
+        "unset": "f2_c2",
+        "flag": "drain"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "gold": 40
+            },
+            {
+              "set": "f2_c2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f2_a",
+      "x": 15,
+      "y": 10,
+      "art": "fight",
+      "when": {
+        "unset": "f2_a"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "f2_a",
+                "ids": [
+                  "crab",
+                  "blue"
+                ]
+              }
+            },
+            {
+              "set": "f2_a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f2_b",
+      "x": 9,
+      "y": 8,
+      "art": "fight",
+      "when": {
+        "unset": "f2_b"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "f2_b",
+                "ids": [
+                  "spirit",
+                  "crab"
+                ]
+              }
+            },
+            {
+              "set": "f2_b"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [
+    {
+      "x": 4,
+      "y": 5,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 5,
+      "y": 5,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 6,
+      "y": 5,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 7,
+      "y": 5,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 8,
+      "y": 5,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 11,
+      "y": 5,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 12,
+      "y": 5,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 13,
+      "y": 5,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 14,
+      "y": 5,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 15,
+      "y": 5,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 4,
+      "y": 6,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 5,
+      "y": 6,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 6,
+      "y": 6,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 7,
+      "y": 6,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 8,
+      "y": 6,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 11,
+      "y": 6,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 12,
+      "y": 6,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 13,
+      "y": 6,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 14,
+      "y": 6,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 15,
+      "y": 6,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 3,
+      "y": 7,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 5,
+      "y": 7,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 6,
+      "y": 7,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 7,
+      "y": 7,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 8,
+      "y": 7,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 11,
+      "y": 7,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 12,
+      "y": 7,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 13,
+      "y": 7,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 14,
+      "y": 7,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 16,
+      "y": 7,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 3,
+      "y": 8,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 4,
+      "y": 8,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 5,
+      "y": 8,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 6,
+      "y": 8,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 7,
+      "y": 8,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 8,
+      "y": 8,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 11,
+      "y": 8,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 12,
+      "y": 8,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 13,
+      "y": 8,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 14,
+      "y": 8,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 15,
+      "y": 8,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 16,
+      "y": 8,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 6,
+      "y": 9,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 7,
+      "y": 9,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 8,
+      "y": 9,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 11,
+      "y": 9,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 12,
+      "y": 9,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 13,
+      "y": 9,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 6,
+      "y": 11,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 7,
+      "y": 11,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 8,
+      "y": 11,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 11,
+      "y": 11,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 12,
+      "y": 11,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 13,
+      "y": 11,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 3,
+      "y": 12,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 4,
+      "y": 12,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 5,
+      "y": 12,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 6,
+      "y": 12,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 7,
+      "y": 12,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 8,
+      "y": 12,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 11,
+      "y": 12,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 12,
+      "y": 12,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 13,
+      "y": 12,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 14,
+      "y": 12,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 15,
+      "y": 12,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 16,
+      "y": 12,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 3,
+      "y": 13,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 4,
+      "y": 13,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 5,
+      "y": 13,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 7,
+      "y": 13,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 8,
+      "y": 13,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 11,
+      "y": 13,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 12,
+      "y": 13,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 14,
+      "y": 13,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 15,
+      "y": 13,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 16,
+      "y": 13,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 4,
+      "y": 14,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 5,
+      "y": 14,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 6,
+      "y": 14,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 7,
+      "y": 14,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 8,
+      "y": 14,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 11,
+      "y": 14,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 12,
+      "y": 14,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 13,
+      "y": 14,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 14,
+      "y": 14,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 15,
+      "y": 14,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 4,
+      "y": 15,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 5,
+      "y": 15,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 6,
+      "y": 15,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 7,
+      "y": 15,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 11,
+      "y": 15,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 12,
+      "y": 15,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 13,
+      "y": 15,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 14,
+      "y": 15,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 15,
+      "y": 15,
+      "tile": "F",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 8,
+      "y": 3,
+      "tile": "g",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 9,
+      "y": 3,
+      "tile": "g",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 10,
+      "y": 3,
+      "tile": "g",
+      "when": {
+        "flag": "drain"
+      }
+    },
+    {
+      "x": 9,
+      "y": 0,
+      "tile": "L",
+      "when": {
+        "unset": "drain"
+      }
+    }
+  ],
+  "encounters": {
+    "chance": 0,
+    "groups": [
+      [
+        "crab",
+        "blue"
+      ],
+      [
+        "spirit",
+        "crab"
+      ]
+    ]
+  }
+}

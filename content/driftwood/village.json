@@ -1,0 +1,266 @@
+{
+  "id": "village",
+  "profile": "village",
+  "theme": "village",
+  "rows": [
+    "gggggggggggggggggggggggggggggggg",
+    "gggggggggggggggggggggggggggggggg",
+    "gggggggggggggggggggggggggggggggg",
+    "gggggggggggggggggggggggggggggggg",
+    "gggggggggggggggggggggggggggggggg",
+    "gggggggggggggggggggggggggggggggg",
+    "gggggggggpppppppgggggggggggggggg",
+    "ggggggggg..rrr..gggggggggggggggg",
+    "ggggggggg..rrr..gggggggggggggggg",
+    "ggggggggg..rrr..gggggggggggggggg",
+    "gggggggggggrrrgggggggggggggggggg",
+    "gggggggggggrrrgggggggggggggggggg",
+    "gggggggggggrrrgggggggggggggggggg",
+    "gggggggggggpppgggggggggggggggggg",
+    "ggggg.ppppppPpppppp.gggggggggggg",
+    "ggggg.ppppppppppppp.gggggggggggg",
+    "ggggg.PpppppppppPpp.gggggggggggg",
+    "ggggg.ppppppppppppp.gggggggggggg",
+    "ggggggpppppppppppppggggggggggggg",
+    "gggg......sssss......ggggggggggg",
+    "SSSSssssssdddddssssssSSSSSSSSSSS",
+    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~ddddddd~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~Ddddddd~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~ddddddD~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
+  ],
+  "tiles": {
+    ".": { "art": "grass", "walk": true },
+    "g": { "art": "grass", "walk": false },
+    "s": { "art": "sand", "walk": true },
+    "S": { "art": "sand", "walk": false },
+    "r": { "art": "road", "walk": true },
+    "R": { "art": "road", "walk": false },
+    "p": { "art": "plaza", "walk": true },
+    "P": { "art": "plaza", "walk": false },
+    "d": { "art": "dock", "walk": true },
+    "D": { "art": "dock", "walk": false },
+    "~": { "art": "water", "walk": false }
+  },
+  "spawns": {
+    "pier": { "x": 12, "y": 24, "facing": "up" },
+    "gate": { "x": 12, "y": 6, "facing": "down" }
+  },
+  "events": [
+    {
+      "id": "village-maren",
+      "x": 12,
+      "y": 14,
+      "art": "npc",
+      "name": "Maren",
+      "cases": [
+        {
+          "when": { "flag": "marenDone" },
+          "effects": [
+            { "say": "The lamp in every window burns bright tonight. Rest awhile, heroes. The roads are safe and the sea is calm." }
+          ]
+        },
+        {
+          "when": { "flag": "crystalRestored", "unset": "marenDone" },
+          "effects": [
+            { "say": "You carry the light! We saw the golden beam reach all the way to the harbor." },
+            { "say": "I had nearly given up hope. Rest now. Driftwood is safe, and the tide is turning." },
+            { "set": "marenDone" },
+            { "stage": "done" }
+          ]
+        },
+        {
+          "when": { "flag": "tidekeeper" },
+          "effects": [
+            { "say": "The Tidekeeper has fallen. Touch the crystal atop the tower and wake it before the next high tide." }
+          ]
+        },
+        {
+          "when": { "flag": "warden" },
+          "effects": [
+            { "say": "The Iron Warden is beaten. Climb the stairs to the crystal and wake it before high tide." }
+          ]
+        },
+        {
+          "when": { "flag": "drain" },
+          "effects": [
+            { "say": "The tower drains are open. Climb higher, face the Iron Warden, and keep lightning close." }
+          ]
+        },
+        {
+          "when": { "flag": "questAccepted" },
+          "effects": [
+            { "say": "Take the north gate to the island. West the Whispering Woods hide a shrine; east the beach waits. The old stone bridge is broken until the shrine is calmed." },
+            { "say": "Clear fights to grow strong. The tower door lies beyond the bridge, and machines fear lightning." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "Three nights ago, the light went out. Each morning the sea comes a little closer." },
+            { "say": "Take the north road through the town gate. Across the water the old bridge is broken; the west woods hide a shrine." },
+            { "say": "Wake the crystal atop the tower before the next high tide. Clear fights to grow strong; machines fear lightning." },
+            { "set": "questAccepted" },
+            { "stage": "accepted" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-fisher",
+      "x": 10,
+      "y": 20,
+      "art": "npc",
+      "name": "Fisher",
+      "cases": [
+        {
+          "when": { "flag": "petReturned" },
+          "effects": [
+            { "say": "The harbor cat naps by my nets. The sea is calm. What a fine day to mend nets and watch the gulls." }
+          ]
+        },
+        {
+          "when": { "flag": "pet", "unset": "petReturned" },
+          "effects": [
+            { "set": "petReturned" },
+            { "give": "greater" },
+            { "gold": 30 },
+            { "xp": 10 },
+            { "say": "You found my little cat! Thank you. Take this GREATER POTION and 30 gold." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "My little cat ran off to the Eastern Beach, east of the island gate. If you find her, please send her home." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-scholar",
+      "x": 13,
+      "y": 11,
+      "art": "npc",
+      "name": "Scholar",
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "The crystal light reaches even the harbor. A hundred years of peace begin again." }
+          ]
+        },
+        {
+          "when": { "flag": "crossing" },
+          "effects": [
+            { "say": "The Old Stone Bridge shines again. The northern road and the tower are open." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "Beyond the north gate lies the island. West, the Whispering Woods and an old shrine; east, the Eastern Beach. The broken bridge blocks the tower road." },
+            { "say": "Clear fights in the woods to grow strong. Machines and wardens fear lightning." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-traveler",
+      "x": 8,
+      "y": 16,
+      "art": "npc",
+      "name": "Traveler",
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "Every lantern in Driftwood is lit. Even the gulls have come back to the harbor." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "The inn is the west house and the store is the east house. The inn keeps beds, a temple and a tavern; the store has the shop and smith." },
+            { "say": "A woods shrine needs a gift. Bring it the herb offering from deeper in the trees." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-tavern",
+      "x": 15,
+      "y": 17,
+      "art": "npc",
+      "name": "Tavern Keeper",
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "Best night Driftwood has seen in years! The harbor lamps are lit and the drinks are on the house." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "Rumors? The Iron Warden fears lightning. The old bridge mends when the woods shrine is calmed. And the fisher's cat is somewhere on the eastern beach." },
+            { "say": "Our walk-in tavern is inside the inn now. Hot stew, warm beds and a temple blessing all under one roof." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-notice",
+      "x": 16,
+      "y": 16,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            { "say": "DRIFTWOOD: NORTH GATE to the island. WEST HOUSE: inn, temple and tavern. EAST HOUSE: shop and smith. The old stone bridge stays broken until the island shrine is calmed." }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [
+    {
+      "id": "inn",
+      "template": "inn",
+      "x": 5,
+      "y": 10,
+      "cases": [
+        { "effects": [ { "go": { "map": "inn", "spawn": "south" } } ] }
+      ]
+    },
+    {
+      "id": "store",
+      "template": "store",
+      "x": 15,
+      "y": 10,
+      "cases": [
+        { "effects": [ { "go": { "map": "store", "spawn": "south" } } ] }
+      ]
+    },
+    {
+      "id": "gate",
+      "template": "gate",
+      "x": 10,
+      "y": 2,
+      "cases": [
+        { "effects": [ { "go": { "map": "island", "spawn": "town" } } ] }
+      ]
+    }
+  ],
+  "templates": {
+    "inn": { "art": "cottage", "w": 5, "h": 4, "door": { "x": 2, "y": 3 } },
+    "store": { "art": "cottage", "w": 5, "h": 4, "door": { "x": 2, "y": 3 } },
+    "gate": { "art": "gate", "w": 5, "h": 4, "door": { "x": 2, "y": 3 } }
+  },
+  "overlays": [],
+  "encounters": { "chance": 0, "groups": [] }
+}

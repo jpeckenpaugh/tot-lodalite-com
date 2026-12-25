@@ -12,16 +12,13 @@
 (function () {
   'use strict';
 
+  var root = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this);
   var W = 256, H = 240;
-  var MAX_LEVEL = 10;
-  var XP_TABLE = [0, 20, 60, 120, 220, 360, 550, 800, 1100, 1500];
-  var ITEM_KEYS = ['potion', 'greater', 'ether', 'antidote', 'leaf'];
   var SLOTS = ['weapon', 'armor', 'accessory'];
   var STAT_KEYS = ['str', 'def', 'mag', 'agi', 'hp', 'mp'];
   var STAT_LABEL = { str: 'STR', def: 'DEF', mag: 'MAG', agi: 'AGI', hp: 'HP', mp: 'MP' };
   var RENAME_ROWS = ['ABCDEFGHI', 'JKLMNOPQR', 'STUVWXYZ0', '123456789'];
-  var INN_COST = 10;
-  var TEMPLE_COST = 15;
+  var EMPTY_CATALOG = {};
 
   function intv(v, d) {
     var n = Number(v);
@@ -29,71 +26,200 @@
     return Math.floor(n);
   }
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 
   /* ------------------------------------------------------------------ *
-   * Content
+   * Shared catalog (window.Book.catalog loaded before runtime scripts)
    * ------------------------------------------------------------------ */
-  var ITEMS = {
-    potion:   { id: 'potion',   name: 'POTION',         price: 12, effect: 'RESTORES 30 HP.',      long: 'A SIMPLE HEALING TONIC.' },
-    greater:  { id: 'greater',  name: 'GREATER POTION', price: 32, effect: 'RESTORES 100 HP.',     long: 'RICH BREW FOR DEEP WOUNDS.' },
-    ether:    { id: 'ether',    name: 'ETHER',          price: 24, effect: 'RESTORES 15 MP.',      long: 'BOTTLED MIST AND STARLIGHT.' },
-    antidote: { id: 'antidote', name: 'ANTIDOTE',       price: 8,  effect: 'CURES POISON.',        long: 'BITTER HERB DRAUGHT.' },
-    leaf:     { id: 'leaf',     name: 'PHOENIX LEAF',   price: 28, effect: 'REVIVES A FALLEN ALLY.', long: 'A GOLDEN LEAF OF REBIRTH.' }
-  };
-
-  var HEROES = [
-    { id: 'aldric', name: 'Aldric', cls: 'WARRIOR', color: '#d94a3d', hi: '#ff8064', lo: '#8e2a2e',
-      hp: 40, mp: 0, str: 9, def: 8, mag: 1, agi: 3,
-      grow: { hp: 6, mp: 0, str: 1, def: 1, mag: 0, agi: 1 },
-      skills: [['Protect', 1], ['Power Strike', 1], ['Brace', 3], ['Improved Protect', 5], ['Improved Power Strike', 7], ['Guardian Oath', 9]] },
-    { id: 'mira', name: 'Mira', cls: 'MONK', color: '#4fbd68', hi: '#93e88f', lo: '#276c46',
-      hp: 30, mp: 20, str: 5, def: 4, mag: 8, agi: 6,
-      grow: { hp: 4, mp: 3, str: 1, def: 1, mag: 1, agi: 1 },
-      skills: [['Heal', 1], ['Meditate', 1], ['Purify', 3], ['Revive', 5], ['Improved Heal', 7], ['Tide Blessing', 9]] },
-    { id: 'orin', name: 'Orin', cls: 'MAGE', color: '#8f58e3', hi: '#c79cff', lo: '#512e8d',
-      hp: 20, mp: 30, str: 2, def: 2, mag: 10, agi: 5,
-      grow: { hp: 3, mp: 4, str: 0, def: 1, mag: 2, agi: 1 },
-      skills: [['Fire', 1], ['Lightning', 1], ['Ice', 3], ['Inferno', 5], ['Improved Lightning', 7], ['Starfall', 9]] },
-    { id: 'rowan', name: 'Rowan', cls: 'ARCHER', color: '#eab040', hi: '#ffe58c', lo: '#966222',
-      hp: 28, mp: 0, str: 7, def: 4, mag: 2, agi: 9,
-      grow: { hp: 4, mp: 0, str: 1, def: 1, mag: 0, agi: 1 },
-      skills: [['Double Shot', 1], ['Aim', 1], ['Poison Arrow', 3], ['Volley', 5], ['Improved Aim', 7], ['Eagle Eye', 9]] }
-  ];
-
-  /* 24 pieces of gear: 8 weapons, 8 armor, 8 accessories. */
-  var GEAR_LIST = [
-    { id: 'iron_sword',    name: 'IRON SWORD',    slot: 'weapon', who: ['aldric'], price: 55,  stats: { str: 4 },             desc: 'A SOLDIER\'S HONEST BLADE.' },
-    { id: 'steel_blade',   name: 'STEEL BLADE',   slot: 'weapon', who: ['aldric'], price: 150, stats: { str: 8, agi: 1 },      desc: 'HEAVY, KEEN, RELIABLE.' },
-    { id: 'oak_staff',     name: 'OAK STAFF',     slot: 'weapon', who: ['mira'],   price: 45,  stats: { mag: 2, def: 1 },      desc: 'A MONK\'S STEADY BRANCH.' },
-    { id: 'willow_staff',  name: 'WILLOW STAFF',  slot: 'weapon', who: ['mira'],   price: 130, stats: { mag: 5, def: 2, mp: 5 }, desc: 'HUMS WITH QUIET TIDES.' },
-    { id: 'ash_wand',      name: 'ASH WAND',      slot: 'weapon', who: ['orin'],   price: 60,  stats: { mag: 4 },             desc: 'CHANNELS SIMPLE SPELLS.' },
-    { id: 'storm_wand',    name: 'STORM WAND',    slot: 'weapon', who: ['orin'],   price: 165, stats: { mag: 8, agi: 1 },      desc: 'CRACKLES BEFORE RAIN.' },
-    { id: 'short_bow',     name: 'SHORT BOW',     slot: 'weapon', who: ['rowan'],  price: 55,  stats: { str: 3 },             desc: 'LIGHT AND QUICK TO DRAW.' },
-    { id: 'yew_longbow',   name: 'YEW LONGBOW',   slot: 'weapon', who: ['rowan'],  price: 150, stats: { str: 7, agi: 2 },      desc: 'A DEEP, SINGING DRAW.' },
-    { id: 'leather_vest',  name: 'LEATHER VEST',  slot: 'armor',  who: null,        price: 40,  stats: { def: 3 },             desc: 'LIGHT HIDE FOR THE ROAD.' },
-    { id: 'chain_mail',    name: 'CHAIN MAIL',    slot: 'armor',  who: ['aldric'], price: 110, stats: { def: 6, hp: 4 },       desc: 'RINGS OF RIVETED STEEL.' },
-    { id: 'plate_armor',   name: 'PLATE ARMOR',   slot: 'armor',  who: ['aldric'], price: 180, stats: { def: 9, hp: 8 },      desc: 'A WALL OF POLISHED STEEL.' },
-    { id: 'monk_gi',       name: 'MONK GI',       slot: 'armor',  who: ['mira'],   price: 85,  stats: { def: 3, agi: 1, hp: 4 }, desc: 'LOOSE CLOTH, FREE LIMBS.' },
-    { id: 'silk_robe',     name: 'SILK ROBE',     slot: 'armor',  who: ['mira', 'orin'], price: 70, stats: { def: 2, mag: 2, mp: 4 }, desc: 'WOVEN THREADS OF MANA.' },
-    { id: 'mystic_robe',   name: 'MYSTIC ROBE',   slot: 'armor',  who: ['orin'],   price: 140, stats: { def: 4, mag: 4, mp: 8 }, desc: 'STARS MOVE IN ITS FOLDS.' },
-    { id: 'hunter_cloak',  name: 'HUNTER CLOAK',  slot: 'armor',  who: ['rowan'],  price: 60,  stats: { def: 2, agi: 2 },      desc: 'BLENDS WITH LEAF AND MIST.' },
-    { id: 'ranger_coat',   name: 'RANGER COAT',   slot: 'armor',  who: ['rowan'],  price: 135, stats: { def: 5, agi: 3, hp: 4 }, desc: 'STURDY OILCLOTH GREATCOAT.' },
-    { id: 'copper_ring',   name: 'COPPER RING',   slot: 'accessory', who: null,     price: 30,  stats: { def: 2 },             desc: 'A HONEST LITTLE CHARM.' },
-    { id: 'tide_charm',    name: 'TIDE CHARM',    slot: 'accessory', who: null,     price: 65,  stats: { def: 1, mag: 1, mp: 5 }, desc: 'COOL AS A MORNING WAVE.' },
-    { id: 'power_band',    name: 'POWER BAND',    slot: 'accessory', who: null,     price: 90,  stats: { str: 3 },             desc: 'TIGHT GRIP, HEAVY ARM.' },
-    { id: 'swift_feather', name: 'SWIFT FEATHER', slot: 'accessory', who: null,     price: 75,  stats: { agi: 3 },             desc: 'LIGHT AS THE SEA WIND.' },
-    { id: 'ember_pendant', name: 'EMBER PENDANT', slot: 'accessory', who: null,     price: 85,  stats: { str: 2, mag: 2 },      desc: 'STILL WARM FROM THE FORGE.' },
-    { id: 'guardian_seal', name: 'GUARDIAN SEAL', slot: 'accessory', who: null,     price: 110, stats: { def: 3, hp: 10 },      desc: 'AN OLD WARD AGAINST DARK.' },
-    { id: 'moon_amulet',   name: 'MOON AMULET',   slot: 'accessory', who: null,     price: 105, stats: { mag: 3, mp: 10 },      desc: 'GLOWS WHEN SPELLS ARE CAST.' },
-    { id: 'sage_lens',     name: 'SAGE LENS',     slot: 'accessory', who: null,     price: 100, stats: { mag: 2, agi: 1, mp: 6 }, desc: 'SHARPENS A WANDERING MIND.' }
-  ];
-  var GEAR = {}, GEAR_ORDER = [];
-  (function () {
-    for (var i = 0; i < GEAR_LIST.length; i++) {
-      GEAR[GEAR_LIST[i].id] = GEAR_LIST[i];
-      GEAR_ORDER.push(GEAR_LIST[i].id);
+  function rawCatalog() {
+    var book = root.Book;
+    if (book && book.catalog && typeof book.catalog === 'object') return book.catalog;
+    if (typeof require === 'function') {
+      try { return require('../content/catalog.json'); } catch (err) {}
     }
-  })();
+    return EMPTY_CATALOG;
+  }
+
+  function copyFields(src, dst) {
+    if (!src || typeof src !== 'object') return dst;
+    for (var k in src) if (own(src, k)) dst[k] = src[k];
+    return dst;
+  }
+
+  function buildModel(cat) {
+    cat = cat && typeof cat === 'object' ? cat : EMPTY_CATALOG;
+    var i, k;
+    var xpTable = Array.isArray(cat.xpTable) && cat.xpTable.length ? cat.xpTable.slice() : [0];
+    var maxLevel = Math.max(1, intv(cat.maxLevel, xpTable.length));
+    if (maxLevel > xpTable.length) maxLevel = xpTable.length;
+
+    var heroes = [], heroMap = {};
+    var rawHeroes = Array.isArray(cat.heroes) ? cat.heroes : [];
+    for (i = 0; i < rawHeroes.length; i++) {
+      var h = rawHeroes[i];
+      if (!h || typeof h !== 'object') continue;
+      var gr = h.grow && typeof h.grow === 'object' ? h.grow : {};
+      var hd = copyFields(h, {});
+      hd.id = String(h.id == null ? 'hero' + i : h.id);
+      hd.name = String(h.name == null ? hd.id : h.name);
+      hd.cls = String(h.cls == null ? '' : h.cls);
+      hd.color = h.color || '#8ea6c8'; hd.hi = h.hi || hd.color; hd.lo = h.lo || hd.color;
+      hd.hp = intv(h.hp, 1); hd.mp = intv(h.mp, 0);
+      hd.str = intv(h.str, 0); hd.def = intv(h.def, 0);
+      hd.mag = intv(h.mag, 0); hd.agi = intv(h.agi, 0);
+      hd.grow = {
+        hp: intv(gr.hp, 0), mp: intv(gr.mp, 0), str: intv(gr.str, 0),
+        def: intv(gr.def, 0), mag: intv(gr.mag, 0), agi: intv(gr.agi, 0)
+      };
+      hd.skills = [];
+      heroes.push(hd);
+      heroMap[hd.id] = hd;
+    }
+
+    var abilityList = [], abilityById = {}, abilitiesByHero = {};
+    function addAbility(a, ownerKey, idx) {
+      if (!a || typeof a !== 'object') return;
+      var id = a.id != null ? String(a.id) : (ownerKey != null && idx != null ? String(ownerKey) + '_' + idx : '');
+      if (!id) return;
+      var hero = a.hero != null ? a.hero : (a.owner != null ? a.owner : (a.heroId != null ? a.heroId : a.who));
+      if (Array.isArray(hero)) hero = hero.length ? hero[0] : '';
+      if ((hero == null || hero === '') && ownerKey != null && heroMap[ownerKey]) hero = ownerKey;
+      var copy = copyFields(a, {});
+      copy.id = id;
+      copy.hero = hero == null ? '' : String(hero);
+      copy.name = String(a.name == null ? id : a.name);
+      copy.short = String(a.short == null ? copy.name.toUpperCase() : a.short);
+      copy.level = Math.max(1, intv(a.level, 1));
+      copy.cost = Math.max(0, intv(a.cost, 0));
+      copy.target = String(a.target == null ? 'enemy' : a.target);
+      copy.desc = String(a.desc == null ? '' : a.desc);
+      copy.order = typeof a.order === 'number' && isFinite(a.order) ? a.order : (idx || 0);
+      if (abilityById[id]) return;
+      abilityList.push(copy);
+      abilityById[id] = copy;
+      if (!abilitiesByHero[copy.hero]) abilitiesByHero[copy.hero] = [];
+      abilitiesByHero[copy.hero].push(copy);
+    }
+    var rawAbs = cat.abilities;
+    if (Array.isArray(rawAbs)) {
+      for (i = 0; i < rawAbs.length; i++) addAbility(rawAbs[i], null, i);
+    } else if (rawAbs && typeof rawAbs === 'object') {
+      for (k in rawAbs) {
+        if (!own(rawAbs, k)) continue;
+        var av = rawAbs[k];
+        if (Array.isArray(av)) {
+          for (i = 0; i < av.length; i++) addAbility(av[i], k, i);
+        } else if (av && typeof av === 'object') {
+          var withId = av.id != null ? av : copyFields(av, { id: k });
+          addAbility(withId, null, abilityList.length);
+        }
+      }
+    }
+    for (k in abilitiesByHero) {
+      if (!own(abilitiesByHero, k)) continue;
+      abilitiesByHero[k].sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+    }
+    for (i = 0; i < heroes.length; i++) {
+      var hlist = abilitiesByHero[heroes[i].id] || [];
+      heroes[i].skills = hlist.map(function (ab) { return [ab.name, ab.level]; });
+    }
+
+    var items = {}, itemOrder = [];
+    function addItem(id, raw, idx) {
+      if (!raw || typeof raw !== 'object' || !id) return;
+      var name = raw.name != null ? String(raw.name) : String(id).toUpperCase();
+      var copy = copyFields(raw, {});
+      copy.id = String(id);
+      copy.name = name;
+      copy.short = raw.short != null ? String(raw.short) : name.toUpperCase();
+      copy.battleName = raw.battleName != null ? String(raw.battleName) : (raw.title != null ? String(raw.title) : name);
+      copy.price = Math.max(0, intv(raw.price, 0));
+      copy.effect = raw.effect != null ? String(raw.effect) : (raw.desc != null ? String(raw.desc) : '');
+      copy.long = raw.long != null ? String(raw.long) : (raw.desc != null ? String(raw.desc) : '');
+      copy.desc = raw.desc != null ? String(raw.desc) : (raw.effect != null ? String(raw.effect) : '');
+      if (raw.heal !== undefined) copy.heal = Math.max(0, intv(raw.heal, 0));
+      if (raw.mp !== undefined) copy.mp = Math.max(0, intv(raw.mp, 0));
+      if (raw.hp !== undefined && copy.heal === undefined) copy.heal = intv(raw.hp, 0);
+      items[copy.id] = copy;
+    }
+    var rawItems = cat.items;
+    if (Array.isArray(rawItems)) {
+      for (i = 0; i < rawItems.length; i++) {
+        if (rawItems[i] && typeof rawItems[i] === 'object') addItem(rawItems[i].id, rawItems[i], i);
+      }
+    } else if (rawItems && typeof rawItems === 'object') {
+      for (k in rawItems) if (own(rawItems, k)) addItem(k, rawItems[k], itemOrder.length);
+    }
+    if (Array.isArray(cat.itemKeys)) {
+      for (i = 0; i < cat.itemKeys.length; i++) if (items[cat.itemKeys[i]]) itemOrder.push(cat.itemKeys[i]);
+    } else {
+      itemOrder = Object.keys(items);
+    }
+
+    var gear = {}, gearOrder = [];
+    function addGear(id, raw) {
+      if (!raw || typeof raw !== 'object' || !id) return;
+      var copy = copyFields(raw, {});
+      copy.id = String(id);
+      copy.name = raw.name != null ? String(raw.name) : String(id).toUpperCase();
+      copy.slot = raw.slot != null ? String(raw.slot) : 'accessory';
+      copy.who = Array.isArray(raw.who) ? raw.who.slice() : null;
+      copy.price = Math.max(0, intv(raw.price, 0));
+      copy.stats = copyFields(raw.stats, {});
+      copy.desc = raw.desc != null ? String(raw.desc) : '';
+      gear[copy.id] = copy;
+    }
+    var rawGear = cat.gear;
+    if (Array.isArray(rawGear)) {
+      for (i = 0; i < rawGear.length; i++) if (rawGear[i] && typeof rawGear[i] === 'object') addGear(rawGear[i].id, rawGear[i]);
+    } else if (rawGear && typeof rawGear === 'object') {
+      for (k in rawGear) if (own(rawGear, k)) addGear(k, rawGear[k]);
+    }
+    if (Array.isArray(cat.gearOrder)) {
+      for (i = 0; i < cat.gearOrder.length; i++) if (gear[cat.gearOrder[i]]) gearOrder.push(cat.gearOrder[i]);
+    } else {
+      gearOrder = Object.keys(gear);
+    }
+
+    var rumors = [];
+    if (Array.isArray(cat.rumors)) {
+      for (i = 0; i < cat.rumors.length; i++) {
+        var r = cat.rumors[i];
+        if (Array.isArray(r)) rumors.push([String(r[0] == null ? '' : r[0]), String(r[1] == null ? '' : r[1])]);
+        else if (r && typeof r === 'object') rumors.push([String(r.title == null ? (r.name == null ? '' : r.name) : r.title), String(r.text == null ? (r.desc == null ? '' : r.desc) : r.text)]);
+      }
+    }
+
+    var prices = cat.prices && typeof cat.prices === 'object' ? cat.prices : {};
+    var services = cat.services && typeof cat.services === 'object' ? cat.services : {};
+    var innCost = intv(prices.inn, intv(services.inn && services.inn.cost, 10));
+    var templeCost = intv(prices.temple, intv(services.temple && services.temple.cost, 15));
+
+    var startingItems = {};
+    var startRaw = cat.startingItems && typeof cat.startingItems === 'object' ? cat.startingItems : null;
+    for (i = 0; i < itemOrder.length; i++) {
+      k = itemOrder[i];
+      startingItems[k] = startRaw ? Math.max(0, intv(startRaw[k], 0)) : 0;
+    }
+
+    return {
+      maxLevel: maxLevel, xpTable: xpTable, heroes: heroes, heroMap: heroMap,
+      abilityList: abilityList, abilityById: abilityById, abilitiesByHero: abilitiesByHero,
+      items: items, itemOrder: itemOrder, gear: gear, gearOrder: gearOrder,
+      rumors: rumors, innCost: innCost, templeCost: templeCost,
+      startingItems: startingItems
+    };
+  }
+
+  var _modelRaw = null, _modelVal = null;
+  function model() {
+    var raw = rawCatalog();
+    if (!_modelVal || raw !== _modelRaw) {
+      _modelRaw = raw;
+      _modelVal = buildModel(raw);
+    }
+    return _modelVal;
+  }
 
   /* ------------------------------------------------------------------ *
    * Core rules
@@ -102,20 +228,24 @@
 
   function levelOf(xp) {
     var v = Math.max(0, intv(xp, 0));
+    var table = model().xpTable;
     var lv = 1;
-    for (var i = 0; i < XP_TABLE.length; i++) if (v >= XP_TABLE[i]) lv = i + 1;
+    for (var i = 0; i < table.length; i++) if (v >= table[i]) lv = i + 1;
     return lv;
   }
   function nextXp(g) {
+    var M = model();
     var lv = levelOf(g && g.xp);
-    return lv >= MAX_LEVEL ? null : XP_TABLE[lv];
+    return lv >= M.maxLevel ? null : M.xpTable[lv];
   }
 
   function defFor(hero, index) {
+    var heroes = model().heroes;
     if (hero && hero.id) {
-      for (var i = 0; i < HEROES.length; i++) if (HEROES[i].id === hero.id) return HEROES[i];
+      for (var i = 0; i < heroes.length; i++) if (heroes[i].id === hero.id) return heroes[i];
     }
-    return HEROES[(index || 0) % HEROES.length];
+    if (!heroes.length) return { id: 'hero', name: 'HERO', cls: '', hp: 1, mp: 0, str: 1, def: 1, mag: 1, agi: 1, grow: { hp: 0, mp: 0, str: 0, def: 0, mag: 0, agi: 0 }, skills: [] };
+    return heroes[(index || 0) % heroes.length];
   }
 
   function unlockedSkills(def, level) {
@@ -127,6 +257,7 @@
   }
 
   function statsFor(g, def, equip) {
+    var M = model();
     var n = levelOf(g.xp) - 1;
     var s = {
       maxHp: def.hp + def.grow.hp * n,
@@ -138,7 +269,7 @@
     };
     if (equip) {
       for (var i = 0; i < SLOTS.length; i++) {
-        var gr = GEAR[equip[SLOTS[i]]];
+        var gr = M.gear[equip[SLOTS[i]]];
         if (!gr) continue;
         var st = gr.stats;
         if (st.hp) s.maxHp += st.hp;
@@ -158,6 +289,7 @@
 
   function recalc(g) {
     if (!g || typeof g !== 'object') return g;
+    var M = model();
     g.xp = Math.max(0, intv(g.xp, 0));
     g.gold = Math.max(0, intv(g.gold, 0));
     g.level = levelOf(g.xp);
@@ -172,7 +304,7 @@
       if (!h.equip || typeof h.equip !== 'object') h.equip = equipTemplate();
       for (var e = 0; e < SLOTS.length; e++) {
         var sl = SLOTS[e];
-        if (!(sl in h.equip) || !GEAR[h.equip[sl]]) h.equip[sl] = h.equip[sl] && GEAR[h.equip[sl]] ? h.equip[sl] : null;
+        if (!(sl in h.equip) || !M.gear[h.equip[sl]]) h.equip[sl] = h.equip[sl] && M.gear[h.equip[sl]] ? h.equip[sl] : null;
       }
       var s = statsFor(g, def, h.equip);
       var oldMaxHp = (typeof h.maxHp === 'number' && isFinite(h.maxHp)) ? h.maxHp : s.maxHp;
@@ -199,15 +331,21 @@
   }
 
   function newGame() {
+    var M = model();
+    var startItems = {};
+    for (var k = 0; k < M.itemOrder.length; k++) {
+      var ik = M.itemOrder[k];
+      startItems[ik] = Math.max(0, intv(M.startingItems[ik], 0));
+    }
     var g = {
-      map: 'village', x: 12, y: 24, facing: 'up', stage: 'arrive', flags: {},
+      map: 'village', x: 12, y: 24, facing: 'up', stage: 'arrive', flags: {}, won: {},
       rng: 12345, gold: 0, xp: 0, level: 1,
-      items: { potion: 3, greater: 0, ether: 1, antidote: 0, leaf: 1 },
+      items: startItems,
       gear: {},
       heroes: []
     };
-    for (var i = 0; i < HEROES.length; i++) {
-      var d = HEROES[i];
+    for (var i = 0; i < M.heroes.length; i++) {
+      var d = M.heroes[i];
       g.heroes.push({
         id: d.id, name: d.name, cls: d.cls, level: 1,
         hp: d.hp, maxHp: d.hp, mp: d.mp, maxMp: d.mp,
@@ -304,16 +442,18 @@
   }
 
   function useItem(g, key, target) {
-    if (!g || !ITEMS[key]) return { ok: false, msg: 'NO EFFECT.' };
+    var M = model();
+    var item = M.items[key];
+    if (!g || !item) return { ok: false, msg: 'NO EFFECT.' };
     if (!g.items || typeof g.items !== 'object') g.items = {};
     var idx = resolveHero(g, target);
     if (idx < 0) return { ok: false, msg: 'NO TARGET.' };
-    var h = g.heroes[idx], item = ITEMS[key];
+    var h = g.heroes[idx];
     var count = Math.max(0, intv(g.items[key], 0));
     if (count <= 0) return { ok: false, msg: 'NONE LEFT.' };
     var name = String(h.name || 'HERO');
     if (key === 'potion' || key === 'greater') {
-      var heal = key === 'potion' ? 30 : 100;
+      var heal = item.heal !== undefined ? item.heal : (key === 'potion' ? 30 : 100);
       if (h.hp <= 0) return { ok: false, msg: 'CANNOT HEAL THE FALLEN.' };
       if (h.hp >= h.maxHp) return { ok: false, msg: 'HP IS ALREADY FULL.' };
       var amount = Math.min(heal, h.maxHp - h.hp);
@@ -323,7 +463,8 @@
     if (key === 'ether') {
       if (h.hp <= 0) return { ok: false, msg: 'CANNOT AID THE FALLEN.' };
       if (h.maxMp <= 0 || h.mp >= h.maxMp) return { ok: false, msg: 'MP IS ALREADY FULL.' };
-      var gainMp = Math.min(15, h.maxMp - h.mp);
+      var mpRestore = item.mp !== undefined ? item.mp : 15;
+      var gainMp = Math.min(mpRestore, h.maxMp - h.mp);
       h.mp += gainMp; g.items[key] = count - 1;
       return { ok: true, used: key, amount: gainMp, msg: name + ' +' + gainMp + ' MP.' };
     }
@@ -346,16 +487,17 @@
   }
 
   function equip(g, heroTarget, gearId) {
+    var M = model();
     var idx = resolveHero(g, heroTarget);
     if (idx < 0) return false;
-    var h = g.heroes[idx], gr = GEAR[gearId];
+    var h = g.heroes[idx], gr = M.gear[gearId];
     if (!gr) return false;
     if (!h.equip || typeof h.equip !== 'object') h.equip = equipTemplate();
     if (!canEquip(h.id, gr)) return false;
     g.gear = g.gear && typeof g.gear === 'object' ? g.gear : {};
     if (intv(g.gear[gearId], 0) <= 0) return false;
     var old = h.equip[gr.slot];
-    if (old && GEAR[old]) g.gear[old] = intv(g.gear[old], 0) + 1;
+    if (old && M.gear[old]) g.gear[old] = intv(g.gear[old], 0) + 1;
     g.gear[gearId] = intv(g.gear[gearId], 0) - 1;
     if (g.gear[gearId] <= 0) delete g.gear[gearId];
     h.equip[gr.slot] = gearId;
@@ -384,36 +526,13 @@
   }
 
   function objective(g) {
-    if (!g || typeof g !== 'object') return 'FIND MAREN IN DRIFTWOOD.';
-    var f = g.flags && typeof g.flags === 'object' ? g.flags : {};
-    var map = g.map || 'village';
-    var stage = g.stage;
-    if (stage === 'done') return 'THE TIDE IS CALM. EXPLORE.';
-    if (stage === 'return') return 'RETURN TO MAREN IN DRIFTWOOD.';
-    if (stage !== 'accepted') return 'FIND MAREN IN DRIFTWOOD.';
-
-    if (f.tidekeeper) {
-      return map === 'f5' ? 'FLOOR 5: TOUCH THE CRYSTAL.' : 'RETURN TO FLOOR 5. TOUCH THE CRYSTAL.';
-    }
-    if (map === 'f5') return 'FLOOR 5: DEFEAT THE TIDEKEEPER.';
-    if (map === 'f4') return 'FLOOR 4: CLIMB TO THE TIDEKEEPER.';
-    if (map === 'f3') {
-      if (!f.warden) return 'FLOOR 3: DEFEAT THE IRON WARDEN.';
-      return 'CLIMB NORTH TO FLOOR 4.';
-    }
-    if (map === 'f2') {
-      if (!f.drain) return 'FLOOR 2: FIND THE DRAIN SWITCH.';
-      return f.warden ? 'CLIMB NORTH TO THE CRYSTAL.' : 'THE PASSAGE IS OPEN. CLIMB NORTH.';
-    }
-    if (map === 'f1') {
-      return f.warden ? 'CLIMB NORTH TO THE CRYSTAL.' : 'FLOOR 1: CLIMB NORTH TO FLOOR 2.';
-    }
-    if (map === 'wild') return 'CROSS THE WOODS NORTH TO THE TOWER.';
-    if (f.warden || f.drain) return 'CLIMB THE TOWER TO THE CRYSTAL.';
-    return 'TAKE THE NORTH ROAD TO THE WOODS. TRAIN.';
+    var atlas = root.Atlas;
+    if (!atlas && typeof globalThis !== 'undefined') atlas = globalThis.Atlas;
+    if (atlas && typeof atlas.objective === 'function') return atlas.objective(g);
+    return '';
   }
 
-  window.RPG = {
+  var RPG = {
     newGame: newGame,
     gain: gain,
     rest: rest,
@@ -426,14 +545,18 @@
     recalc: recalc,
     levelForXp: levelOf,
     nextXp: nextXp,
-    objective: objective,
-    XP_TABLE: XP_TABLE.slice(),
-    ITEM_KEYS: ITEM_KEYS.slice(),
-    ITEMS: ITEMS,
-    GEAR: GEAR,
-    GEAR_IDS: GEAR_ORDER.slice(),
-    HEROES: HEROES
+    objective: objective
   };
+  function defineView(name, get) {
+    Object.defineProperty(RPG, name, { enumerable: true, get: get });
+  }
+  defineView('XP_TABLE', function () { return model().xpTable.slice(); });
+  defineView('ITEM_KEYS', function () { return model().itemOrder.slice(); });
+  defineView('ITEMS', function () { return model().items; });
+  defineView('GEAR', function () { return model().gear; });
+  defineView('GEAR_IDS', function () { return model().gearOrder.slice(); });
+  defineView('HEROES', function () { return model().heroes; });
+  window.RPG = RPG;
 
   /* ================================================================== *
    * TOWN OVERLAY
@@ -446,17 +569,6 @@
     hp: '#5dd06a', hpHi: '#a6f29c', hpBack: '#1a2d4a',
     mp: '#4dbbe8', mpHi: '#a9edff', dim: '#e06060', note: '#ffb07a'
   };
-  var RUMORS = [
-    ['THE DARK TOWER', 'THE CRYSTAL TOWER STANDS NORTH OF THE VILLAGE. CLIMB ITS FIVE FLOORS AND RELIGHT THE CRYSTAL.'],
-    ['MACHINES', 'TOWER MACHINES FEAR LIGHTNING. LET ORIN CALL IT, AND THEIR PLATES WILL CRACK.'],
-    ['FOREST FOES', 'SLIMES AND BEASTS BURN WELL. BATS ARE HARD TO HIT, BUT ARROWS FIND THEM.'],
-    ['IRON WARDEN', 'THE IRON WARDEN GUARDS FLOOR THREE. ITS ARMOR TURNS STEEL. LIGHTNING IS THE KEY.'],
-    ['TIDEKEEPER', 'WHEN THE TIDEKEEPER GATHERS THE SEA, DEFEND AND HEAL. STRIKE BETWEEN ITS WAVES.'],
-    ['ARCANE WISPS', 'ARCANE WISPS SHRUG OFF SPELLS. STRIKE THEM WITH STEEL AND ARROWS.'],
-    ['SHRINE AND PET', 'A SHRINE SLEEPS IN THE WOODS. A FISHER ON THE EAST BEACH MISSES A SMALL PET.'],
-    ['REST AND REVIVE', 'THE INN RESTORES HP AND MP FOR A FEW COINS. THE TEMPLE REVIVES THE FALLEN.']
-  ];
-
   var ui = null;
 
   /* ---------- pixel helpers ---------- */
@@ -518,8 +630,9 @@
     return lines.length ? lines : [''];
   }
   function heroDef(h, i) {
-    if (h && h.id) for (var k = 0; k < HEROES.length; k++) if (HEROES[k].id === h.id) return HEROES[k];
-    return HEROES[(i || 0) % HEROES.length];
+    var heroes = model().heroes;
+    if (h && h.id) for (var k = 0; k < heroes.length; k++) if (heroes[k].id === h.id) return heroes[k];
+    return heroes.length ? heroes[(i || 0) % heroes.length] : { id: 'hero', name: 'HERO', cls: '', color: '#8ea6c8', hi: '#cfe0f2', lo: '#5f7fae' };
   }
   function bonusText(gr) {
     var parts = [];
@@ -541,10 +654,10 @@
   }
   function whoText(gr) {
     if (!gr.who || !gr.who.length) return 'ALL HEROES';
-    var parts = [];
+    var heroes = model().heroes, parts = [];
     for (var i = 0; i < gr.who.length; i++) {
       var nm = String(gr.who[i]).toUpperCase();
-      for (var k = 0; k < HEROES.length; k++) if (HEROES[k].id === gr.who[i]) nm = HEROES[k].name.toUpperCase();
+      for (var k = 0; k < heroes.length; k++) if (heroes[k].id === gr.who[i]) nm = heroes[k].name.toUpperCase();
       parts.push(nm);
     }
     return 'FOR ' + parts.join(', ');
@@ -738,17 +851,19 @@
   function heroView(idx) { return { type: 'hero', hero: idx, cur: 0 }; }
 
   function innView(g) {
+    var cost = model().innCost;
     return {
       type: 'confirm', title: 'DRIFTWOOD INN', art: 'inn', cur: 0,
-      lines: ['A WARM BED AND A HOT MEAL.', 'REST THE PARTY FOR ' + INN_COST + ' GOLD?', 'YOU HAVE ' + intv(g.gold, 0) + ' GOLD.'],
+      lines: ['A WARM BED AND A HOT MEAL.', 'REST THE PARTY FOR ' + cost + ' GOLD?', 'YOU HAVE ' + intv(g.gold, 0) + ' GOLD.'],
       onYes: function () {
         if (!ui) return;
         var gg = ui.g;
-        if (intv(gg.gold, 0) < INN_COST) {
-          showMsg(['NOT ENOUGH GOLD.', 'THE INN COSTS ' + INN_COST + ' GOLD.'], 1);
+        var c = model().innCost;
+        if (intv(gg.gold, 0) < c) {
+          showMsg(['NOT ENOUGH GOLD.', 'THE INN COSTS ' + c + ' GOLD.'], 1);
           return;
         }
-        gg.gold = intv(gg.gold, 0) - INN_COST;
+        gg.gold = intv(gg.gold, 0) - c;
         RPG.rest(gg);
         showMsg(['THE PARTY RESTS.', 'HP AND MP FULLY RESTORED.'], 0);
       }
@@ -763,11 +878,12 @@
         if (!ui) return;
         var gg = ui.g, hh = gg.heroes[idx];
         if (!hh) return;
-        if (intv(gg.gold, 0) < TEMPLE_COST) {
-          showMsg(['NOT ENOUGH GOLD.', 'THE TEMPLE ASKS ' + TEMPLE_COST + ' GOLD.'], 1);
+        var c = model().templeCost;
+        if (intv(gg.gold, 0) < c) {
+          showMsg(['NOT ENOUGH GOLD.', 'THE TEMPLE ASKS ' + c + ' GOLD.'], 1);
           return;
         }
-        gg.gold = intv(gg.gold, 0) - TEMPLE_COST;
+        gg.gold = intv(gg.gold, 0) - c;
         RPG.revive(gg, idx);
         showMsg([String(hh.name).toUpperCase() + ' RETURNS TO THE LIGHT!'], 2);
       }
@@ -783,16 +899,17 @@
   }
 
   function shopList(kind) {
+    var M = model();
     var out = [], i;
     if (kind === 'smith') {
-      for (i = 0; i < GEAR_ORDER.length; i++) {
-        var gr = GEAR[GEAR_ORDER[i]];
-        out.push({ id: gr.id, name: gr.name, price: gr.price, gear: true, data: gr });
+      for (i = 0; i < M.gearOrder.length; i++) {
+        var gr = M.gear[M.gearOrder[i]];
+        if (gr) out.push({ id: gr.id, name: gr.name, price: gr.price, gear: true, data: gr });
       }
     } else {
-      for (i = 0; i < ITEM_KEYS.length; i++) {
-        var it = ITEMS[ITEM_KEYS[i]];
-        out.push({ id: it.id, name: it.name, price: it.price, gear: false, data: it });
+      for (i = 0; i < M.itemOrder.length; i++) {
+        var it = M.items[M.itemOrder[i]];
+        if (it) out.push({ id: it.id, name: it.name, price: it.price, gear: false, data: it });
       }
     }
     return out;
@@ -874,15 +991,16 @@
   }
 
   function makeGearView(g, heroIdx, slot) {
+    var M = model();
     var hero = g.heroes[heroIdx], list = [];
     var cur = hero && hero.equip ? hero.equip[slot] : null;
-    for (var i = 0; i < GEAR_ORDER.length; i++) {
-      var gr = GEAR[GEAR_ORDER[i]];
-      if (gr.slot !== slot) continue;
+    for (var i = 0; i < M.gearOrder.length; i++) {
+      var gr = M.gear[M.gearOrder[i]];
+      if (!gr || gr.slot !== slot) continue;
       if (!RPG.canEquip(hero.id, gr)) continue;
       if (intv(g.gear && g.gear[gr.id], 0) > 0) list.push({ id: gr.id, name: gr.name });
     }
-    if (cur && GEAR[cur]) list.push({ unequip: true, id: null, name: 'UNEQUIP', curName: GEAR[cur].name });
+    if (cur && M.gear[cur]) list.push({ unequip: true, id: null, name: 'UNEQUIP', curName: M.gear[cur].name });
     return { type: 'gear', hero: heroIdx, slot: slot, list: list, cur: 0, top: 0 };
   }
 
@@ -937,12 +1055,13 @@
     }
 
     if (v.type === 'items') {
-      n = ITEM_KEYS.length;
+      var itemKeys = model().itemOrder;
+      n = itemKeys.length;
       if (k === 'up') { v.cur = (v.cur + n - 1) % n; return; }
       if (k === 'down') { v.cur = (v.cur + 1) % n; return; }
       if (k === 'b' || k === 'start') { back(); return; }
       if (k === 'a') {
-        var key = ITEM_KEYS[v.cur];
+        var key = itemKeys[v.cur];
         if (intv(g.items && g.items[key], 0) <= 0) { showMsg(['NONE LEFT.'], 1); return; }
         push({ type: 'target', hero: v.hero, item: key, cur: clamp(v.hero, 0, Math.max(0, (g.heroes || []).length - 1)), note: '' });
       }
@@ -1022,7 +1141,7 @@
         } else {
           var cv = reviveConfirm(v.cur);
           var cname = String(th.name).toUpperCase();
-          cv.lines = ['REVIVE ' + cname + ' FOR ' + TEMPLE_COST + ' GOLD?', 'YOU HAVE ' + intv(g.gold, 0) + ' GOLD.'];
+          cv.lines = ['REVIVE ' + cname + ' FOR ' + model().templeCost + ' GOLD?', 'YOU HAVE ' + intv(g.gold, 0) + ' GOLD.'];
           push(cv);
         }
       }
@@ -1046,7 +1165,8 @@
     }
 
     if (v.type === 'tavern') {
-      n = RUMORS.length;
+      n = model().rumors.length;
+      if (!n) return;
       if (k === 'up') { v.cur = (v.cur + n - 1) % n; return; }
       if (k === 'down') { v.cur = (v.cur + 1) % n; return; }
       if (outClosed(k)) { finish(); return; }
@@ -1055,7 +1175,8 @@
     }
 
     if (v.type === 'rumor') {
-      n = RUMORS.length;
+      n = model().rumors.length;
+      if (!n) { if (k === 'b' || k === 'start') back(); return; }
       if (k === 'a' || k === 'right' || k === 'down') { v.cur = (v.cur + 1) % n; return; }
       if (k === 'left' || k === 'up') { v.cur = (v.cur + n - 1) % n; return; }
       if (k === 'b' || k === 'start') { back(); return; }
@@ -1120,8 +1241,9 @@
     rightText(ctx, 'XP ' + intv(g.xp, 0), 236, 80, C.steel);
     px(ctx, 20, 91, 216, 1, C.divider);
     var labels = ['WEAPON', 'ARMOR', 'ACCESSORY'];
+    var gearMap = model().gear;
     for (i = 0; i < 3; i++) {
-      var y = 96 + i * 10, eid = h.equip ? h.equip[SLOTS[i]] : null, ge = eid ? GEAR[eid] : null;
+      var y = 96 + i * 10, eid = h.equip ? h.equip[SLOTS[i]] : null, ge = eid ? gearMap[eid] : null;
       Ptext(ctx, labels[i], 20, y, C.muted);
       Ptext(ctx, ge ? ge.name : '-', 102, y, ge ? C.text : C.muted);
     }
@@ -1135,17 +1257,19 @@
   }
 
   function drawItems(ctx, v, t) {
-    var g = ui.g, i;
+    var g = ui.g, i, M = model(), itemKeys = M.itemOrder, items = M.items;
     drawFrame(ctx, 'USE ITEM');
     Pbox(ctx, 14, 28, 228, 88);
-    for (i = 0; i < ITEM_KEYS.length; i++) {
-      var key = ITEM_KEYS[i], it = ITEMS[key], top = 36 + i * 15, sel = i === v.cur;
+    for (i = 0; i < itemKeys.length; i++) {
+      var key = itemKeys[i], it = items[key], top = 36 + i * 15, sel = i === v.cur;
+      if (!it) continue;
       var count = intv(g.items && g.items[key], 0);
       if (sel) { px(ctx, 18, top - 3, 220, 14, C.panelHi); drawPtr(ctx, 22, top, C.goldHi); }
       Ptext(ctx, it.name, 36, top, sel ? C.goldHi : C.text);
       rightText(ctx, 'X' + count, 234, top, count > 0 ? C.steel : C.dim);
     }
-    var sk = ITEM_KEYS[v.cur], sit = ITEMS[sk];
+    var sk = itemKeys[v.cur], sit = items[sk];
+    if (!sit) return;
     Pbox(ctx, 14, 122, 228, 84);
     Ptext(ctx, sit.name, 20, 128, C.gold);
     rightText(ctx, 'OWNED ' + intv(g.items && g.items[sk], 0), 236, 128, C.steel);
@@ -1158,7 +1282,8 @@
   }
 
   function drawTarget(ctx, v, t) {
-    var g = ui.g, heroes = g.heroes || [], it = ITEMS[v.item], i;
+    var g = ui.g, heroes = g.heroes || [], it = model().items[v.item], i;
+    if (!it) return;
     drawFrame(ctx, 'USE ' + it.name);
     Pbox(ctx, 14, 28, 228, 118);
     Ptext(ctx, 'ITEM: ' + it.name, 20, 33, C.gold);
@@ -1183,11 +1308,12 @@
 
   function drawSlots(ctx, v, t) {
     var g = ui.g, h = g.heroes[v.hero], d = heroDef(h, v.hero), i;
+    var gearMap = model().gear;
     drawFrame(ctx, 'EQUIP ' + h.name);
     Pbox(ctx, 14, 28, 228, 98);
     var labels = ['WEAPON', 'ARMOR', 'ACCESSORY'];
     for (i = 0; i < 3; i++) {
-      var top = 40 + i * 25, sel = i === v.cur, eid = h.equip ? h.equip[SLOTS[i]] : null, ge = eid ? GEAR[eid] : null;
+      var top = 40 + i * 25, sel = i === v.cur, eid = h.equip ? h.equip[SLOTS[i]] : null, ge = eid ? gearMap[eid] : null;
       if (sel) { px(ctx, 18, top - 4, 220, 19, C.panelHi); drawPtr(ctx, 22, top, C.goldHi); }
       Ptext(ctx, labels[i], 36, top, sel ? C.goldHi : C.text);
       Ptext(ctx, ge ? ge.name : '-', 122, top, ge ? C.text : C.muted);
@@ -1202,6 +1328,7 @@
 
   function drawGear(ctx, v, t) {
     var g = ui.g, h = g.heroes[v.hero], n = v.list.length, i;
+    var gearMap = model().gear;
     var slotLabel = v.slot === 'weapon' ? 'WEAPON' : (v.slot === 'armor' ? 'ARMOR' : 'ACCESSORY');
     drawFrame(ctx, 'EQUIP ' + h.name + ' ' + slotLabel);
     Pbox(ctx, 14, 28, 228, 116);
@@ -1214,7 +1341,7 @@
         var idx = v.top + i, opt = v.list[idx], sel = idx === v.cur, top = 35 + i * 15;
         if (sel) { px(ctx, 18, top - 3, 220, 13, C.panelHi); drawPtr(ctx, 22, top, C.goldHi); }
         Ptext(ctx, opt.name, 36, top, sel ? C.goldHi : C.text);
-        if (!opt.unequip) rightText(ctx, primaryBonus(GEAR[opt.id]), 234, top, C.steel);
+        if (!opt.unequip) rightText(ctx, primaryBonus(gearMap[opt.id]), 234, top, C.steel);
       }
     }
     Pbox(ctx, 14, 150, 228, 56);
@@ -1225,7 +1352,7 @@
         Ptext(ctx, 'REMOVE ' + so.curName + '.', 20, 168, C.text);
         Ptext(ctx, 'GEAR RETURNS TO YOUR BAG.', 20, 181, C.muted);
       } else {
-        var sg = GEAR[so.id];
+        var sg = gearMap[so.id];
         Ptext(ctx, sg.name, 20, 155, C.gold);
         Ptext(ctx, bonusText(sg), 20, 167, C.text);
         Ptext(ctx, whoText(sg) + '  OWNED ' + ownedTotal(g, { id: so.id, gear: true }), 20, 179, C.steel);
@@ -1293,7 +1420,7 @@
   function drawTemple(ctx, v, t) {
     var g = ui.g, heroes = g.heroes || [], i;
     drawFrame(ctx, 'TEMPLE OF THE TIDE');
-    centerText(ctx, 'REVIVE THE FALLEN: ' + TEMPLE_COST + ' GOLD', 29, C.goldDim);
+    centerText(ctx, 'REVIVE THE FALLEN: ' + model().templeCost + ' GOLD', 29, C.goldDim);
     Pbox(ctx, 14, 40, 228, 118);
     for (i = 0; i < 4 && i < heroes.length; i++) {
       var h = heroes[i], d = heroDef(h, i), top = 52 + i * 24, sel = i === v.cur;
@@ -1346,21 +1473,23 @@
   }
 
   function drawTavern(ctx, v, t) {
-    var i;
+    var i, rumors = model().rumors;
     drawFrame(ctx, 'THE LANTERN TAVERN');
     centerText(ctx, 'WHAT WILL YOU HEAR?', 30, C.muted);
     Pbox(ctx, 14, 42, 228, 136);
-    for (i = 0; i < RUMORS.length; i++) {
+    for (i = 0; i < rumors.length; i++) {
       var top = 50 + i * 16, sel = i === v.cur;
       if (sel) { px(ctx, 18, top - 3, 220, 15, C.panelHi); drawPtr(ctx, 24, top, C.goldHi); }
-      Ptext(ctx, RUMORS[i][0], 40, top, sel ? C.goldHi : C.text);
+      Ptext(ctx, rumors[i][0], 40, top, sel ? C.goldHi : C.text);
     }
     centerText(ctx, 'TALES ARE FREE. LISTEN WELL.', 193, C.muted);
     hint(ctx, 'A:LISTEN  B:BACK');
   }
 
   function drawRumor(ctx, v, t) {
-    var r = RUMORS[((v.cur % RUMORS.length) + RUMORS.length) % RUMORS.length];
+    var rumors = model().rumors;
+    if (!rumors.length) return;
+    var r = rumors[((v.cur % rumors.length) + rumors.length) % rumors.length];
     drawFrame(ctx, 'TAVERN RUMOR');
     drawScene(ctx, 'tavern', 128, 28, t, 2);
     Pbox(ctx, 14, 92, 228, 112);
@@ -1368,7 +1497,7 @@
     px(ctx, 20, 109, 216, 1, C.divider);
     var lines = wrap(r[1], 27);
     for (var i = 0; i < lines.length && i < 6; i++) Ptext(ctx, lines[i], 20, 116 + i * 12, C.text);
-    rightText(ctx, (v.cur + 1) + ' / ' + RUMORS.length, 236, 190, C.muted);
+    rightText(ctx, (v.cur + 1) + ' / ' + rumors.length, 236, 190, C.muted);
     hint(ctx, 'A:NEXT  B:BACK');
   }
 

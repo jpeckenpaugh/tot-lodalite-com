@@ -1,0 +1,219 @@
+{
+  "id": "f1",
+  "profile": "tower",
+  "theme": "f1",
+  "rows": [
+    "#########.##########",
+    "####............####",
+    "####..p......p..####",
+    "####............####",
+    "####..p......p..####",
+    "####.....,,.....####",
+    "########....########",
+    "########....########",
+    "######........######",
+    "##T,,,.p....p....###",
+    "##T,,,............##",
+    "##T,,,.p....p....###",
+    "##T,,,............##",
+    "########....########",
+    "########....########",
+    "######........######",
+    "######........######",
+    "######........######",
+    "######........######",
+    "#########.##########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    ",": {
+      "art": "grass",
+      "walk": true
+    },
+    "T": {
+      "art": "tree",
+      "walk": false
+    },
+    "t": {
+      "art": "bush",
+      "walk": false
+    },
+    "p": {
+      "art": "pillar",
+      "walk": false
+    },
+    "R": {
+      "art": "rock",
+      "walk": false
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 9,
+      "y": 18,
+      "facing": "up"
+    },
+    "north": {
+      "x": 9,
+      "y": 1,
+      "facing": "down"
+    }
+  },
+  "events": [
+    {
+      "id": "f1_south",
+      "x": 9,
+      "y": 19,
+      "art": "stairsDown",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "island",
+                "spawn": "tower"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f1_north",
+      "x": 9,
+      "y": 0,
+      "art": "stairsUp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "f2",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f1_c1",
+      "x": 12,
+      "y": 16,
+      "art": "chest",
+      "when": {
+        "unset": "f1_c1"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "give": "potion"
+            },
+            {
+              "set": "f1_c1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f1_c2",
+      "x": 4,
+      "y": 12,
+      "art": "chest",
+      "when": {
+        "unset": "f1_c2"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "give": "antidote"
+            },
+            {
+              "set": "f1_c2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f1_a",
+      "x": 4,
+      "y": 10,
+      "art": "fight",
+      "when": {
+        "unset": "f1_a"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "f1_a",
+                "ids": [
+                  "slime",
+                  "rat"
+                ]
+              }
+            },
+            {
+              "set": "f1_a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f1_b",
+      "x": 16,
+      "y": 11,
+      "art": "fight",
+      "when": {
+        "unset": "f1_b"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "f1_b",
+                "ids": [
+                  "bat",
+                  "slime"
+                ]
+              }
+            },
+            {
+              "set": "f1_b"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": [
+      [
+        "slime",
+        "rat"
+      ],
+      [
+        "bat",
+        "slime"
+      ]
+    ]
+  }
+}

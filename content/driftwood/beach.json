@@ -1,0 +1,197 @@
+{
+  "id": "beach",
+  "profile": "local",
+  "theme": "wild",
+  "rows": [
+    "MMMMMMMMMMMMMMMMMMMM~~~~~~",
+    "MMMMMMTTTTTTTTTTTTTT~~~~~~",
+    "MMMMMMTTTTTssssssss~~~~~~~",
+    "MMMMMMTTTTsssssssss~~~~~~~",
+    "MMMMMMTTTssssssssss~~sfs~~",
+    "MMMMMMTTTssssssssss==sss~~",
+    "MMMMMTTTTssssssssss~~sfs~~",
+    "MMMMMTTTTssssssssss~~~~~~~",
+    "MMTTsssssssssssssss~~~~~~~",
+    "MMMMTTTTsssssssssss~~~~~~~",
+    "MMMssssssssssssssss~~~~~~~",
+    "MMMMTTTTsssssssssss~~~~~~~",
+    "MMMTTssssssssssssss~~~~~~~",
+    "MMMTTsssssssssswws~~~~~~~~",
+    "MMTTssssssssssssss~~~~~~~~",
+    "MMTTsffssssssssss~~~~~~~~~",
+    "TTTTTTTTsssssssss~~~~~~~~~",
+    "TTTTTTTTTTTTT.TTT~~~~~~~~~"
+  ],
+  "tiles": {
+    "M": {
+      "art": "mountain",
+      "walk": false
+    },
+    "T": {
+      "art": "tree",
+      "walk": false
+    },
+    "~": {
+      "art": "sea",
+      "walk": false
+    },
+    "s": {
+      "art": "sand",
+      "walk": true,
+      "encounter": true
+    },
+    ".": {
+      "art": "sand",
+      "walk": true
+    },
+    "f": {
+      "art": "flowers",
+      "walk": true
+    },
+    "w": {
+      "art": "water",
+      "walk": false
+    },
+    "=": {
+      "art": "plank",
+      "walk": true
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 13,
+      "y": 16,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "beach_exit",
+      "x": 13,
+      "y": 17,
+      "art": "stairs",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "island",
+                "spawn": "beach"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "beach_sign",
+      "x": 16,
+      "y": 8,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "North: coves. West: tide pools. South: shore path."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "beach_pet",
+      "x": 23,
+      "y": 5,
+      "art": "pet",
+      "when": {
+        "unset": "pet"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "set": "pet"
+            },
+            {
+              "say": "A scruffy harbor cat purrs and follows at your heels."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "beach_crab",
+      "x": 7,
+      "y": 10,
+      "art": "fight",
+      "when": {
+        "unset": "beach_crab"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "battle": {
+                "id": "beach_crab",
+                "ids": [
+                  "crab"
+                ]
+              }
+            },
+            {
+              "set": "beach_crab"
+            },
+            {
+              "say": "The reef crab scuttles back into the surf."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "beach_chest",
+      "x": 4,
+      "y": 10,
+      "art": "chest",
+      "when": {
+        "unset": "beach_chest"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "set": "beach_chest"
+            },
+            {
+              "give": "potion"
+            },
+            {
+              "gold": 30
+            },
+            {
+              "say": "You found a potion and 30 gold."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 4,
+    "groups": [
+      [
+        "rat"
+      ],
+      [
+        "slime",
+        "rat"
+      ],
+      [
+        "bat"
+      ]
+    ]
+  }
+}

@@ -14,6 +14,7 @@
   var TYPE_SPEED = 36;
   var BEAM_RAMP = 1.1;
   var BEAM_TOTAL = 2.2;
+  var BATTLE_FADE = 0.4;
   var ARRIVAL_GRACE = 2;
   var BATTLE_GRACE = 3;
   var WALK_STEP_GRACE = 2;
@@ -82,6 +83,12 @@
   var pendingBattleQueue = null;
   var pendingBattleRest = null;
   var pendingBattleAfter = null;
+  var battleFade = null;
+  var fadeCanvas = null;
+  var fadeCtx = null;
+  var lastFrameCanvas = null;
+  var lastFrameCtx = null;
+  var lastFrameValid = false;
 
   /* Input state. */
   var presses = [];
@@ -2118,6 +2125,101 @@
     if (mode === 'fight' && !hasHeldInput()) fightArmed = true;
   }
 
+  /* ------------------------------------------------------------------ *
+   * Battle cross-dissolve: snapshot the last completed frame, then blend
+   * it away over the live destination (enter and leave alike).
+   * ------------------------------------------------------------------ */
+  function makeFadeBuffer() {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    var c = document.createElement('canvas');
+    if (!c || typeof c.getContext !== 'function') return null;
+    c.width = W;
+    c.height = H;
+    var x = c.getContext('2d');
+    if (!x) return null;
+    if ('imageSmoothingEnabled' in x) x.imageSmoothingEnabled = false;
+    return { canvas: c, ctx: x };
+  }
+
+  function ensureFadeBuffers() {
+    if (!fadeCanvas || !fadeCtx) {
+      var f = makeFadeBuffer();
+      if (!f) return false;
+      fadeCanvas = f.canvas;
+      fadeCtx = f.ctx;
+    }
+    if (!lastFrameCanvas || !lastFrameCtx) {
+      var l = makeFadeBuffer();
+      if (!l) return false;
+      lastFrameCanvas = l.canvas;
+      lastFrameCtx = l.ctx;
+    }
+    return true;
+  }
+
+  function rememberLastFrame() {
+    if (!ctx || !canvas) return;
+    if (!ensureFadeBuffers()) return;
+    try {
+      lastFrameCtx.globalAlpha = 1;
+      lastFrameCtx.globalCompositeOperation = 'source-over';
+      lastFrameCtx.clearRect(0, 0, W, H);
+      lastFrameCtx.drawImage(canvas, 0, 0, W, H);
+      lastFrameValid = true;
+    } catch (err) {
+      lastFrameValid = false;
+    }
+  }
+
+  function beginBattleFade() {
+    if (!ctx || !canvas || !ensureFadeBuffers()) { battleFade = null; return; }
+    var source = lastFrameValid ? lastFrameCanvas : canvas;
+    try {
+      fadeCtx.globalAlpha = 1;
+      fadeCtx.globalCompositeOperation = 'source-over';
+      fadeCtx.clearRect(0, 0, W, H);
+      fadeCtx.drawImage(source, 0, 0, W, H);
+    } catch (err) {
+      battleFade = null;
+      return;
+    }
+    battleFade = { elapsed: 0, duration: BATTLE_FADE };
+  }
+
+  function clearBattleFade() {
+    battleFade = null;
+  }
+
+  function updateBattleFade(dt) {
+    if (!battleFade) return;
+    if (!(dt > 0)) return;
+    battleFade.elapsed += dt;
+    if (battleFade.elapsed >= battleFade.duration) battleFade = null;
+  }
+
+  function drawBattleFade() {
+    if (!battleFade || !fadeCanvas || !ctx) return;
+    var p = battleFade.elapsed / battleFade.duration;
+    if (!(p >= 0)) p = 0;
+    if (p > 1) p = 1;
+    var eased = p * p * (3 - 2 * p);
+    var alpha = 1 - eased;
+    if (alpha <= 0) { battleFade = null; return; }
+    var canSave = typeof ctx.save === 'function' && typeof ctx.restore === 'function';
+    if (canSave) ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.imageSmoothingEnabled = false;
+    try {
+      ctx.drawImage(fadeCanvas, 0, 0, W, H);
+    } catch (err) {
+      battleFade = null;
+    }
+    if (canSave) ctx.restore();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
   function fightInput(key) {
     if (mode !== 'fight' || !fightArmed) return;
     fightArmed = false;
@@ -2166,11 +2268,13 @@
       }
       return false;
     }
+    if (token === fightToken && mode === 'fight' && activeFight === session) beginBattleFade();
     return true;
   }
 
   function resolveBattle(session, result, opts) {
     if (!g) return;
+    beginBattleFade();
     fightToken++;
     activeFight = null;
     mode = 'field';
@@ -2514,6 +2618,7 @@
     encounterGrace = ARRIVAL_GRACE;
     encounterCooldown = 0;
     clearEventBattle();
+    clearBattleFade();
     syncDialogueUI();
     clearPresses();
   }
@@ -2569,6 +2674,7 @@
    * Update and rendering
    * ------------------------------------------------------------------ */
   function update(dt) {
+    updateBattleFade(dt);
     if (dialogue) updateDialogue(dt);
     if (mode === 'field') {
       updateField(dt);
@@ -2675,6 +2781,12 @@
   }
 
   function render() {
+    renderDestination();
+    drawBattleFade();
+    rememberLastFrame();
+  }
+
+  function renderDestination() {
     if (!ctx) return;
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, W, H);

@@ -359,6 +359,134 @@
   }
   function enemyFullName(e) { return clip(String(e.name || e.id).toUpperCase(), 15); }
 
+  /* ------------------------------------------------------------------ *
+   *  Boss presentation metadata (read-only catalog data) and dialogue
+   * ------------------------------------------------------------------ */
+  function rawEnemyDef(id) {
+    var key = String(id == null ? '' : id);
+    var raw = rawCatalog();
+    var list = raw && raw.enemies;
+    if (Array.isArray(list)) {
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && String(list[i].id) === key) return list[i];
+      }
+    } else if (list && typeof list === 'object') {
+      if (own(list, key)) return list[key];
+      for (var k in list) {
+        if (own(list, k) && list[k] && String(list[k].id) === key) return list[k];
+      }
+    }
+    var M = catalogEnemies();
+    return (M && M[key]) || null;
+  }
+  function isBossId(id) {
+    if (id === 'warden' || id === 'tidekeeper') return true;
+    var def = rawEnemyDef(id);
+    return !!(def && def.boss);
+  }
+  function defaultPresentation(id) {
+    var style = id === 'tidekeeper' ? 'tide' : 'iron';
+    return {
+      scale: 2, style: style,
+      intro: [], victory: [],
+      beats: { guard: [], summon: [], charge: [] }
+    };
+  }
+  function enemyPresentation(id) {
+    var def = rawEnemyDef(id);
+    var raw = def && def.presentation;
+    if (raw && typeof raw === 'object') return raw;
+    return defaultPresentation(id);
+  }
+  function presentationScale(pres, id) {
+    var s = pres && Number(pres.scale);
+    if (!isFinite(s) || s <= 0) return 2;
+    if (s < 1) s = 1;
+    if (s > 4) s = 4;
+    return s;
+  }
+  function normalizeDialogueLine(line, fallbackSpeaker) {
+    if (!line) return null;
+    if (typeof line === 'string') {
+      if (!line) return null;
+      return { speaker: String(fallbackSpeaker || ''), text: line };
+    }
+    if (typeof line !== 'object') return null;
+    var speaker = line.speaker != null ? line.speaker
+      : (line.who != null ? line.who : (line.id != null ? line.id : fallbackSpeaker));
+    var text = line.text != null ? line.text : (line.line != null ? line.line : '');
+    speaker = String(speaker == null ? '' : speaker);
+    text = String(text == null ? '' : text);
+    if (!text) return null;
+    return { speaker: speaker, text: text };
+  }
+  function normalizeDialogueLines(list, fallbackSpeaker) {
+    var out = [];
+    if (!Array.isArray(list)) return out;
+    for (var i = 0; i < list.length; i++) {
+      var ln = normalizeDialogueLine(list[i], fallbackSpeaker);
+      if (ln) out.push(ln);
+    }
+    return out;
+  }
+  function presentationLines(id, kind) {
+    var pres = enemyPresentation(id);
+    if (!pres) return [];
+    if (kind === 'intro') return normalizeDialogueLines(pres.intro, id);
+    if (kind === 'victory') return normalizeDialogueLines(pres.victory, id);
+    var beats = pres.beats;
+    if (beats && typeof beats === 'object') return normalizeDialogueLines(beats[kind], id);
+    return [];
+  }
+  function speakerNameFor(d, speakerId) {
+    var id = String(speakerId == null ? '' : speakerId);
+    if (!id) return '';
+    var M = catalogModel();
+    if (M.heroDefs && M.heroDefs[id] && M.heroDefs[id].name) return String(M.heroDefs[id].name);
+    if (M.enemies && M.enemies[id] && M.enemies[id].name) return String(M.enemies[id].name);
+    if (id === 'warden') return 'Iron Warden';
+    if (id === 'tidekeeper') return 'Tidekeeper';
+    if (d && d.battle) {
+      var i;
+      for (i = 0; i < d.battle.heroes.length; i++) {
+        if (d.battle.heroes[i].id === id) return String(d.battle.heroes[i].name || id);
+      }
+      for (i = 0; i < d.battle.enemies.length; i++) {
+        if (d.battle.enemies[i].id === id) return String(d.battle.enemies[i].name || id);
+      }
+    }
+    return id;
+  }
+  function introLinesForBattle(d) {
+    var list = d && d.battle && d.battle.enemies ? d.battle.enemies : [];
+    for (var i = 0; i < list.length; i++) {
+      if (!list[i] || !isBossId(list[i].id)) continue;
+      var lines = presentationLines(list[i].id, 'intro');
+      if (lines.length) return lines;
+    }
+    return [];
+  }
+  function victoryLinesFor(d) {
+    if (!d) return [];
+    if (d.bossDeath && d.bossDeath.id) {
+      var dl = presentationLines(d.bossDeath.id, 'victory');
+      if (dl.length) return dl;
+    }
+    var list = d.battle && d.battle.enemies ? d.battle.enemies : [];
+    for (var i = 0; i < list.length; i++) {
+      if (!list[i] || !isBossId(list[i].id)) continue;
+      if (list[i].alive) continue;
+      var lines = presentationLines(list[i].id, 'victory');
+      if (lines.length) return lines;
+    }
+    for (var j = 0; j < list.length; j++) {
+      if (!list[j] || !isBossId(list[j].id)) continue;
+      var lines2 = presentationLines(list[j].id, 'victory');
+      if (lines2.length) return lines2;
+    }
+    return [];
+  }
+
   function makeHeroState(gHero, idx, B) {
     var id = (gHero && gHero.id) || (idx === 0 ? 'aldric' : idx === 1 ? 'mira' : idx === 2 ? 'orin' : 'rowan');
     var def = defaultHeroDef(id);
@@ -2651,6 +2779,130 @@
     }
   }
 
+  var BOSS_DEATH_HOLD = 1.7;
+
+  function dialogueLineLimit(line) {
+    var len = line && line.text ? String(line.text).length : 0;
+    return Math.max(3.0, 2.4 + len * 0.045);
+  }
+
+  function canShowDialogue() {
+    if (root.BattleTalk && typeof root.BattleTalk.draw === 'function') return true;
+    if (typeof document !== 'undefined') return true;
+    return false;
+  }
+
+  function startDialogue(d, lines, kind, onDone) {
+    if (!d || d.dialogue) return false;
+    if (!canShowDialogue()) return false;
+    var norm = normalizeDialogueLines(lines, '');
+    if (!norm.length) return false;
+    d.dialogue = {
+      lines: norm, index: 0, t: 0,
+      kind: kind || 'talk',
+      onDone: typeof onDone === 'function' ? onDone : null
+    };
+    return true;
+  }
+
+  function advanceDialogue(d) {
+    if (!d || !d.dialogue) return false;
+    var dl = d.dialogue;
+    if (dl.index < dl.lines.length - 1) {
+      dl.index++;
+      dl.t = 0;
+      return true;
+    }
+    var cb = dl.onDone;
+    d.dialogue = null;
+    if (typeof cb === 'function') cb();
+    return true;
+  }
+
+  function maybeStartVictoryDialogue(d) {
+    if (!d || d.victoryShown) return false;
+    var B = d.battle;
+    if (!B) return false;
+    var res = B.result;
+    var isVictory = (res && res.status === 'victory') || (!res && B.status === 'victory');
+    if (!isVictory) return false;
+    var lines = victoryLinesFor(d);
+    d.victoryShown = true;
+    if (!lines.length) return false;
+    return startDialogue(d, lines, 'victory');
+  }
+
+  function triggerBeatDialogue(d, kind, id) {
+    if (!d || !kind || !id) return false;
+    if (!isBossId(id)) return false;
+    var key = id + ':' + kind;
+    if (d.beatsShown[key]) return false;
+    d.beatsShown[key] = true;
+    var lines = presentationLines(id, kind);
+    if (!lines.length || d.dialogue) return false;
+    return startDialogue(d, lines, 'beat');
+  }
+
+  function onEnemyLethalUI(d, index) {
+    if (!d || !d.view || !d.view.enemies) return;
+    var ve = d.view.enemies[index];
+    if (!ve || !isBossId(ve.id)) return;
+    if (d.bossDeath && d.bossDeath.index === index && d.bossDeath.id === ve.id) return;
+    d.bossDeath = {
+      index: index, id: ve.id,
+      t: 0, dur: BOSS_DEATH_HOLD, done: false
+    };
+  }
+
+  function applyResultStateUI(d, res) {
+    d.phase = 'result';
+    d.stage = null;
+    d.result = res;
+    d.resultT = 0;
+    d.autoMode = false;
+    d.autoStopNotice = false;
+    d.dialogue = null;
+    d.msg1 = res.status === 'victory' ? 'VICTORY!' : (res.status === 'defeat' ? 'DEFEAT...' : 'ESCAPED!');
+    d.msg2 = 'PRESS A TO CONTINUE';
+    d.col1 = res.status === 'defeat' ? COL.red : COL.gold;
+    d.col2 = COL.text;
+  }
+
+  function bossFormFor(d, index, ve) {
+    if (!ve) return 1;
+    var id = ve.id;
+    if (id === 'warden') {
+      var ratio = ve.maxHp > 0 ? ve.hp / ve.maxHp : 0;
+      if (ve.hp <= 0 || ratio <= 0.40) return 3;
+      if (d.wardenGuarded || ve.guard > 0) return 2;
+      return 1;
+    }
+    if (id === 'tidekeeper') {
+      if (d.tideCharged || ve.charging || ve.phase >= 3) return 3;
+      if (d.tideSummoned || ve.phase >= 2) return 2;
+      return 1;
+    }
+    if (ve.phase >= 3) return 3;
+    if (ve.phase >= 2) return 2;
+    if (ve.maxHp > 0 && ve.hp / ve.maxHp <= 0.40) return 3;
+    return 1;
+  }
+
+  function bossPoint(d, index) {
+    if (!d || !d.view || !d.view.enemies) return null;
+    var ve = d.view.enemies[index];
+    if (!ve || !isBossId(ve.id)) return null;
+    var pos = viewPos(d, 'enemy', index);
+    var h = enemyTopFor(ve);
+    return {
+      x: pos.x,
+      y: pos.y - Math.round(h * 0.32),
+      top: pos.y - h,
+      footY: pos.y,
+      ve: ve
+    };
+  }
+
   function makeUI(B, finish) {
     var d = {
       battle: B, finish: typeof finish === 'function' ? finish : null,
@@ -2669,7 +2921,10 @@
       msg1: '', msg2: '', col1: COL.text, col2: COL.text,
       floaters: [], particles: [], lcg: 0x9e3779b9,
       result: B.result || null, resultT: 0,
-      lastT: null, clock: 0, finished: false, autoNotice: 0
+      lastT: null, clock: 0, finished: false, autoNotice: 0,
+      dialogue: null, beatsShown: {},
+      wardenGuarded: false, tideSummoned: false, tideCharged: false,
+      victoryShown: false, bossDeath: null, pendingResult: null
     };
     if (d.phase === 'result') {
       d.result = B.result || finalizeResult(B);
@@ -2679,6 +2934,8 @@
       d.col2 = COL.text;
     } else {
       setCommandMessage(d);
+      var intro = introLinesForBattle(d);
+      if (intro.length) startDialogue(d, intro, 'intro');
     }
     return d;
   }
@@ -2687,6 +2944,9 @@
     if (!d || d.finished) return;
     d.finished = true;
     d.phase = 'done';
+    d.dialogue = null;
+    d.bossDeath = null;
+    d.pendingResult = null;
     var r = d.result || { status: 'defeat', xp: 0, gold: 0, drop: null };
     var cb = d.finish;
     if (d.battle && d.battle.result) r = d.battle.result;
@@ -2998,6 +3258,7 @@
 
   function skipCurrentEvent(d) {
     if (!d || d.phase !== 'resolve') return;
+    if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) return;
     if (!d.event) {
       if (!startNextUIEvent(d)) return;
       return;
@@ -3006,10 +3267,20 @@
     if (!e.applied) {
       e.applied = true;
       applyEventImpactUI(d, e);
+      if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) {
+        /* The skipped event revealed a beat or a lethal boss collapse.
+           Finish the event bookkeeping but keep it as the held event so the
+           overlay/death animation gets its full time before advancing. */
+        e.elapsed = e.duration;
+        return;
+      }
     }
     e.elapsed = e.duration;
     d.event = null;
-    if (d.phase === 'resolve') startNextUIEvent(d);
+    if (d.phase === 'resolve') {
+      if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) return;
+      startNextUIEvent(d);
+    }
   }
 
   function endRoundUI(d) {
@@ -3017,25 +3288,33 @@
     d.event = null;
     d.events = [];
     d.evIndex = 0;
-    d.view = cloneView(B);
     d.commands = new Array(B.heroes.length).fill(null);
     d.pending = null;
     d.targetCands = [];
     d.hint = null;
     d.reviewSel = -1;
     if (B.status !== 'active' || B.result) {
-      d.phase = 'result';
-      d.stage = null;
-      d.result = B.result || finalizeResult(B);
-      d.resultT = 0;
-      d.autoMode = false;
-      d.autoStopNotice = false;
-      d.msg1 = d.result.status === 'victory' ? 'VICTORY!' : (d.result.status === 'defeat' ? 'DEFEAT...' : 'ESCAPED!');
-      d.msg2 = 'PRESS A TO CONTINUE';
-      d.col1 = d.result.status === 'defeat' ? COL.red : COL.gold;
-      d.col2 = COL.text;
+      var res = B.result || finalizeResult(B);
+      if (res.status === 'victory' && !d.victoryShown) {
+        var vlines = victoryLinesFor(d);
+        if (vlines.length) {
+          d.victoryShown = true;
+          d.pendingResult = res;
+          startDialogue(d, vlines, 'victory', function () {
+            if (!d || d.finished || d.phase === 'result') return;
+            d.pendingResult = null;
+            d.view = cloneView(B);
+            applyResultStateUI(d, res);
+          });
+          return;
+        }
+        d.victoryShown = true;
+      }
+      d.view = cloneView(B);
+      applyResultStateUI(d, res);
       return;
     }
+    d.view = cloneView(B);
     if (d.autoMode) {
       if (B.warningThisRound || chargingEnemy(B)) {
         d.autoMode = false;
@@ -3083,6 +3362,11 @@
     if (!d || d.finished) return;
     var k = normalizeKey(key);
     if (!k) return;
+    if (d.dialogue) {
+      if (k === 'a') advanceDialogue(d);
+      return;
+    }
+    if (d.bossDeath && !d.bossDeath.done) return;
     if (d.phase === 'result') {
       if (k === 'a' || k === 'start') finishFight(d);
       return;
@@ -3235,9 +3519,34 @@
     }
     return out;
   }
+  function enemyLayoutFor(d) {
+    var list = d && d.view && d.view.enemies ? d.view.enemies : [];
+    var n = list.length;
+    var bossIdx = -1;
+    for (var i = 0; i < n; i++) {
+      if (list[i] && isBossId(list[i].id)) { bossIdx = i; break; }
+    }
+    if (bossIdx < 0) return enemyPositions(n);
+    var out = new Array(n);
+    out[bossIdx] = { x: 63, y: 132 };
+    var others = [];
+    for (var j = 0; j < n; j++) if (j !== bossIdx) others.push(j);
+    var left = [22, 11, 34, 6];
+    var right = [104, 115, 92, 120];
+    for (var k = 0; k < others.length; k++) {
+      var slot = Math.floor(k / 2);
+      var pair = k % 2;
+      var arr = pair === 0 ? left : right;
+      var px = arr[Math.min(slot, arr.length - 1)] - Math.max(0, slot - arr.length + 1) * (pair === 0 ? 5 : -5);
+      if (px < 6) px = 6;
+      if (px > 122) px = 122;
+      out[others[k]] = { x: px, y: 132 };
+    }
+    return out;
+  }
   function viewPos(d, side, index) {
     if (side === 'enemy') {
-      var ep = enemyPositions(d.view.enemies.length);
+      var ep = enemyLayoutFor(d);
       return ep[index] || { x: 40, y: 132 };
     }
     var hp = heroPositions(d.view.heroes.length);
@@ -3245,8 +3554,12 @@
   }
   function enemyTopFor(ve) {
     if (!ve) return 34;
-    if (ve.height) return ve.height;
-    return 30;
+    var h = ve.height ? ve.height : 30;
+    if (isBossId(ve.id)) {
+      var pres = enemyPresentation(ve.id);
+      h = Math.round(h * presentationScale(pres, ve.id));
+    }
+    return h;
   }
   function viewEnemyHp(ve) { return ve ? Math.max(0, Math.floor(ve.hp)) : 0; }
 
@@ -3292,19 +3605,23 @@
         addBurst(d, pos.x, pos.y - 14, ['#8ea6c8', '#f4f0e2'], 4, 1.8);
         return;
       }
+      var atkAlive = !!(tv && tv.alive);
+      var atkBp = side === 'enemy' ? bossPoint(d, idx) : null;
       applyViewDamage(d, side, idx, ev.dmg);
+      if (side === 'enemy' && atkAlive && tv && !tv.alive) onEnemyLethalUI(d, idx);
       if (ev.applyStatus && tv && tv.alive) tv[ev.applyStatus] = ev.statusTurns || 3;
-      var fx = pos.x + (side === 'enemy' ? 3 : -3);
+      var fx = atkBp ? atkBp.x : pos.x + (side === 'enemy' ? 3 : -3);
+      var fY = atkBp ? atkBp.top : pos.y - 28;
       var col = (ev.weak || ev.crit) ? COL.gold : (side === 'enemy' ? COL.red : COL.orange);
-      addFloater(d, '-' + ev.dmg + (ev.crit ? '!' : ''), fx, pos.y - 28, col, 0.95, !!(ev.weak || ev.crit));
+      addFloater(d, '-' + ev.dmg + (ev.crit ? '!' : ''), fx, fY, col, 0.95, !!(ev.weak || ev.crit));
       var bcols = ev.kind === 'fire' ? ['#ff8a2a', '#ffb13b', '#ffd35a', '#fff8d0']
         : ev.kind === 'ice' ? ['#9ff4ff', '#d6fbff', '#7fd6f2', '#ffffff']
         : ev.kind === 'lightning' ? ['#fff2b0', '#9ff4ff', '#ffffff', '#ffd35a']
         : ev.kind === 'poison' ? ['#c79cff', '#8be86a', '#6a3fa8', '#ffffff']
         : ev.kind === 'magic' || ev.kind === 'star' ? ['#c79cff', '#9ff4ff', '#ffffff', '#ffd35a']
         : ['#ffffff', '#ffd0a0', '#ff8a6a', '#ffe884'];
-      addBurst(d, pos.x + (side === 'enemy' ? 4 : -4), pos.y - 15, bcols, (ev.weak || ev.crit) ? 14 : 8, (ev.weak || ev.crit) ? 3.8 : 2.8);
-      if (ev.applyStatus) addFloater(d, ev.applyStatus === 'slow' ? 'SLOW' : 'POISON', pos.x, pos.y - 38, ev.applyStatus === 'slow' ? COL.cyan : COL.violet, 0.9);
+      addBurst(d, atkBp ? atkBp.x : pos.x + (side === 'enemy' ? 4 : -4), atkBp ? atkBp.y : pos.y - 15, bcols, (ev.weak || ev.crit) ? 14 : 8, (ev.weak || ev.crit) ? 3.8 : 2.8);
+      if (ev.applyStatus) addFloater(d, ev.applyStatus === 'slow' ? 'SLOW' : 'POISON', atkBp ? atkBp.x : pos.x, atkBp ? atkBp.top - 10 : pos.y - 38, ev.applyStatus === 'slow' ? COL.cyan : COL.violet, 0.9);
       if (ev.intercept && ev.guardIndex >= 0) {
         hpos = viewPos(d, 'hero', ev.guardIndex);
         addFloater(d, 'BLOCK', hpos.x, hpos.y - 36, COL.cyan, 0.8);
@@ -3326,16 +3643,19 @@
         var hIdx = ht.targetIndex;
         tv = hs === 'enemy' ? d.view.enemies[hIdx] : d.view.heroes[hIdx];
         pos = viewPos(d, hs, hIdx);
+        var aoeAlive = !!(tv && tv.alive);
+        var aoeBp = hs === 'enemy' ? bossPoint(d, hIdx) : null;
         applyViewDamage(d, hs, hIdx, ht.dmg);
+        if (hs === 'enemy' && aoeAlive && tv && !tv.alive) onEnemyLethalUI(d, hIdx);
         if (ht.applyStatus && tv && tv.alive) tv[ht.applyStatus] = 3;
-        addFloater(d, '-' + ht.dmg + (ht.crit ? '!' : ''), pos.x + (hs === 'enemy' ? 3 : -3), pos.y - 28,
+        addFloater(d, '-' + ht.dmg + (ht.crit ? '!' : ''), aoeBp ? aoeBp.x : pos.x + (hs === 'enemy' ? 3 : -3), aoeBp ? aoeBp.top : pos.y - 28,
           (ht.weak || ht.crit) ? COL.gold : (hs === 'enemy' ? COL.red : COL.orange), 0.95, !!(ht.weak || ht.crit));
         var acols = ev.kind === 'fire' ? ['#ff8a2a', '#ffb13b', '#ffd35a', '#fff8d0']
           : ev.kind === 'arrows' ? ['#fff2b0', '#ffd35a', '#d99c5c', '#ffffff']
           : ev.kind === 'tidal' ? ['#7fd6f2', '#9ff4ff', '#4d8fe8', '#ffffff']
           : ev.kind === 'star' ? ['#fff8d0', '#c79cff', '#9ff4ff', '#ffffff']
           : ['#ffffff', '#9ff4ff', '#ffe884', '#ff8a2a'];
-        addBurst(d, pos.x, pos.y - 15, acols, 9, 3.2);
+        addBurst(d, aoeBp ? aoeBp.x : pos.x, aoeBp ? aoeBp.y : pos.y - 15, acols, 9, 3.2);
       }
       return;
     }
@@ -3475,8 +3795,9 @@
         var ge = d.view.enemies[ev.actorIndex];
         if (ge) ge.guard = 1;
         pos = viewPos(d, 'enemy', ev.actorIndex);
-        addFloater(d, ev.kind === 'shield' ? 'SHIELD' : 'GUARD', pos.x, pos.y - 34, COL.cyan, 0.85);
-        addBurst(d, pos.x, pos.y - 16, ['#9ff4ff', '#7fd6f2', '#ffffff'], 7, 2.2);
+        var shBp = bossPoint(d, ev.actorIndex);
+        addFloater(d, ev.kind === 'shield' ? 'SHIELD' : 'GUARD', shBp ? shBp.x : pos.x, shBp ? shBp.top - 8 : pos.y - 34, COL.cyan, 0.85);
+        addBurst(d, shBp ? shBp.x : pos.x, shBp ? shBp.y : pos.y - 16, ['#9ff4ff', '#7fd6f2', '#ffffff'], 7, 2.2);
         return;
       }
       return;
@@ -3490,23 +3811,41 @@
           d.view.enemies[ev.startIndex + i] = copy;
         }
       }
+      var sumBossId = '';
       if (ev.actorIndex >= 0) {
+        v = d.view.enemies[ev.actorIndex];
+        if (v) {
+          sumBossId = String(v.id || '');
+          if (sumBossId === 'tidekeeper') {
+            v.phase = 2; v.phase2 = true;
+            d.tideSummoned = true;
+          }
+        }
         pos = viewPos(d, 'enemy', ev.actorIndex);
-        addBurst(d, pos.x, pos.y - 14, ['#7fd6f2', '#9ff4ff', '#ffffff', '#ffd35a'], 14, 3.4);
+        var sumBp = bossPoint(d, ev.actorIndex);
+        addBurst(d, sumBp ? sumBp.x : pos.x, sumBp ? sumBp.y : pos.y - 14, ['#7fd6f2', '#9ff4ff', '#ffffff', '#ffd35a'], 14, 3.4);
       }
+      triggerBeatDialogue(d, 'summon', sumBossId);
       return;
     }
     if (ev.type === 'warning') {
       if (ev.actorSide === 'enemy' && ev.actorIndex >= 0) {
         v = d.view.enemies[ev.actorIndex];
+        var warnId = '';
         if (v) {
+          warnId = String(v.id || '');
           if (ev.kind === 'charge') { v.charging = true; v.phase = 3; }
           else if (ev.kind === 'construct') v.charging = true;
           else if (ev.kind === 'guard') v.guard = 1;
+          if (ev.kind === 'guard' && warnId === 'warden') d.wardenGuarded = true;
+          if (ev.kind === 'charge' && warnId === 'tidekeeper') d.tideCharged = true;
         }
         pos = viewPos(d, 'enemy', ev.actorIndex);
-        addBurst(d, pos.x, pos.y - 14, ['#ffd35a', '#ffb13b', '#ffffff', '#9ff4ff'], 12, 3.0);
-        addFloater(d, ev.kind === 'charge' ? 'CHARGE!' : (ev.kind === 'construct' ? 'CHARGE!' : 'GUARD'), pos.x, pos.y - 40, COL.gold, 0.95, true);
+        var warnBp = bossPoint(d, ev.actorIndex);
+        addBurst(d, warnBp ? warnBp.x : pos.x, warnBp ? warnBp.y : pos.y - 14, ['#ffd35a', '#ffb13b', '#ffffff', '#9ff4ff'], 12, 3.0);
+        addFloater(d, ev.kind === 'charge' ? 'CHARGE!' : (ev.kind === 'construct' ? 'CHARGE!' : 'GUARD'), warnBp ? warnBp.x : pos.x, warnBp ? warnBp.top - 8 : pos.y - 40, COL.gold, 0.95, true);
+        if (ev.kind === 'guard') triggerBeatDialogue(d, 'guard', warnId);
+        else if (ev.kind === 'charge') triggerBeatDialogue(d, 'charge', warnId);
       }
       return;
     }
@@ -3523,6 +3862,14 @@
 
   function updateUI(d, dt) {
     var i;
+    if (dt < 0) dt = 0;
+    if (d.dialogue) {
+      var dl = d.dialogue;
+      dl.t += dt;
+      var line = dl.lines && dl.lines.length ? dl.lines[Math.min(dl.index, dl.lines.length - 1)] : null;
+      if (line && dl.t >= dialogueLineLimit(line)) advanceDialogue(d);
+      return;
+    }
     for (i = d.floaters.length - 1; i >= 0; i--) {
       var f = d.floaters[i];
       f.age += dt;
@@ -3539,10 +3886,21 @@
     for (i = 0; i < d.view.enemies.length; i++) {
       var ve = d.view.enemies[i];
       if (ve && !ve.alive && ve.dissolve > 0) {
+        if (d.bossDeath && d.bossDeath.index === i && !d.bossDeath.done) continue;
         ve.dissolve = Math.max(0, ve.dissolve - dt);
       }
     }
     if (d.autoNotice > 0) d.autoNotice = Math.max(0, d.autoNotice - dt);
+    if (d.bossDeath && !d.bossDeath.done) {
+      d.bossDeath.t = Math.min(d.bossDeath.dur, d.bossDeath.t + dt);
+      if (d.bossDeath.t >= d.bossDeath.dur) {
+        d.bossDeath.done = true;
+        if (d.event && d.event.applied) d.event.elapsed = d.event.duration;
+        maybeStartVictoryDialogue(d);
+      }
+      return;
+    }
+    if (d.dialogue) return;
     if (d.phase === 'result') {
       d.resultT += dt;
       var limit = d.result && d.result.status === 'victory' ? 3.8 : 2.8;
@@ -3550,17 +3908,21 @@
       return;
     }
     if (d.phase !== 'resolve') return;
+    if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) return;
     if (!d.event) {
       if (!startNextUIEvent(d)) return;
       if (d.phase !== 'resolve') return;
+      if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) return;
     }
     var remaining = dt;
     var guard = 0;
     while (d.phase === 'resolve' && remaining > 0 && guard < 80) {
       guard++;
+      if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) break;
       if (!d.event) {
         if (!startNextUIEvent(d)) break;
         if (d.phase !== 'resolve') break;
+        if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) break;
       }
       var e = d.event;
       if (!e) break;
@@ -3571,17 +3933,21 @@
         if (!e.applied && e.elapsed >= e.impactAt) {
           e.applied = true;
           applyEventImpactUI(d, e);
+          if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) break;
         }
         remaining -= need;
         d.event = null;
+        if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) break;
         var more = startNextUIEvent(d);
         if (!more || d.phase !== 'resolve') break;
+        if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) break;
       } else {
         e.elapsed += remaining;
         remaining = 0;
         if (!e.applied && e.elapsed >= e.impactAt) {
           e.applied = true;
           applyEventImpactUI(d, e);
+          if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) break;
         }
         if (e.elapsed >= e.duration) {
           d.event = null;
@@ -3735,11 +4101,14 @@
     rect(g, x - 1, y - 1, 2, 3, '#ffd35a');
   }
 
-  function drawFallbackFoe(g, id, x, y, pose, t) {
+  function drawFallbackFoe(g, id, x, y, pose, t, scale) {
     var E = catalogEnemies();
     var d = E[id] || E[Object.keys(E)[0]] || { height: 28 };
-    var h = Math.min(40, d.height || 28);
-    var w = Math.min(44, Math.max(16, h));
+    var baseH = Math.min(40, d.height || 28);
+    var sc = Number(scale);
+    if (!isFinite(sc) || sc <= 0) sc = 1;
+    var h = Math.round(baseH * sc);
+    var w = Math.round(Math.min(44, Math.max(16, baseH)) * sc);
     var bob = pose === 'idle' ? Math.round(Math.sin(t * 3 + x) * 0.8) : 0;
     var base = id === 'slime' || id === 'blue' ? '#4fae5a'
       : id === 'crystal' ? '#7fd6f2'
@@ -3782,12 +4151,83 @@
     if (pose === 'attack') rect(g, x - 14, y - 18, 8, 3, '#eef4f7');
   }
 
+  function drawEnemyArt(ctx, d, ve, index, est, t) {
+    var id = ve.id;
+    var x = Math.round(est.x), y = Math.round(est.y);
+    var boss = isBossId(id);
+    if (boss) {
+      var pres = enemyPresentation(id);
+      var form = bossFormFor(d, index, ve);
+      var death = null;
+      if (d.bossDeath && d.bossDeath.index === index) {
+        death = clamp(d.bossDeath.t / Math.max(0.01, d.bossDeath.dur), 0, 1);
+      } else if (!ve.alive) {
+        death = 1;
+      }
+      var pose = est.pose;
+      if (death !== null && pose === 'down') pose = 'idle';
+      var BA = root.BossArt;
+      if (BA && typeof BA.draw === 'function') {
+        var handled = false;
+        try {
+          handled = BA.draw(ctx, id, x, y, pose, t, pres, form, death) === true;
+        } catch (err) {
+          handled = false;
+        }
+        if (handled) return;
+      }
+      var sc = presentationScale(pres, id);
+      if (root.FoeArt && typeof root.FoeArt.draw === 'function') {
+        if (sc !== 1 && ctx && typeof ctx.save === 'function' &&
+            typeof ctx.translate === 'function' && typeof ctx.scale === 'function') {
+          var ok = false;
+          try {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.scale(sc, sc);
+            root.FoeArt.draw(ctx, id, 0, 0, pose, t);
+            ok = true;
+          } catch (err2) {
+            ok = false;
+          }
+          try { ctx.restore(); } catch (err3) { /* ignore */ }
+          if (ok) return;
+        }
+        try {
+          root.FoeArt.draw(ctx, id, x, y, pose, t);
+          return;
+        } catch (err4) {
+          /* fall through */
+        }
+      }
+      drawFallbackFoe(ctx, id, x, y, pose, t, sc);
+      return;
+    }
+    if (root.FoeArt && typeof root.FoeArt.draw === 'function') {
+      try {
+        root.FoeArt.draw(ctx, id, x, y, est.pose, t);
+        return;
+      } catch (err5) {
+        /* fall through */
+      }
+    }
+    drawFallbackFoe(ctx, id, x, y, est.pose, t, 1);
+  }
+
   function actorRenderState(d, side, index, t) {
     var base = viewPos(d, side, index);
     var v = side === 'enemy' ? d.view.enemies[index] : d.view.heroes[index];
     var out = { x: base.x, y: base.y, pose: 'idle', visible: true };
     if (!v) { out.visible = false; return out; }
+    var boss = side === 'enemy' && isBossId(v.id);
     if (!v.alive) {
+      if (boss) {
+        out.pose = 'idle';
+        out.visible = true;
+        out.x = base.x;
+        out.y = base.y;
+        return out;
+      }
       out.pose = 'down';
       if (side === 'enemy' && !(v.dissolve > 0)) out.visible = false;
       return out;
@@ -3796,7 +4236,10 @@
       out.y += Math.round(Math.sin(t * 3.4 + index) * 1.2);
     }
     var ev = d.phase === 'resolve' ? d.event : null;
-    if (!ev) return out;
+    if (!ev) {
+      if (boss) { out.x = base.x; out.y = base.y; }
+      return out;
+    }
     var el = ev.elapsed, imp = ev.impactAt, dur = ev.duration;
     var isActor = ev.actorSide === side && ev.actorIndex === index;
     var isTarget = (ev.targetSide === side && ev.targetIndex === index);
@@ -3856,6 +4299,11 @@
     if (ev.type === 'warning' && ev.actorSide === 'enemy' && ev.actorIndex === index && ev.kind !== 'summon') {
       if (ev.kind === 'charge' || ev.kind === 'construct') out.pose = 'attack';
     }
+    if (boss) {
+      out.x = base.x;
+      out.y = base.y;
+      if (!v.alive || (d.bossDeath && d.bossDeath.index === index)) out.pose = 'idle';
+    }
     return out;
   }
 
@@ -3867,11 +4315,13 @@
         var sideT = ev.targetSide, idxT = ev.targetIndex;
         var apos = ev.actorSide === 'hero' || ev.actorSide === 'enemy' ? viewPos(d, ev.actorSide, ev.actorIndex) : null;
         var tpos = viewPos(d, sideT, idxT);
-        var tx = tpos.x + (sideT === 'enemy' ? 3 : -3);
-        var ty = tpos.y - 15;
+        var tbp = sideT === 'enemy' ? bossPoint(d, idxT) : null;
+        var tx = tbp ? tbp.x : tpos.x + (sideT === 'enemy' ? 3 : -3);
+        var ty = tbp ? tbp.y : tpos.y - 15;
         if (!ev.miss && el < imp && apos) {
-          var sx = apos.x + (ev.actorSide === 'hero' ? -8 : 8);
-          var sy = apos.y - 17;
+          var abp = ev.actorSide === 'enemy' ? bossPoint(d, ev.actorIndex) : null;
+          var sx = abp ? abp.x + 16 : apos.x + (ev.actorSide === 'hero' ? -8 : 8);
+          var sy = abp ? abp.y : apos.y - 17;
           if (ev.kind === 'shot') {
             drawArrowShot(g, sx, sy, tx, ty, clamp(el / Math.max(0.05, imp), 0, 1), ev.actorSide === 'hero' ? '#fff2b0' : '#ff9a7a');
           } else if (ev.kind === 'fire') {
@@ -3908,8 +4358,12 @@
         if (!ev.miss && el >= imp - 0.06 && el <= imp + 0.28) {
           if (ev.kind === 'lightning') {
             var lp = clamp((el - (imp - 0.06)) / 0.26, 0, 1);
-            drawLightningBolt(g, tpos.x + (sideT === 'enemy' ? 4 : -4), tpos.y - 48, tx, ty, lp, '#9ff4ff');
-            drawLightningBolt(g, tpos.x + 9, tpos.y - 42, tx + 3, ty, clamp(lp * 1.2, 0, 1), '#fff2b0');
+            var bltX = tbp ? tbp.x : tpos.x + (sideT === 'enemy' ? 4 : -4);
+            var bltY = tbp ? Math.max(8, tbp.top - 8) : tpos.y - 48;
+            var blt2X = tbp ? tbp.x + 4 : tpos.x + 9;
+            var blt2Y = tbp ? Math.max(12, tbp.top - 2) : tpos.y - 42;
+            drawLightningBolt(g, bltX, bltY, tx, ty, lp, '#9ff4ff');
+            drawLightningBolt(g, blt2X, blt2Y, tx + 3, ty, clamp(lp * 1.2, 0, 1), '#fff2b0');
           } else if (ev.kind === 'slash' || ev.kind === 'blow' || ev.kind === 'heavy') {
             var sp = clamp((el - (imp - 0.04)) / 0.28, 0, 1);
             var col = ev.actorSide === 'hero' ? '#fff2b0' : '#ff9a7a';
@@ -3922,9 +4376,11 @@
         }
         if (ev.kind === 'poison' && el >= imp - 0.1 && el <= imp + 0.32) {
           var pp2 = clamp((el - (imp - 0.1)) / 0.4, 0, 1);
+          var poisX = tbp ? tbp.x : tpos.x;
+          var poisY = tbp ? tbp.y - 4 : tpos.y - 8;
           for (var pb = 0; pb < 5; pb++) {
-            var bx = tpos.x + Math.round(Math.sin(pb * 2.1 + t * 5) * 8);
-            var by = tpos.y - 8 - Math.round(pp2 * 16 + pb * 2);
+            var bx = poisX + Math.round(Math.sin(pb * 2.1 + t * 5) * 8);
+            var by = poisY - Math.round(pp2 * 16 + pb * 2);
             rect(g, bx, by, 3, 3, pb % 2 ? '#b88cff' : '#8be86a');
             rect(g, bx + 1, by + 1, 1, 1, '#ffffff');
           }
@@ -3937,7 +4393,8 @@
             var hit = ev.hits[ai];
             var hs = hit.targetSide || ev.targetSide;
             var hp2 = viewPos(d, hs, hit.targetIndex);
-            drawArrowShot(g, lead.x - 10, lead.y - 19, hp2.x + (hs === 'enemy' ? 3 : 0), hp2.y - 15, pa, '#fff2b0');
+            var ahb = hs === 'enemy' ? bossPoint(d, hit.targetIndex) : null;
+            drawArrowShot(g, lead.x - 10, lead.y - 19, ahb ? ahb.x : hp2.x + (hs === 'enemy' ? 3 : 0), ahb ? ahb.y : hp2.y - 15, pa, '#fff2b0');
           }
         }
         if (el >= imp - 0.04 && el <= imp + 0.38) {
@@ -3953,8 +4410,9 @@
             var ht2 = ev.hits[hi2];
             var ts = ht2.targetSide || ev.targetSide;
             var tp2 = viewPos(d, ts, ht2.targetIndex);
-            var fx2 = tp2.x + (ts === 'enemy' ? 3 : -3);
-            var fy2 = tp2.y - 15;
+            var bpHit = ts === 'enemy' ? bossPoint(d, ht2.targetIndex) : null;
+            var fx2 = bpHit ? bpHit.x : tp2.x + (ts === 'enemy' ? 3 : -3);
+            var fy2 = bpHit ? bpHit.y : tp2.y - 15;
             if (ev.kind === 'fire' || ev.kind === 'star') {
               drawExplosion(g, fx2, fy2, pp3, t, ev.kind === 'star' ? 0.85 : 0.9);
             } else if (ev.kind === 'arrows') {
@@ -3996,15 +4454,17 @@
         if (el >= imp - 0.05 && el <= dur) {
           if (ev.actorSide === 'enemy' && ev.actorIndex >= 0) {
             var wp = viewPos(d, 'enemy', ev.actorIndex);
+            var wpBoss = bossPoint(d, ev.actorIndex);
             var wcols = ev.kind === 'guard' ? ['#9ff4ff', '#7fd6f2', '#ffffff'] : ['#ffd35a', '#9ff4ff', '#ffffff', '#ffb13b'];
-            drawSparkles(g, wp.x, wp.y - 20, el - (imp - 0.05), dur - (imp - 0.05), wcols, 18);
-            if (ev.kind === 'guard') drawShieldSigil(g, wp.x + 12, wp.y - 24, '#9ff4ff');
+            drawSparkles(g, wpBoss ? wpBoss.x : wp.x, wpBoss ? wpBoss.y : wp.y - 20, el - (imp - 0.05), dur - (imp - 0.05), wcols, 18);
+            if (ev.kind === 'guard') drawShieldSigil(g, wpBoss ? wpBoss.x + 20 : wp.x + 12, wpBoss ? wpBoss.y - 8 : wp.y - 24, '#9ff4ff');
           }
         }
       } else if (ev.type === 'summon') {
         if (ev.actorIndex >= 0 && el >= imp - 0.15 && el <= dur) {
           var sp2 = viewPos(d, 'enemy', ev.actorIndex);
-          drawSparkles(g, sp2.x, sp2.y - 14, el - (imp - 0.15), dur - (imp - 0.15), ['#7fd6f2', '#9ff4ff', '#ffd35a', '#ffffff'], 20);
+          var sumSparkBp = bossPoint(d, ev.actorIndex);
+          drawSparkles(g, sumSparkBp ? sumSparkBp.x : sp2.x, sumSparkBp ? sumSparkBp.y : sp2.y - 14, el - (imp - 0.15), dur - (imp - 0.15), ['#7fd6f2', '#9ff4ff', '#ffd35a', '#ffffff'], 20);
         }
       } else if (ev.type === 'buff') {
         if (el >= imp - 0.05 && el <= dur) {
@@ -4045,7 +4505,8 @@
             drawShieldSigil(g, df.x, df.y - 24, '#7fd6f2');
           } else if (ev.kind === 'shield' || ev.kind === 'enemyGuard') {
             var eg = viewPos(d, 'enemy', ev.actorIndex);
-            drawShieldSigil(g, eg.x + 10, eg.y - 26, '#9ff4ff');
+            var egBoss = bossPoint(d, ev.actorIndex);
+            drawShieldSigil(g, egBoss ? egBoss.x + 20 : eg.x + 10, egBoss ? egBoss.y - 6 : eg.y - 26, '#9ff4ff');
           }
         }
       }
@@ -4366,8 +4827,9 @@
         }
       }
       /* tiny status marks at the enemy's shoulder */
-      var mx = pos.x + 13;
-      var my = pos.y - 22;
+      var markBp = bossPoint(d, i);
+      var mx = markBp ? markBp.x + 22 : pos.x + 13;
+      var my = markBp ? markBp.y - 8 : pos.y - 22;
       var mi = 0;
       if (ve.guard > 0) {
         miniShield(g, mx + mi * 5, my, '#7fd6f2', '#ffffff');
@@ -4382,6 +4844,71 @@
         mi++;
       }
     }
+  }
+
+  function wrapTalkLines(text, maxChars, maxLines) {
+    var raw = String(text == null ? '' : text).replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+    if (!raw) return [''];
+    var words = raw.split(' ');
+    var lines = [];
+    var cur = '';
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (!cur) {
+        while (w.length > maxChars) {
+          lines.push(w.slice(0, maxChars));
+          w = w.slice(maxChars);
+          if (lines.length >= maxLines) break;
+        }
+        if (lines.length >= maxLines) break;
+        cur = w;
+      } else if (cur.length + 1 + w.length <= maxChars) {
+        cur += ' ' + w;
+      } else {
+        lines.push(cur);
+        cur = w;
+        if (lines.length >= maxLines) break;
+      }
+    }
+    if (cur && lines.length < maxLines) lines.push(cur);
+    if (!lines.length) lines.push('');
+    return lines;
+  }
+
+  function drawTalkFallback(g, line, speakerName, elapsed) {
+    rect(g, 0, 144, W, 96, '#070f1f');
+    box(g, 2, 144, 252, 96);
+    var name = String(speakerName == null ? '' : speakerName);
+    txtShadow(g, clip(name.toUpperCase(), 28), 10, 151, COL.gold);
+    rect(g, 9, 162, 238, 1, '#2b4166');
+    var lines = wrapTalkLines(line && line.text, 28, 5);
+    for (var i = 0; i < lines.length; i++) {
+      txtShadow(g, lines[i], 10, 168 + i * 10, COL.text);
+    }
+    var hint = 'A: CONTINUE';
+    if (Math.floor((Number(elapsed) || 0) * 2.4) % 2 === 0) {
+      txt(g, hint, 193, 227, COL.gold);
+    }
+  }
+
+  function drawDialoguePanel(g, d) {
+    var dl = d && d.dialogue;
+    if (!dl || !dl.lines || !dl.lines.length) return;
+    var idx = clamp(dl.index, 0, dl.lines.length - 1);
+    var line = dl.lines[idx];
+    var speakerName = speakerNameFor(d, line.speaker);
+    var elapsed = Number(dl.t) || 0;
+    var BT = root.BattleTalk;
+    var drawn = false;
+    if (BT && typeof BT.draw === 'function') {
+      try {
+        var result = BT.draw(g, line, speakerName, elapsed);
+        drawn = (result !== false);
+      } catch (err) {
+        drawn = false;
+      }
+    }
+    if (!drawn) drawTalkFallback(g, line, speakerName, elapsed);
   }
 
   function drawFight(ctx, t) {
@@ -4412,9 +4939,15 @@
     for (i = 0; i < d.view.enemies.length; i++) {
       var ve0 = d.view.enemies[i];
       if (!ve0) continue;
-      if (!ve0.alive && !(ve0.dissolve > 0)) continue;
+      var bossDeathShadow = d.bossDeath && d.bossDeath.index === i;
+      if (bossDeathShadow && d.bossDeath.done) continue;
+      var keepBossShadow = d.phase !== 'result' && bossDeathShadow;
+      if (!ve0.alive && !(ve0.dissolve > 0) && !keepBossShadow) continue;
       var ep0 = viewPos(d, 'enemy', i);
-      drawShadow(ctx, ep0.x, ep0.y, 24);
+      var shadowW = isBossId(ve0.id)
+        ? Math.round(24 * Math.max(1.5, presentationScale(enemyPresentation(ve0.id), ve0.id)))
+        : 24;
+      drawShadow(ctx, ep0.x, ep0.y, shadowW);
     }
     for (i = 0; i < d.view.heroes.length; i++) {
       var vh0 = d.view.heroes[i];
@@ -4427,14 +4960,15 @@
     for (i = 0; i < d.view.enemies.length; i++) {
       var ve = d.view.enemies[i];
       if (!ve) continue;
-      if (!ve.alive && !(ve.dissolve > 0)) continue;
+      var bossDeathEnemy = d.bossDeath && d.bossDeath.index === i;
+      if (bossDeathEnemy && d.bossDeath.finalDrawn) continue;
+      var bossDeathFinal = bossDeathEnemy && d.bossDeath.done;
+      var keepBoss = d.phase !== 'result' && bossDeathEnemy;
+      if (!bossDeathFinal && !ve.alive && !(ve.dissolve > 0) && !keepBoss) continue;
       var est = actorRenderState(d, 'enemy', i, t);
       if (!est.visible) continue;
-      if (root.FoeArt && typeof root.FoeArt.draw === 'function') {
-        root.FoeArt.draw(ctx, ve.id, Math.round(est.x), Math.round(est.y), est.pose, t);
-      } else {
-        drawFallbackFoe(ctx, ve.id, Math.round(est.x), Math.round(est.y), est.pose, t);
-      }
+      drawEnemyArt(ctx, d, ve, i, est, t);
+      if (bossDeathFinal) d.bossDeath.finalDrawn = true;
     }
     for (i = 0; i < d.view.heroes.length; i++) {
       var vh = d.view.heroes[i];
@@ -4451,9 +4985,13 @@
     drawWorldEffects(ctx, d, t);
     drawChargingMarks(ctx, d, t);
     drawTargetArrow(ctx, d, t);
-    drawBand(ctx, d, t);
-    drawConfirmModal(ctx, d);
-    drawResultModal(ctx, d, t);
+    if (d.dialogue) {
+      drawDialoguePanel(ctx, d);
+    } else {
+      drawBand(ctx, d, t);
+      drawConfirmModal(ctx, d);
+      drawResultModal(ctx, d, t);
+    }
   }
 
   /* ------------------------------------------------------------------ *

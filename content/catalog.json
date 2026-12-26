@@ -201,8 +201,89 @@
     "drone": { "id": "drone", "name": "Repair Drone", "short": "DRONE", "hp": 38, "attack": 8, "defense": 6, "agility": 4, "mag": 8, "xp": 28, "gold": 17, "weak": ["arrows"], "resist": {}, "ai": "repair", "height": 26, "drop": { "item": "leaf", "chance": 0.15 }, "boss": false, "blocksEscape": false, "reserve": false },
     "crystal": { "id": "crystal", "name": "Crystal Slime", "short": "Crystal Slime", "hp": 65, "attack": 13, "defense": 8, "agility": 4, "mag": 13, "xp": 42, "gold": 26, "weak": ["ice"], "resist": { "fire": 0.5, "lightning": 0.5 }, "ai": "magic", "height": 30, "drop": { "item": "greater", "chance": 0.40 }, "boss": false, "blocksEscape": false, "reserve": false },
     "construct": { "id": "construct", "name": "Ancient Construct", "short": "CONSTRUCT", "hp": 90, "attack": 18, "defense": 10, "agility": 4, "mag": 10, "xp": 50, "gold": 30, "weak": ["lightning"], "resist": {}, "ai": "charge", "height": 40, "drop": { "item": "ether", "chance": 0.50 }, "boss": false, "blocksEscape": false, "reserve": false },
-    "warden": { "id": "warden", "name": "Iron Warden", "short": "Iron Warden", "hp": 180, "attack": 20, "defense": 18, "agility": 6, "mag": 10, "xp": 90, "gold": 65, "weak": ["lightning"], "resist": {}, "ai": "warden", "height": 44, "drop": { "item": "greater", "chance": 1.0 }, "boss": true, "blocksEscape": true, "reserve": false },
-    "tidekeeper": { "id": "tidekeeper", "name": "Tidekeeper", "short": "TIDEKEEPER", "hp": 450, "attack": 22, "defense": 12, "agility": 7, "mag": 18, "xp": 200, "gold": 100, "weak": ["phase"], "resist": {}, "ai": "tidekeeper", "height": 44, "drop": null, "boss": true, "blocksEscape": true, "reserve": false }
+    "warden": {
+      "id": "warden",
+      "name": "Iron Warden",
+      "short": "Iron Warden",
+      "hp": 180,
+      "attack": 20,
+      "defense": 18,
+      "agility": 6,
+      "mag": 10,
+      "xp": 90,
+      "gold": 65,
+      "weak": ["lightning"],
+      "resist": {},
+      "ai": "warden",
+      "height": 44,
+      "drop": { "item": "greater", "chance": 1.0 },
+      "boss": true,
+      "blocksEscape": true,
+      "reserve": false,
+      "presentation": {
+        "scale": 2,
+        "style": "iron",
+        "intro": [
+          { "speaker": "warden", "text": "Halt. No one climbs until the beacon shines." },
+          { "speaker": "aldric", "text": "How do we light it if you won't let us pass?" },
+          { "speaker": "warden", "text": "Orders are orders." }
+        ],
+        "beats": {
+          "guard": [
+            { "speaker": "orin", "text": "That shield conducts lightning. Aldric, cover me!" },
+            { "speaker": "aldric", "text": "Make it quick, Orin!" }
+          ],
+          "summon": [],
+          "charge": []
+        },
+        "victory": [
+          { "speaker": "mira", "text": "He stood guard in the dark for three nights." },
+          { "speaker": "aldric", "text": "We'll take the watch from here." }
+        ]
+      }
+    },
+    "tidekeeper": {
+      "id": "tidekeeper",
+      "name": "Tidekeeper",
+      "short": "TIDEKEEPER",
+      "hp": 450,
+      "attack": 22,
+      "defense": 12,
+      "agility": 7,
+      "mag": 18,
+      "xp": 200,
+      "gold": 100,
+      "weak": ["phase"],
+      "resist": {},
+      "ai": "tidekeeper",
+      "height": 44,
+      "drop": null,
+      "boss": true,
+      "blocksEscape": true,
+      "reserve": false,
+      "presentation": {
+        "scale": 2,
+        "style": "tide",
+        "intro": [
+          { "speaker": "tidekeeper", "text": "Every night that light drives me back to sea." },
+          { "speaker": "rowan", "text": "And every night it guides our boats home." },
+          { "speaker": "tidekeeper", "text": "Then let them find their way in the dark." }
+        ],
+        "beats": {
+          "guard": [],
+          "summon": [
+            { "speaker": "rowan", "text": "I'll take the slimes. Orin, try fire!" }
+          ],
+          "charge": [
+            { "speaker": "mira", "text": "Get behind Aldric! Here comes the wave!" }
+          ]
+        },
+        "victory": [
+          { "speaker": "rowan", "text": "Hear that? The harbor bell." },
+          { "speaker": "mira", "text": "They're still waiting. Let's light the crystal." }
+        ]
+      }
+    }
   },
   "gear": {
     "iron_sword": { "id": "iron_sword", "name": "IRON SWORD", "slot": "weapon", "who": ["aldric"], "price": 55, "stats": { "str": 4 }, "desc": "A SOLDIER'S HONEST BLADE." },

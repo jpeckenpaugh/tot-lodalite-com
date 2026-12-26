@@ -30,11 +30,13 @@
     'island.js',
     'foes.js',
     'backdrops.js',
+    'bossart.js',
+    'battletalk.js',
     'fight.js',
     'validation.js',
     'campaign.js'
   ];
-  var ASSET_VERSION = '6';
+  var ASSET_VERSION = '7';
   var diagnostics = {
     campaign: null,
     manifestUrl: null,

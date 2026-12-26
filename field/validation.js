@@ -554,6 +554,29 @@
         }
       }
 
+      /* Optional enemy presentation records: shape, counts and speaker refs. */
+      var heroSpeakerSet = {};
+      if (Array.isArray(catalog.heroes)) {
+        for (var hsi = 0; hsi < catalog.heroes.length; hsi++) {
+          var heroRec = catalog.heroes[hsi];
+          if (isObj(heroRec) && isKey(heroRec.id)) heroSpeakerSet[heroRec.id] = true;
+        }
+      }
+      if (isObj(catalog.enemies)) {
+        for (var bsi in catalog.enemies) {
+          if (!own(catalog.enemies, bsi)) continue;
+          var bossRec = catalog.enemies[bsi];
+          if (isObj(bossRec) && bossRec.boss === true) heroSpeakerSet[bsi] = true;
+        }
+        for (var pek in catalog.enemies) {
+          if (!own(catalog.enemies, pek)) continue;
+          var enemyRec = catalog.enemies[pek];
+          if (!isObj(enemyRec) || enemyRec.presentation === undefined) continue;
+          validatePresentation(catalogFile, 'enemy "' + pek + '" presentation',
+            enemyRec.presentation, heroSpeakerSet);
+        }
+      }
+
       /* ---------------- pre-scan all fixed battle ids ---------------- */
       var battleIds = {};
       for (var pm in bookMaps) {
@@ -589,6 +612,78 @@
         seenIds: {},
         mapDims: {}
       };
+
+      function validatePresentationLine(file, record, line, speakers) {
+        if (!isObj(line)) {
+          fail(file, record, 'must be an object { speaker, text }.');
+          return;
+        }
+        for (var lk in line) {
+          if (own(line, lk) && lk !== 'speaker' && lk !== 'text') {
+            fail(file, record, 'unknown field "' + lk + '". Allowed: speaker, text.');
+          }
+        }
+        if (!isKey(line.speaker)) {
+          fail(file, record, 'speaker must be a boss or hero id.');
+        } else if (!own(speakers, line.speaker)) {
+          fail(file, record, 'unknown speaker "' + line.speaker + '" (must be a catalog boss or hero id).');
+        }
+        if (!isText(line.text)) {
+          fail(file, record, 'text must be a non-empty string.');
+        }
+      }
+
+      function validatePresentationLines(file, record, list, speakers, maxLines, allowEmpty) {
+        if (!Array.isArray(list)) {
+          fail(file, record, 'must be an array of { speaker, text } lines.');
+          return;
+        }
+        if (list.length === 0) {
+          if (!allowEmpty) fail(file, record, 'must contain at least one { speaker, text } line.');
+          return;
+        }
+        if (list.length > maxLines) {
+          fail(file, record, 'may contain at most ' + maxLines + ' lines.');
+        }
+        for (var li = 0; li < list.length; li++) {
+          validatePresentationLine(file, record + '[' + li + ']', list[li], speakers);
+        }
+      }
+
+      function validatePresentation(file, record, pres, speakers) {
+        if (!isObj(pres)) {
+          fail(file, record, 'must be an object { scale, style, intro, victory, beats? }.');
+          return;
+        }
+        var allowed = { scale: true, style: true, intro: true, victory: true, beats: true };
+        for (var pk in pres) {
+          if (own(pres, pk) && !own(allowed, pk)) {
+            fail(file, record, 'unknown field "' + pk + '". Allowed: scale, style, intro, victory, beats.');
+          }
+        }
+        if (!isInt(pres.scale) || pres.scale < 1 || pres.scale > 4) {
+          fail(file, record + '.scale', 'scale must be an integer from 1 to 4.');
+        }
+        if (pres.style !== 'iron' && pres.style !== 'tide') {
+          fail(file, record + '.style', 'style must be "iron" or "tide".');
+        }
+        validatePresentationLines(file, record + '.intro', pres.intro, speakers, 3);
+        validatePresentationLines(file, record + '.victory', pres.victory, speakers, 2);
+        if (pres.beats === undefined) return;
+        if (!isObj(pres.beats)) {
+          fail(file, record + '.beats', 'beats must be an object keyed by guard, summon, charge.');
+          return;
+        }
+        var beatAllowed = { guard: true, summon: true, charge: true };
+        for (var bk in pres.beats) {
+          if (!own(pres.beats, bk)) continue;
+          if (!own(beatAllowed, bk)) {
+            fail(file, record + '.beats', 'unknown beat "' + bk + '". Allowed: guard, summon, charge.');
+            continue;
+          }
+          validatePresentationLines(file, record + '.beats.' + bk, pres.beats[bk], speakers, 2, true);
+        }
+      }
 
       function validateCondition(file, record, when) {
         if (when === undefined || when === null) return;

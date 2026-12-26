@@ -451,4 +451,61 @@ for (const part of badExpected) {
 check(/content\/features\/town\.json: map "town"/.test(badMsg),
   'malformed new records diagnostics include source file and map record');
 
+/* Presentation mid-fight beats are optional; provided beats and lines stay strict. */
+const noBeatsBook = cloneJson(featuresBook);
+delete noBeatsBook.catalog.enemies.warden.presentation.beats;
+let noBeatsResult;
+try {
+  noBeatsResult = validate(noBeatsBook);
+} catch (err) {
+  throw new Error('FAIL: presentation without beats did not validate:\n' + (err && err.stack ? err.stack : err));
+}
+check(noBeatsResult === true, 'presentation without beats validates');
+
+const emptyBeatsBook = cloneJson(featuresBook);
+emptyBeatsBook.catalog.enemies.warden.presentation.beats = {};
+let emptyBeatsResult;
+try {
+  emptyBeatsResult = validate(emptyBeatsBook);
+} catch (err) {
+  throw new Error('FAIL: presentation with empty beats did not validate:\n' + (err && err.stack ? err.stack : err));
+}
+check(emptyBeatsResult === true, 'presentation with empty beats validates');
+
+const badPresentationBook = cloneJson(featuresBook);
+const badPresentation = badPresentationBook.catalog.enemies.warden.presentation;
+badPresentation.style = 'stone';
+badPresentation.intro = [
+  { speaker: 'ghost', text: 'Boo.' },
+  { speaker: 'aldric', text: '   ' },
+  'malformed line',
+  { speaker: 'warden', text: 'Hold.', extra: true }
+];
+badPresentation.beats = {
+  guard: [{ speaker: 'nobody', text: '' }, 42],
+  bogus: [{ speaker: 'aldric', text: 'Should not be here.' }]
+};
+let badPresentationError = null;
+try {
+  validate(badPresentationBook);
+} catch (err) {
+  badPresentationError = err;
+}
+check(!!badPresentationError, 'malformed presentation throws');
+const presMsg = badPresentationError ? badPresentationError.message : '';
+const presExpected = [
+  'content/catalog.json: enemy "warden" presentation',
+  'presentation.style: style must be "iron" or "tide"',
+  'presentation.intro[0]: unknown speaker "ghost"',
+  'presentation.intro[1]: text must be a non-empty string',
+  'presentation.intro[2]: must be an object { speaker, text }',
+  'presentation.intro[3]: unknown field "extra"',
+  'presentation.beats: unknown beat "bogus"',
+  'presentation.beats.guard[0]: unknown speaker "nobody"',
+  'presentation.beats.guard[1]: must be an object { speaker, text }'
+];
+for (const part of presExpected) {
+  check(presMsg.includes(part), 'malformed presentation diagnostic includes "' + part + '"');
+}
+
 console.log('validate.cjs: ' + passed + ' checks passed');

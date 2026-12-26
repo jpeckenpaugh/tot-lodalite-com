@@ -7,6 +7,7 @@ require('./rpg.js');
 require('./ui.js');
 require('./duel.js');
 require('./foes.js');
+require('./battletalk.js');
 const AF = require('./fight.js');
 const assert = require('assert');
 
@@ -142,6 +143,18 @@ test('Auto fills orders, runs rounds, and stops at a boss warning', function () 
   const g = fresh(7);
   const ui = AF.start(g, ['warden'], function () {});
   AF.draw(ctx, 0);
+  assert.ok(ui.dialogue, 'Warden intro dialogue should start');
+  assert.strictEqual(ui.dialogue.kind, 'intro');
+  assert.strictEqual(ui.dialogue.lines.length, 3);
+  assert.strictEqual(ui.dialogue.lines[0].speaker, 'warden');
+  assert.strictEqual(ui.dialogue.lines[0].text, 'Halt. No one climbs until the beacon shines.');
+  let pushes = 0;
+  while (ui.dialogue) {
+    AF.input('a');
+    pushes++;
+    assert.ok(pushes <= 10, 'Warden intro must advance via A');
+  }
+  assert.strictEqual(pushes, 3, 'all Warden intro lines must be confirmed');
   for (let i = 0; i < 5; i++) AF.input('down'); // AUTO row
   AF.input('a');
   assert.strictEqual(ui.stage, 'review');
@@ -149,14 +162,66 @@ test('Auto fills orders, runs rounds, and stops at a boss warning', function () 
   AF.input('a'); // commit first auto round
   let t = 0;
   let guard = 0;
+  let sawBeat = false;
   while (ui.phase === 'resolve' && guard++ < 3000) {
     t += 0.08;
     AF.draw(ctx, t);
-    if (guard % 3 === 0) AF.input('a');
+    if (ui.dialogue) {
+      assert.strictEqual(ui.dialogue.kind, 'beat');
+      sawBeat = true;
+      AF.input('a');
+    } else if (guard % 3 === 0) {
+      AF.input('a');
+    }
   }
+  assert.ok(sawBeat, 'Warden shield warning should queue midfight dialogue');
   assert.strictEqual(ui.phase, 'command');
   assert.strictEqual(ui.stage, 'menu');
   assert.strictEqual(ui.autoMode, false, 'auto must stop at the Warden shield warning');
+});
+
+test('rapid confirms cannot skip a boss defeat or duplicate callbacks', function () {
+  const g = fresh(7);
+  let calls = 0;
+  let result = null;
+  const ui = AF.start(g, ['warden'], function (r) {
+    calls++;
+    result = r;
+  });
+  let t = 0;
+  let guard = 0;
+  let deathDraws = 0;
+  let lastDeathT = -1;
+  while (!ui.finished && guard++ < 20000) {
+    AF.draw(ctx, t);
+    t += 0.08;
+    if (ui.bossDeath && !ui.bossDeath.done) {
+      deathDraws++;
+      assert.ok(ui.bossDeath.t >= lastDeathT, 'boss defeat animation must advance monotonically');
+      lastDeathT = ui.bossDeath.t;
+      const before = ui.bossDeath.t;
+      AF.input('a');
+      AF.input('a');
+      AF.input('start');
+      assert.strictEqual(ui.bossDeath.t, before, 'rapid confirm must not skip the boss defeat animation');
+      assert.strictEqual(ui.bossDeath.done, false);
+      assert.strictEqual(calls, 0, 'callback must wait for the defeat animation');
+    } else {
+      AF.input('a');
+    }
+  }
+  assert.ok(guard < 20000, 'boss fight should finish');
+  assert.ok(deathDraws >= 3, 'boss defeat must animate across frames');
+  assert.strictEqual(calls, 1);
+  assert.ok(result && result.status === 'victory');
+  assert.strictEqual(ui.phase, 'done');
+  for (let i = 0; i < 8; i++) {
+    AF.input('a');
+    AF.input('start');
+    AF.draw(ctx, t);
+    t += 0.1;
+  }
+  assert.strictEqual(calls, 1, 'finish callback must fire only once');
 });
 
 test('item use consumes only a valid item and patches HP', function () {

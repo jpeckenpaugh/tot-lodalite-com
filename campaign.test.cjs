@@ -2256,6 +2256,45 @@ test('optional trial has configurable level-5 gate and visible alternate chest/e
   assert.equal(activeEventOn(env, high, 'island', 'isl_trial'), null, 'cleared trial disappears');
 });
 
+test('every f1-f5 chest grants its reward with matching say text once across a save roundtrip', function () {
+  const env = driftwoodEnv();
+  const chestTotal = ['f1', 'f2', 'f3', 'f4', 'f5'].reduce(function (sum, floor) {
+    return sum + env.Book.maps[floor].events.filter(function (ev) { return ev.art === 'chest'; }).length;
+  }, 0);
+  assert.equal(chestTotal, 10, 'five floors have ten chests');
+  for (const floor of ['f1', 'f2', 'f3', 'f4', 'f5']) {
+    const chests = env.Book.maps[floor].events.filter(function (ev) { return ev.art === 'chest'; });
+    assert.equal(chests.length, 2, floor + ' has two chests');
+    for (const chest of chests) {
+      const label = floor + '/' + chest.id;
+      const g = spawnState(env, floor, 'south', { stage: 'accepted', flags: { drain: true } });
+      const picked = chooseCase(env, g, chest);
+      assert.ok(picked, label + ': chest has matching case');
+      const effects = picked.case.effects;
+      const give = effects.find(function (ef) { return hasOwn(ef, 'give'); });
+      const gold = effects.find(function (ef) { return hasOwn(ef, 'gold'); });
+      assert.ok(give || gold, label + ': chest grants an item or gold');
+      const beforeItems = plain(g.items);
+      const beforeGold = g.gold;
+      const res = runEvent(env, g, chest);
+      assert.equal(res.status, 'ok', label + ': chest resolves');
+      const said = res.lines.join(' ');
+      assert.ok(said.trim().length > 0, label + ': chest says visible text');
+      if (give) {
+        assert.equal(g.items[give.give], (beforeItems[give.give] || 0) + 1, label + ': gives ' + give.give);
+        assert.match(said, new RegExp(give.give, 'i'), label + ': say text names ' + give.give);
+      }
+      if (gold) {
+        assert.equal(g.gold, beforeGold + gold.gold, label + ': gives ' + gold.gold + ' gold');
+        assert.match(said, /gold/i, label + ': say text mentions gold');
+        assert.match(said, new RegExp('\\b' + gold.gold + '\\b'), label + ': say text states ' + gold.gold + ' gold');
+      }
+      const reloaded = plain(g);
+      assert.equal(activeEventOn(env, reloaded, floor, chest.id), null, label + ': one-shot after save roundtrip');
+    }
+  }
+});
+
 /* ------------------------------------------------------------------ *
  *  Tests: alternate campaign, full campaign and combat
  * ------------------------------------------------------------------ */

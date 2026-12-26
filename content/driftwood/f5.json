@@ -209,6 +209,9 @@
               "give": "greater"
             },
             {
+              "say": "You found a Greater Potion."
+            },
+            {
               "set": "f5_c1"
             }
           ]
@@ -228,6 +231,9 @@
           "effects": [
             {
               "gold": 50
+            },
+            {
+              "say": "You found 50 gold."
             },
             {
               "set": "f5_c2"

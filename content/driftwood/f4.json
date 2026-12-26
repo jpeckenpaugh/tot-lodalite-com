@@ -186,6 +186,9 @@
               "give": "greater"
             },
             {
+              "say": "You found a Greater Potion."
+            },
+            {
               "set": "f4_c1"
             }
           ]
@@ -205,6 +208,9 @@
           "effects": [
             {
               "give": "leaf"
+            },
+            {
+              "say": "You found a Phoenix Leaf."
             },
             {
               "set": "f4_c2"

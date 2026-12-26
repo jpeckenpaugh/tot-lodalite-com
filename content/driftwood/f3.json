@@ -217,6 +217,9 @@
               "gold": 20
             },
             {
+              "say": "You found 20 gold."
+            },
+            {
               "set": "f3_c1"
             }
           ]
@@ -236,6 +239,9 @@
           "effects": [
             {
               "give": "antidote"
+            },
+            {
+              "say": "You found an antidote."
             },
             {
               "set": "f3_c2"

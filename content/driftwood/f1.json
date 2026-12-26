@@ -118,6 +118,9 @@
               "give": "potion"
             },
             {
+              "say": "You found a potion."
+            },
+            {
               "set": "f1_c1"
             }
           ]
@@ -137,6 +140,9 @@
           "effects": [
             {
               "give": "antidote"
+            },
+            {
+              "say": "You found an antidote."
             },
             {
               "set": "f1_c2"

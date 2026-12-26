@@ -150,6 +150,9 @@
               "give": "potion"
             },
             {
+              "say": "You found a potion."
+            },
+            {
               "set": "f2_c1"
             }
           ]
@@ -170,6 +173,9 @@
           "effects": [
             {
               "gold": 40
+            },
+            {
+              "say": "You found 40 gold."
             },
             {
               "set": "f2_c2"

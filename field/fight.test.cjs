@@ -239,4 +239,108 @@ test('item use consumes only a valid item and patches HP', function () {
   assert.strictEqual(g.heroes[0].hp, 40);
 });
 
+
+test('SpriteRig.draw receives death progress and dead normal foes are not redrawn', function () {
+  const calls = [];
+  const prevRig = window.SpriteRig;
+  window.SpriteRig = {
+    draw: function (c, id, x, y, pose, t, hp, form, death, override) {
+      calls.push({ id: id, x: x, y: y, pose: pose, hp: hp, form: form, death: death, override: override });
+    }
+  };
+  try {
+    const g = fresh(7);
+    const ui = AF.start(g, ['slime'], function () {});
+    AF.draw(ctx, 0);
+    for (let i = 0; i < 4; i++) {
+      AF.input('a'); // attack
+      AF.input('a'); // slime
+    }
+    AF.input('a'); // commit review
+    let t = 0;
+    let firstResult = null;
+    let guard = 0;
+    while (ui.phase !== 'result' && guard++ < 4000) {
+      t += 0.08;
+      AF.draw(ctx, t);
+      if (ui.phase === 'result') firstResult = t;
+    }
+    assert.ok(firstResult !== null, 'battle should reach result');
+    const deaths = calls.filter(function (c) { return c.id === 'slime' && c.death !== null; });
+    assert.ok(deaths.length >= 3, 'normal foe defeat should animate across frames');
+    let prev = -1;
+    deaths.forEach(function (c) {
+      assert.ok(c.death >= prev, 'defeat progress monotonic');
+      assert.ok(c.death >= 0 && c.death <= 1, 'defeat progress range');
+      assert.ok(c.form >= 1 && c.form <= 3, 'form range');
+      assert.ok(c.hp >= 0 && c.hp <= 1, 'hp ratio range');
+      prev = c.death;
+    });
+    assert.ok(deaths[deaths.length - 1].death >= 0.99, 'defeat reaches completion');
+    const before = calls.length;
+    AF.draw(ctx, t + 0.1);
+    AF.draw(ctx, t + 0.2);
+    assert.strictEqual(calls.length, before, 'dead foe must not be redrawn after defeat');
+  } finally {
+    if (prevRig === undefined) delete window.SpriteRig;
+    else window.SpriteRig = prevRig;
+  }
+});
+
+test('bosses call BossArt.draw with final hp ratio and use effects.deathDuration', function () {
+  const cat = require('../content/catalog.json');
+  const warden = cat.enemies && cat.enemies.warden;
+  const savedEffects = warden && warden.effects;
+  if (warden) warden.effects = { death: 'shatter', deathDuration: 0.62, entrance: 0.2, hit: 0.2 };
+  const bossCalls = [];
+  const rigCalls = [];
+  const prevBoss = window.BossArt;
+  const prevRig = window.SpriteRig;
+  window.BossArt = {
+    draw: function (c, id, x, y, pose, t, pres, form, death, hpRatio) {
+      bossCalls.push({ id: id, x: x, y: y, form: form, death: death, hpRatio: hpRatio, pres: pres });
+      if (window.SpriteRig && typeof window.SpriteRig.draw === 'function') {
+        window.SpriteRig.draw(c, id, x, y, pose, t, hpRatio, form, death);
+      }
+      return true;
+    }
+  };
+  window.SpriteRig = {
+    draw: function (c, id, x, y, pose, t, hp, form, death, override) {
+      rigCalls.push({ id: id, x: x, y: y, death: death });
+    }
+  };
+  try {
+    const g = fresh(7);
+    let result = null;
+    const ui = AF.start(g, ['warden'], function (r) { result = r; });
+    let t = 0, guard = 0, durSeen = null;
+    while (!ui.finished && guard++ < 20000) {
+      AF.draw(ctx, t);
+      t += 0.08;
+      if (ui.bossDeath && !ui.bossDeath.done) durSeen = ui.bossDeath.dur;
+      AF.input('a');
+    }
+    assert.ok(result && result.status === 'victory', 'warden should be defeated');
+    assert.ok(bossCalls.length > 0, 'BossArt.draw must be called for bosses');
+    bossCalls.forEach(function (c) {
+      assert.strictEqual(typeof c.hpRatio, 'number', 'BossArt gets hp ratio argument');
+      assert.ok(c.hpRatio >= 0 && c.hpRatio <= 1, 'hp ratio in range');
+      assert.strictEqual(c.pres.scale, 2, 'legacy presentation scale still 2');
+    });
+    assert.ok(rigCalls.length > 0, 'SpriteRig.draw integrated for enemy rendering');
+    const bossDeaths = bossCalls.filter(function (c) { return c.death !== null; });
+    assert.ok(bossDeaths.length >= 3, 'boss death animates');
+    assert.ok(bossDeaths[bossDeaths.length - 1].death >= 0.99, 'boss death completes');
+    assert.ok(bossCalls.every(function (c) { return c.y === 132; }), 'boss feet stay at y132');
+    assert.ok(Math.abs(durSeen - 0.62) < 1e-9, 'boss hold uses effects.deathDuration');
+  } finally {
+    if (prevBoss === undefined) delete window.BossArt;
+    else window.BossArt = prevBoss;
+    if (prevRig === undefined) delete window.SpriteRig;
+    else window.SpriteRig = prevRig;
+    if (warden) warden.effects = savedEffects;
+  }
+});
+
 console.log(passed + ' tests passed');

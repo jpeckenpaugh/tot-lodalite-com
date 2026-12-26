@@ -392,6 +392,40 @@
       beats: { guard: [], summon: [], charge: [] }
     };
   }
+  /* Native artwork metadata (never multiplied by legacy presentation.scale). */
+  function enemyArtwork(id) {
+    var def = rawEnemyDef(id);
+    var a = def && def.artwork;
+    if (a && typeof a === 'object') return a;
+    return null;
+  }
+  function enemyNativeSize(id) {
+    var a = enemyArtwork(id);
+    var boss = isBossId(id);
+    var dw = boss ? (id === 'tidekeeper' ? 96 : 88) : 48;
+    var dh = boss ? (id === 'tidekeeper' ? 96 : 80) : 48;
+    var w = a && Number(a.width);
+    var h = a && Number(a.height);
+    if (!isFinite(w) || w <= 0) w = dw;
+    if (!isFinite(h) || h <= 0) h = dh;
+    return { width: Math.round(w), height: Math.round(h) };
+  }
+  function enemyEffects(id) {
+    var def = rawEnemyDef(id);
+    var e = def && def.effects;
+    if (e && typeof e === 'object') return e;
+    return {};
+  }
+  function enemyDeathDuration(id, fallback) {
+    var v = Number(enemyEffects(id).deathDuration);
+    if (isFinite(v) && v > 0) return v;
+    return fallback;
+  }
+  function enemyHitDuration(id, fallback) {
+    var v = Number(enemyEffects(id).hit);
+    if (isFinite(v) && v > 0) return v;
+    return fallback;
+  }
   function enemyPresentation(id) {
     var def = rawEnemyDef(id);
     var raw = def && def.presentation;
@@ -2781,6 +2815,48 @@
 
   var BOSS_DEATH_HOLD = 1.7;
 
+  /* Normal-enemy defeat timing helpers. Defeat records live on the UI so a
+     dead sprite is never redrawn after its animation has played out. */
+  function normalDeaths(d) {
+    if (!d) return [];
+    if (!Array.isArray(d.enemyDeaths)) d.enemyDeaths = [];
+    return d.enemyDeaths;
+  }
+  function normalDeathActive(d) {
+    var list = normalDeaths(d);
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && !list[i].done) return true;
+    }
+    return false;
+  }
+  function deathHoldActive(d) {
+    return !!((d && d.bossDeath && !d.bossDeath.done) ||
+      (d && normalDeathActive(d)));
+  }
+  function progressEnemyDeaths(d, dt) {
+    var list = normalDeaths(d);
+    var justDone = false;
+    for (var i = 0; i < list.length; i++) {
+      var rec = list[i];
+      if (!rec || rec.done) continue;
+      rec.t = Math.min(rec.dur, rec.t + dt);
+      if (rec.t >= rec.dur) { rec.done = true; justDone = true; }
+    }
+    return justDone;
+  }
+  function recordNormalDeath(d, index, ve) {
+    if (!d || !ve) return;
+    var list = normalDeaths(d);
+    var prev = list[index];
+    if (prev && prev.id === ve.id) return;
+    list[index] = {
+      index: index, id: ve.id,
+      t: 0, dur: enemyDeathDuration(ve.id, 0.55),
+      done: false, finalDrawn: false,
+      startDraw: d.inDraw ? Math.max(0, (d.drawCount || 1) - 1) : (d.drawCount || 0)
+    };
+  }
+
   function dialogueLineLimit(line) {
     var len = line && line.text ? String(line.text).length : 0;
     return Math.max(3.0, 2.4 + len * 0.045);
@@ -2846,11 +2922,15 @@
   function onEnemyLethalUI(d, index) {
     if (!d || !d.view || !d.view.enemies) return;
     var ve = d.view.enemies[index];
-    if (!ve || !isBossId(ve.id)) return;
+    if (!ve) return;
+    if (!isBossId(ve.id)) {
+      recordNormalDeath(d, index, ve);
+      return;
+    }
     if (d.bossDeath && d.bossDeath.index === index && d.bossDeath.id === ve.id) return;
     d.bossDeath = {
       index: index, id: ve.id,
-      t: 0, dur: BOSS_DEATH_HOLD, done: false
+      t: 0, dur: enemyDeathDuration(ve.id, BOSS_DEATH_HOLD), done: false
     };
   }
 
@@ -2893,12 +2973,14 @@
     var ve = d.view.enemies[index];
     if (!ve || !isBossId(ve.id)) return null;
     var pos = viewPos(d, 'enemy', index);
-    var h = enemyTopFor(ve);
+    var sz = enemyNativeSize(ve.id);
     return {
       x: pos.x,
-      y: pos.y - Math.round(h * 0.32),
-      top: pos.y - h,
+      y: pos.y - Math.round(sz.height * 0.42),
+      top: pos.y - sz.height,
       footY: pos.y,
+      width: sz.width,
+      height: sz.height,
       ve: ve
     };
   }
@@ -2924,7 +3006,8 @@
       lastT: null, clock: 0, finished: false, autoNotice: 0,
       dialogue: null, beatsShown: {},
       wardenGuarded: false, tideSummoned: false, tideCharged: false,
-      victoryShown: false, bossDeath: null, pendingResult: null
+      victoryShown: false, bossDeath: null, pendingResult: null,
+      enemyDeaths: [], drawCount: 0
     };
     if (d.phase === 'result') {
       d.result = B.result || finalizeResult(B);
@@ -3258,7 +3341,7 @@
 
   function skipCurrentEvent(d) {
     if (!d || d.phase !== 'resolve') return;
-    if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) return;
+    if (d.dialogue || deathHoldActive(d)) return;
     if (!d.event) {
       if (!startNextUIEvent(d)) return;
       return;
@@ -3267,8 +3350,8 @@
     if (!e.applied) {
       e.applied = true;
       applyEventImpactUI(d, e);
-      if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) {
-        /* The skipped event revealed a beat or a lethal boss collapse.
+      if (d.dialogue || deathHoldActive(d)) {
+        /* The skipped event revealed a beat or a lethal collapse.
            Finish the event bookkeeping but keep it as the held event so the
            overlay/death animation gets its full time before advancing. */
         e.elapsed = e.duration;
@@ -3278,7 +3361,7 @@
     e.elapsed = e.duration;
     d.event = null;
     if (d.phase === 'resolve') {
-      if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) return;
+      if (d.dialogue || deathHoldActive(d)) return;
       startNextUIEvent(d);
     }
   }
@@ -3367,6 +3450,20 @@
       return;
     }
     if (d.bossDeath && !d.bossDeath.done) return;
+    if (normalDeathActive(d)) {
+      /* Rapid confirms must not skip a defeat animation. When driven purely
+         through input without any draw ticks (legacy harness), let each
+         confirm advance the animation by a small fixed step so it still
+         completes instead of deadlocking. */
+      var drawnSinceDeath = false;
+      var deathList = normalDeaths(d);
+      for (var di = 0; di < deathList.length; di++) {
+        var drec = deathList[di];
+        if (drec && !drec.done && (d.drawCount || 0) > (drec.startDraw || 0)) drawnSinceDeath = true;
+      }
+      if (!drawnSinceDeath && k === 'a') progressEnemyDeaths(d, 0.12);
+      return;
+    }
     if (d.phase === 'result') {
       if (k === 'a' || k === 'start') finishFight(d);
       return;
@@ -3528,19 +3625,27 @@
     }
     if (bossIdx < 0) return enemyPositions(n);
     var out = new Array(n);
-    out[bossIdx] = { x: 63, y: 132 };
+    var bossX = 72;
+    var bossSize = enemyNativeSize(list[bossIdx].id);
+    out[bossIdx] = { x: bossX, y: 132 };
     var others = [];
     for (var j = 0; j < n; j++) if (j !== bossIdx) others.push(j);
-    var left = [22, 11, 34, 6];
-    var right = [104, 115, 92, 120];
     for (var k = 0; k < others.length; k++) {
-      var slot = Math.floor(k / 2);
       var pair = k % 2;
-      var arr = pair === 0 ? left : right;
-      var px = arr[Math.min(slot, arr.length - 1)] - Math.max(0, slot - arr.length + 1) * (pair === 0 ? 5 : -5);
-      if (px < 6) px = 6;
-      if (px > 122) px = 122;
-      out[others[k]] = { x: px, y: 132 };
+      var slot = Math.floor(k / 2);
+      var oid = list[others[k]] && list[others[k]].id;
+      var fw = enemyNativeSize(oid).width;
+      /* Keep flanking extras clear of the native boss silhouette. */
+      var off = Math.round((bossSize.width + fw) / 2);
+      if (slot > 0) off += slot * (fw + 4);
+      var px = pair === 0 ? bossX - off : bossX + off;
+      var py = 132;
+      if (slot > 0) {
+        py = slot % 2 ? 108 : 132;
+        px = pair === 0 ? 20 : 124;
+      }
+      px = Math.max(0, Math.min(254, Math.round(px)));
+      out[others[k]] = { x: px, y: py };
     }
     return out;
   }
@@ -3554,12 +3659,11 @@
   }
   function enemyTopFor(ve) {
     if (!ve) return 34;
-    var h = ve.height ? ve.height : 30;
-    if (isBossId(ve.id)) {
-      var pres = enemyPresentation(ve.id);
-      h = Math.round(h * presentationScale(pres, ve.id));
-    }
-    return h;
+    return enemyNativeSize(ve.id).height;
+  }
+  function enemyWidthFor(ve) {
+    if (!ve) return 44;
+    return enemyNativeSize(ve.id).width;
   }
   function viewEnemyHp(ve) { return ve ? Math.max(0, Math.floor(ve.hp)) : 0; }
 
@@ -3577,7 +3681,7 @@
         v.interceptLeft = 0; v.aim = false; v.aimCharges = 0;
         v.poison = 0; v.slow = 0;
       } else {
-        v.dissolve = 0.55;
+        v.dissolve = enemyDeathDuration(v.id, 0.55);
         v.charging = false;
       }
     }
@@ -3870,6 +3974,7 @@
       if (line && dl.t >= dialogueLineLimit(line)) advanceDialogue(d);
       return;
     }
+    var normalJustDone = progressEnemyDeaths(d, dt);
     for (i = d.floaters.length - 1; i >= 0; i--) {
       var f = d.floaters[i];
       f.age += dt;
@@ -3900,6 +4005,9 @@
       }
       return;
     }
+    /* Keep the final frame of a normal defeat visible once, then advance. */
+    if (normalJustDone) return;
+    if (normalDeathActive(d)) return;
     if (d.dialogue) return;
     if (d.phase === 'result') {
       d.resultT += dt;
@@ -3908,21 +4016,21 @@
       return;
     }
     if (d.phase !== 'resolve') return;
-    if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) return;
+    if (d.dialogue || deathHoldActive(d)) return;
     if (!d.event) {
       if (!startNextUIEvent(d)) return;
       if (d.phase !== 'resolve') return;
-      if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) return;
+      if (d.dialogue || deathHoldActive(d)) return;
     }
     var remaining = dt;
     var guard = 0;
     while (d.phase === 'resolve' && remaining > 0 && guard < 80) {
       guard++;
-      if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) break;
+      if (d.dialogue || deathHoldActive(d)) break;
       if (!d.event) {
         if (!startNextUIEvent(d)) break;
         if (d.phase !== 'resolve') break;
-        if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) break;
+        if (d.dialogue || deathHoldActive(d)) break;
       }
       var e = d.event;
       if (!e) break;
@@ -3933,21 +4041,21 @@
         if (!e.applied && e.elapsed >= e.impactAt) {
           e.applied = true;
           applyEventImpactUI(d, e);
-          if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) break;
+          if (d.dialogue || deathHoldActive(d)) break;
         }
         remaining -= need;
         d.event = null;
-        if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) break;
+        if (d.dialogue || deathHoldActive(d)) break;
         var more = startNextUIEvent(d);
         if (!more || d.phase !== 'resolve') break;
-        if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) break;
+        if (d.dialogue || deathHoldActive(d)) break;
       } else {
         e.elapsed += remaining;
         remaining = 0;
         if (!e.applied && e.elapsed >= e.impactAt) {
           e.applied = true;
           applyEventImpactUI(d, e);
-          if (d.dialogue || (d.bossDeath && !d.bossDeath.done)) break;
+          if (d.dialogue || deathHoldActive(d)) break;
         }
         if (e.elapsed >= e.duration) {
           d.event = null;
@@ -4101,7 +4209,7 @@
     rect(g, x - 1, y - 1, 2, 3, '#ffd35a');
   }
 
-  function drawFallbackFoe(g, id, x, y, pose, t, scale) {
+  function drawFallbackFoe(g, id, x, y, pose, t, scale, nativeSize) {
     var E = catalogEnemies();
     var d = E[id] || E[Object.keys(E)[0]] || { height: 28 };
     var baseH = Math.min(40, d.height || 28);
@@ -4109,6 +4217,10 @@
     if (!isFinite(sc) || sc <= 0) sc = 1;
     var h = Math.round(baseH * sc);
     var w = Math.round(Math.min(44, Math.max(16, baseH)) * sc);
+    if (nativeSize) {
+      h = Math.round(nativeSize.height || h);
+      w = Math.round((nativeSize.width || w) * 0.72);
+    }
     var bob = pose === 'idle' ? Math.round(Math.sin(t * 3 + x) * 0.8) : 0;
     var base = id === 'slime' || id === 'blue' ? '#4fae5a'
       : id === 'crystal' ? '#7fd6f2'
@@ -4155,44 +4267,51 @@
     var id = ve.id;
     var x = Math.round(est.x), y = Math.round(est.y);
     var boss = isBossId(id);
+    var hpRatio = ve.maxHp > 0 ? clamp(ve.hp / ve.maxHp, 0, 1) : 0;
+    var form = boss ? bossFormFor(d, index, ve) : 1;
+    var death = null;
     if (boss) {
-      var pres = enemyPresentation(id);
-      var form = bossFormFor(d, index, ve);
-      var death = null;
-      if (d.bossDeath && d.bossDeath.index === index) {
-        death = clamp(d.bossDeath.t / Math.max(0.01, d.bossDeath.dur), 0, 1);
+      if (d.bossDeath && d.bossDeath.index === index && d.bossDeath.id === id) {
+        death = clamp(d.bossDeath.t / Math.max(0.0001, d.bossDeath.dur), 0, 1);
       } else if (!ve.alive) {
         death = 1;
       }
-      var pose = est.pose;
-      if (death !== null && pose === 'down') pose = 'idle';
+    } else if (!ve.alive) {
+      var nrec = normalDeaths(d)[index];
+      if (nrec && nrec.id === id) {
+        death = clamp(nrec.t / Math.max(0.0001, nrec.dur), 0, 1);
+      } else {
+        death = 1;
+      }
+    }
+    var pose = est.pose;
+    if (death !== null && pose === 'down') pose = 'idle';
+    var eff = enemyEffects(id);
+    var override = eff && eff.death ? String(eff.death) : null;
+    var SR = root.SpriteRig;
+    var rigDrawn = false;
+    if (boss) {
+      /* BossArt is the compatibility entry point and delegates to SpriteRig. */
       var BA = root.BossArt;
       if (BA && typeof BA.draw === 'function') {
         var handled = false;
         try {
-          handled = BA.draw(ctx, id, x, y, pose, t, pres, form, death) === true;
+          handled = BA.draw(ctx, id, x, y, pose, t, enemyPresentation(id), form, death, hpRatio) === true;
         } catch (err) {
           handled = false;
         }
         if (handled) return;
       }
-      var sc = presentationScale(pres, id);
-      if (root.FoeArt && typeof root.FoeArt.draw === 'function') {
-        if (sc !== 1 && ctx && typeof ctx.save === 'function' &&
-            typeof ctx.translate === 'function' && typeof ctx.scale === 'function') {
-          var ok = false;
-          try {
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.scale(sc, sc);
-            root.FoeArt.draw(ctx, id, 0, 0, pose, t);
-            ok = true;
-          } catch (err2) {
-            ok = false;
-          }
-          try { ctx.restore(); } catch (err3) { /* ignore */ }
-          if (ok) return;
+      if (SR && typeof SR.draw === 'function') {
+        try {
+          SR.draw(ctx, id, x, y, pose, t, hpRatio, form, death, override);
+          rigDrawn = true;
+        } catch (errRig) {
+          rigDrawn = false;
         }
+      }
+      if (rigDrawn) return;
+      if (root.FoeArt && typeof root.FoeArt.draw === 'function') {
         try {
           root.FoeArt.draw(ctx, id, x, y, pose, t);
           return;
@@ -4200,18 +4319,27 @@
           /* fall through */
         }
       }
-      drawFallbackFoe(ctx, id, x, y, pose, t, sc);
+      drawFallbackFoe(ctx, id, x, y, pose, t, 1, enemyNativeSize(id));
       return;
     }
+    if (SR && typeof SR.draw === 'function') {
+      try {
+        SR.draw(ctx, id, x, y, pose, t, hpRatio, form, death, override);
+        rigDrawn = true;
+      } catch (errRig) {
+        rigDrawn = false;
+      }
+    }
+    if (rigDrawn) return;
     if (root.FoeArt && typeof root.FoeArt.draw === 'function') {
       try {
-        root.FoeArt.draw(ctx, id, x, y, est.pose, t);
+        root.FoeArt.draw(ctx, id, x, y, pose, t);
         return;
       } catch (err5) {
         /* fall through */
       }
     }
-    drawFallbackFoe(ctx, id, x, y, est.pose, t, 1);
+    drawFallbackFoe(ctx, id, x, y, pose, t, 1);
   }
 
   function actorRenderState(d, side, index, t) {
@@ -4219,6 +4347,7 @@
     var v = side === 'enemy' ? d.view.enemies[index] : d.view.heroes[index];
     var out = { x: base.x, y: base.y, pose: 'idle', visible: true };
     if (!v) { out.visible = false; return out; }
+    var rigActive = !!(root.SpriteRig && typeof root.SpriteRig.draw === 'function');
     var boss = side === 'enemy' && isBossId(v.id);
     if (!v.alive) {
       if (boss) {
@@ -4228,11 +4357,18 @@
         out.y = base.y;
         return out;
       }
+      if (side === 'enemy') {
+        var recD = normalDeaths(d)[index];
+        var hasRigD = !!(root.SpriteRig && typeof root.SpriteRig.draw === 'function');
+        out.pose = hasRigD ? ((recD && recD.t < 0.10) ? 'hit' : 'idle') : 'down';
+        out.visible = !!(recD || v.dissolve > 0 || hasRigD);
+        return out;
+      }
       out.pose = 'down';
-      if (side === 'enemy' && !(v.dissolve > 0)) out.visible = false;
+      if (!(v.dissolve > 0)) out.visible = false;
       return out;
     }
-    if (side === 'enemy' && v.id === 'bat') {
+    if (side === 'enemy' && v.id === 'bat' && !rigActive) {
       out.y += Math.round(Math.sin(t * 3.4 + index) * 1.2);
     }
     var ev = d.phase === 'resolve' ? d.event : null;
@@ -4268,6 +4404,8 @@
         dir = side === 'hero' ? -1 : 1;
         lunge = ev.type === 'attack' ? (ev.kind === 'shot' || ev.kind === 'fire' || ev.kind === 'ice' || ev.kind === 'magic' || ev.kind === 'lightning' ? 5 : (ev.kind === 'heavy' ? 15 : 13))
           : (ev.type === 'aoe' ? 8 : 4);
+        /* SpriteRig paints its own native attack lunge. */
+        if (side === 'enemy' && rigActive) lunge = 0;
       }
       if (el < imp) {
         out.x += Math.round(dir * lunge * easeOut(el / Math.max(0.01, imp)));
@@ -4284,14 +4422,19 @@
       out.x += side === 'hero' ? 0 : Math.round(Math.sin(el * 45) * 1.5);
       if (el < imp + 0.3) out.pose = 'attack';
     }
-    if (isTarget && ev.type === 'attack' && !ev.miss && el >= imp && el < imp + 0.30) {
+    var hitDur = side === 'enemy' ? enemyHitDuration(v.id, 0.30) : 0.30;
+    if (isTarget && ev.type === 'attack' && !ev.miss && el >= imp && el < imp + hitDur) {
       out.pose = 'hit';
-      var away = ev.actorSide === 'enemy' ? 1 : -1;
-      out.x += Math.round(Math.sin((el - imp) * 75) * 2) * away;
+      if (!rigActive) {
+        var away = ev.actorSide === 'enemy' ? 1 : -1;
+        out.x += Math.round(Math.sin((el - imp) * 75) * 2) * away;
+      }
     }
-    if (isTarget && ev.type === 'aoe' && el >= imp && el < imp + 0.30) {
+    if (isTarget && ev.type === 'aoe' && el >= imp && el < imp + hitDur) {
       out.pose = 'hit';
-      out.x += Math.round(Math.sin((el - imp) * 75) * 2) * (side === 'hero' ? 1 : -1);
+      if (!rigActive) {
+        out.x += Math.round(Math.sin((el - imp) * 75) * 2) * (side === 'hero' ? 1 : -1);
+      }
     }
     if (ev.type === 'attack' && ev.miss && isTarget && el >= imp && el < imp + 0.22) {
       out.x += Math.round((side === 'hero' ? 1 : -1) * 3 * easeOut((el - imp) / 0.22));
@@ -4457,7 +4600,7 @@
             var wpBoss = bossPoint(d, ev.actorIndex);
             var wcols = ev.kind === 'guard' ? ['#9ff4ff', '#7fd6f2', '#ffffff'] : ['#ffd35a', '#9ff4ff', '#ffffff', '#ffb13b'];
             drawSparkles(g, wpBoss ? wpBoss.x : wp.x, wpBoss ? wpBoss.y : wp.y - 20, el - (imp - 0.05), dur - (imp - 0.05), wcols, 18);
-            if (ev.kind === 'guard') drawShieldSigil(g, wpBoss ? wpBoss.x + 20 : wp.x + 12, wpBoss ? wpBoss.y - 8 : wp.y - 24, '#9ff4ff');
+            if (ev.kind === 'guard') drawShieldSigil(g, wpBoss ? wpBoss.x + Math.round(wpBoss.width * 0.34) : wp.x + 12, wpBoss ? wpBoss.y : wp.y - 24, '#9ff4ff');
           }
         }
       } else if (ev.type === 'summon') {
@@ -4506,7 +4649,7 @@
           } else if (ev.kind === 'shield' || ev.kind === 'enemyGuard') {
             var eg = viewPos(d, 'enemy', ev.actorIndex);
             var egBoss = bossPoint(d, ev.actorIndex);
-            drawShieldSigil(g, egBoss ? egBoss.x + 20 : eg.x + 10, egBoss ? egBoss.y - 6 : eg.y - 26, '#9ff4ff');
+            drawShieldSigil(g, egBoss ? egBoss.x + Math.round(egBoss.width * 0.34) : eg.x + 10, egBoss ? egBoss.y : eg.y - 26, '#9ff4ff');
           }
         }
       }
@@ -4827,9 +4970,9 @@
         }
       }
       /* tiny status marks at the enemy's shoulder */
-      var markBp = bossPoint(d, i);
-      var mx = markBp ? markBp.x + 22 : pos.x + 13;
-      var my = markBp ? markBp.y - 8 : pos.y - 22;
+      var msz = enemyNativeSize(ve.id);
+      var mx = pos.x + Math.round(msz.width * 0.34);
+      var my = pos.y - Math.round(msz.height * 0.56);
       var mi = 0;
       if (ve.guard > 0) {
         miniShield(g, mx + mi * 5, my, '#7fd6f2', '#ffffff');
@@ -4911,6 +5054,26 @@
     if (!drawn) drawTalkFallback(g, line, speakerName, elapsed);
   }
 
+  function enemyDrawable(d, ve, index) {
+    if (!ve) return false;
+    if (d.finished) return false;
+    if (ve.alive) return true;
+    if (isBossId(ve.id)) {
+      var bd = d.bossDeath;
+      if (bd && bd.index === index && bd.id === ve.id) {
+        if (bd.done && bd.finalDrawn) return false;
+        return true;
+      }
+      return false;
+    }
+    var rec = normalDeaths(d)[index];
+    if (rec && rec.id === ve.id) {
+      if (rec.done && rec.finalDrawn) return false;
+      return true;
+    }
+    return false;
+  }
+
   function drawFight(ctx, t) {
     var d = fight;
     if (!ctx || !d) return;
@@ -4922,6 +5085,8 @@
     d.lastT = t;
     if (dt > 4) dt = 4;
     d.clock = t;
+    d.drawCount = (d.drawCount || 0) + 1;
+    d.inDraw = true;
     updateUI(d, dt);
 
     /* terrain backdrop for the map where the fight began */
@@ -4938,15 +5103,12 @@
     /* shadows under living / collapsing combatants */
     for (i = 0; i < d.view.enemies.length; i++) {
       var ve0 = d.view.enemies[i];
-      if (!ve0) continue;
-      var bossDeathShadow = d.bossDeath && d.bossDeath.index === i;
-      if (bossDeathShadow && d.bossDeath.done) continue;
-      var keepBossShadow = d.phase !== 'result' && bossDeathShadow;
-      if (!ve0.alive && !(ve0.dissolve > 0) && !keepBossShadow) continue;
+      if (!ve0 || !enemyDrawable(d, ve0, i)) continue;
       var ep0 = viewPos(d, 'enemy', i);
+      var esz = enemyNativeSize(ve0.id);
       var shadowW = isBossId(ve0.id)
-        ? Math.round(24 * Math.max(1.5, presentationScale(enemyPresentation(ve0.id), ve0.id)))
-        : 24;
+        ? Math.max(20, Math.round(esz.width * 0.52))
+        : Math.max(16, Math.round(esz.width * 0.50));
       drawShadow(ctx, ep0.x, ep0.y, shadowW);
     }
     for (i = 0; i < d.view.heroes.length; i++) {
@@ -4959,16 +5121,18 @@
     /* enemies on the left, heroes on the right */
     for (i = 0; i < d.view.enemies.length; i++) {
       var ve = d.view.enemies[i];
-      if (!ve) continue;
-      var bossDeathEnemy = d.bossDeath && d.bossDeath.index === i;
-      if (bossDeathEnemy && d.bossDeath.finalDrawn) continue;
-      var bossDeathFinal = bossDeathEnemy && d.bossDeath.done;
-      var keepBoss = d.phase !== 'result' && bossDeathEnemy;
-      if (!bossDeathFinal && !ve.alive && !(ve.dissolve > 0) && !keepBoss) continue;
+      if (!ve || !enemyDrawable(d, ve, i)) continue;
       var est = actorRenderState(d, 'enemy', i, t);
       if (!est.visible) continue;
       drawEnemyArt(ctx, d, ve, i, est, t);
-      if (bossDeathFinal) d.bossDeath.finalDrawn = true;
+      if (!ve.alive) {
+        if (isBossId(ve.id) && d.bossDeath && d.bossDeath.index === i && d.bossDeath.done) {
+          d.bossDeath.finalDrawn = true;
+        } else if (!isBossId(ve.id)) {
+          var drec = normalDeaths(d)[i];
+          if (drec && drec.id === ve.id && drec.done) drec.finalDrawn = true;
+        }
+      }
     }
     for (i = 0; i < d.view.heroes.length; i++) {
       var vh = d.view.heroes[i];
@@ -4992,6 +5156,7 @@
       drawConfirmModal(ctx, d);
       drawResultModal(ctx, d, t);
     }
+    d.inDraw = false;
   }
 
   /* ------------------------------------------------------------------ *

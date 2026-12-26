@@ -15,6 +15,8 @@ Content lives in `content/`:
 - `content/GUIDE.md` — author guide, examples, fixture explanation and audit notes.
 - `content/TOWNS.md` — concise town/room authoring: linked house example, props, NPC motion,
   merchant stock, restrictions, Stonehaven launch and validation tests.
+- `content/EFFECTS.md` — creator guide for the Sprite & Effects Lab gallery, catalog artwork and
+  effects metadata, legacy `presentation.scale`, transitions and `tests/effects.cjs`.
 
 ## Run locally
 
@@ -24,6 +26,7 @@ bundler or install is required for the game itself):
 ```sh
 python3 -m http.server 8764
 # Open http://127.0.0.1:8764/
+# Sprite & Effects Lab (catalog-only gallery): http://127.0.0.1:8764/gallery.html
 # Stonehaven campaign: http://127.0.0.1:8764/?campaign=stonehaven
 # Alternate campaign fixture: http://127.0.0.1:8764/?campaign=pass
 ```
@@ -62,6 +65,9 @@ NODE_PATH=../lodalite-net/node_modules node tests/pass.cjs [url]
 
 # Legacy migration, recovery, input consumption, bridge/shrine persistence checks
 NODE_PATH=../lodalite-net/node_modules node tests/recovery.cjs [url]
+
+# Catalog metadata, SpriteRig, Warden/Tide paint, all 8 DefeatFX and 9 SceneFX checks
+NODE_PATH=../lodalite-net/node_modules node tests/effects.cjs [url]
 ```
 
 `smoke.cjs` drives the real battle UI, prints a playtest summary (time, battles, level at bridge
@@ -73,7 +79,8 @@ take an optional target URL argument and default to `http://127.0.0.1:8764/`.
 ## Layout
 
 - `index.html` — page shell and touch buttons; loads `field/props.js`, `field/settlement.js` and
-  `field/loader.js`.
+  `field/loader.js`. Links to the catalog-only Sprite & Effects Lab (`gallery.html`,
+  `gallery.css`, `field/gallery.js`).
 - `field/` — loader, validation, Atlas, town prop/NPC/settlement art (`props.js`,
   `settlement.js`), renderers (`world.js`, `island.js`, `maps.js`), UI/RPG/battle code and the
   generic campaign controller (`campaign.js`).

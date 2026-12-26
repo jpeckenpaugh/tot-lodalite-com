@@ -508,4 +508,104 @@ for (const part of presExpected) {
   check(presMsg.includes(part), 'malformed presentation diagnostic includes "' + part + '"');
 }
 
+/* Catalog artwork, damage thresholds, effects, references and transitions. */
+const badCatalogBook = cloneJson(featuresBook);
+const wardenArt = badCatalogBook.catalog.enemies.warden.artwork;
+wardenArt.sprite = 'ghost_sprite';
+wardenArt.width = 90;
+wardenArt.height = 70;
+wardenArt.damageStates = [50, 75, 25];
+wardenArt.extra = true;
+const slimeArt = badCatalogBook.catalog.enemies.slime.artwork;
+slimeArt.width = 0;
+slimeArt.damageStates = [50];
+const wardenFx = badCatalogBook.catalog.enemies.warden.effects;
+wardenFx.death = 'explode';
+wardenFx.deathDuration = 1;
+wardenFx.entrance = 'teleport';
+wardenFx.hit = 'spark';
+wardenFx.trail = true;
+const slimeFx = badCatalogBook.catalog.enemies.slime.effects;
+slimeFx.death = 'ash';
+slimeFx.entrance = 'mosaic';
+let badCatalogError = null;
+try {
+  validate(badCatalogBook);
+} catch (err) {
+  badCatalogError = err;
+}
+check(!!badCatalogError, 'malformed catalog artwork/effects fixture throws');
+const catMsg = badCatalogError ? badCatalogError.message : '';
+const catExpected = [
+  'content/catalog.json: enemy "warden" artwork.sprite',
+  'refers to unknown sprite "ghost_sprite"',
+  'enemy "warden" artwork.width',
+  'width must be 88 for "warden"',
+  'enemy "warden" artwork.height',
+  'height must be 80 for "warden"',
+  'enemy "warden" artwork.damageStates[1]',
+  'thresholds must be strictly descending',
+  'must be [75, 50, 25] for "warden"',
+  'unknown field "extra"',
+  'enemy "slime" artwork.width',
+  'width must be a positive integer',
+  'enemy "slime" artwork.damageStates',
+  'must be [] for ordinary enemies',
+  'enemy "warden" effects.death',
+  'unknown death effect "explode"',
+  'enemy "warden" effects.deathDuration',
+  'must be 2.25 for "warden"',
+  'enemy "warden" effects.entrance',
+  'unknown entrance transition "teleport"',
+  'enemy "warden" effects.hit',
+  'unknown hit effect "spark"',
+  'unknown field "trail"',
+  'enemy "slime" effects.death',
+  'must be "liquid" for "slime"',
+  'enemy "slime" effects.entrance',
+  'must be "blinds" for "slime"'
+];
+for (const part of catExpected) {
+  check(catMsg.includes(part), 'malformed catalog diagnostic includes "' + part + '"');
+}
+
+const badTransitionsBook = cloneJson(featuresBook);
+delete badTransitionsBook.catalog.transitions.stairs;
+badTransitionsBook.catalog.transitions.bogus = 'tile';
+badTransitionsBook.catalog.transitions.random = 'teleport';
+badTransitionsBook.catalog.transitions.fixed = 'radial';
+let badTransitionsError = null;
+try {
+  validate(badTransitionsBook);
+} catch (err) {
+  badTransitionsError = err;
+}
+check(!!badTransitionsError, 'malformed catalog transitions fixture throws');
+const trMsg = badTransitionsError ? badTransitionsError.message : '';
+const trExpected = [
+  'content/catalog.json: catalog transitions',
+  'unknown transition key "bogus"',
+  'catalog transitions["stairs"]',
+  'missing transition (must be "wipe")',
+  'catalog transitions["random"]',
+  'unknown transition kind "teleport"',
+  'catalog transitions["fixed"]',
+  'must be "blinds"'
+];
+for (const part of trExpected) {
+  check(trMsg.includes(part), 'malformed transitions diagnostic includes "' + part + '"');
+}
+
+const badRefsBook = cloneJson(featuresBook);
+badRefsBook.catalog.enemyAliases.ghost = 'missing_enemy';
+let badRefsError = null;
+try {
+  validate(badRefsBook);
+} catch (err) {
+  badRefsError = err;
+}
+check(!!badRefsError, 'invalid catalog reference fixture throws');
+check(badRefsError && badRefsError.message.includes('enemyAliases["ghost"] refers to unknown enemy "missing_enemy"'),
+  'invalid enemy alias reference is reported');
+
 console.log('validate.cjs: ' + passed + ' checks passed');

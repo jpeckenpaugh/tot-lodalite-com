@@ -15,6 +15,7 @@
   var BEAM_RAMP = 1.1;
   var BEAM_TOTAL = 2.2;
   var BATTLE_FADE = 0.4;
+  var BOSS_FADE = 0.65;
   var ARRIVAL_GRACE = 2;
   var BATTLE_GRACE = 3;
   var WALK_STEP_GRACE = 2;
@@ -39,6 +40,7 @@
   if (ctx) ctx.imageSmoothingEnabled = false;
   var stageEl = document.getElementById('stage');
   var controls = document.getElementById('touch-controls');
+  var galleryLink = (typeof document.querySelector === 'function') ? document.querySelector('.gallery-link') : null;
 
   /* Shared mutable campaign state plus controller locals used by the harness. */
   var g = null;
@@ -71,6 +73,7 @@
   var effectDone = null;
   var effectSpeaker = '';
   var effectBusiness = undefined;
+  var effectEvent = undefined;
   var residentMapId = null;
   var residentState = {};
   var residentOrder = [];
@@ -86,6 +89,8 @@
   var battleFade = null;
   var fadeCanvas = null;
   var fadeCtx = null;
+  var toCanvas = null;
+  var toCtx = null;
   var lastFrameCanvas = null;
   var lastFrameCtx = null;
   var lastFrameValid = false;
@@ -1220,6 +1225,7 @@
     pendingBattleRest = null;
     pendingBattleAfter = null;
     effectBusiness = undefined;
+    effectEvent = undefined;
   }
 
   function isPermanentEffect(key) {
@@ -1284,7 +1290,7 @@
         return;
       }
       if (key === 'go') {
-        doTransfer(eff.go);
+        doTransfer(eff.go, effectEvent);
         continue;
       }
       if (key === 'service') {
@@ -1307,6 +1313,7 @@
         effectDone = null;
         effectSpeaker = '';
         effectBusiness = undefined;
+        effectEvent = undefined;
         clearEventBattle();
         startEnding();
         return;
@@ -1318,6 +1325,7 @@
     effectDone = null;
     effectSpeaker = '';
     effectBusiness = undefined;
+    effectEvent = undefined;
     if (typeof done === 'function') done();
     else if (mode === 'field') saveGame();
   }
@@ -1363,6 +1371,7 @@
       effectDone = null;
       effectSpeaker = '';
       effectBusiness = undefined;
+      effectEvent = undefined;
       beginDialogue(pagesFromSay('The battle could not begin.', ''), true, 'field', null);
     }
   }
@@ -1404,6 +1413,10 @@
       else rest.push(effects[j]);
     }
     var spk = typeof ev.name === 'string' ? ev.name : '';
+    effectEvent = ev;
+    if (isShrineActivation(ev, effects)) {
+      beginSceneTransition(transitionKind('magic', 'spiral'), BATTLE_FADE, null);
+    }
     if (battles.length) {
       runBattleEffects(effects, rest, function () { saveGame(); }, spk);
     } else {
@@ -2097,7 +2110,7 @@
     for (var j = 0; j < pick.length; j++) if (typeof pick[j] === 'string' && pick[j]) ids.push(pick[j]);
     if (!ids.length) return false;
     encounterCooldown = BATTLE_GRACE;
-    return startBattle(ids, {});
+    return startBattle(ids, { random: true });
   }
 
   function updateField(dt) {
@@ -2126,9 +2139,77 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * Battle cross-dissolve: snapshot the last completed frame, then blend
-   * it away over the live destination (enter and leave alike).
+   * Scene transitions: snapshot the last completed frame (`from`) and the
+   * freshly rendered destination (`to`), then delegate to SceneFX.
    * ------------------------------------------------------------------ */
+  function transitionKind(key, fallback) {
+    var b = book();
+    var cat = b && isPlainObject(b.catalog) ? b.catalog : null;
+    var tr = cat && isPlainObject(cat.transitions) ? cat.transitions : null;
+    var k = tr && typeof tr[key] === 'string' && tr[key] ? tr[key] : '';
+    return k || fallback || 'wipe';
+  }
+
+  function enemyRecord(id) {
+    var b = book();
+    var cat = b && isPlainObject(b.catalog) ? b.catalog : null;
+    if (!cat || !isPlainObject(cat.enemies)) return null;
+    var enemies = cat.enemies;
+    if (own(enemies, id) && isPlainObject(enemies[id])) return enemies[id];
+    var aliases = isPlainObject(cat.enemyAliases) ? cat.enemyAliases : null;
+    var real = aliases && own(aliases, id) ? aliases[id] : null;
+    if (typeof real === 'string' && own(enemies, real) && isPlainObject(enemies[real])) return enemies[real];
+    return null;
+  }
+
+  function effectsContainSet(list) {
+    if (!Array.isArray(list)) return false;
+    for (var i = 0; i < list.length; i++) {
+      var eff = list[i];
+      if (effectKey(eff) === 'set' && typeof eff.set === 'string' && eff.set) return true;
+    }
+    return false;
+  }
+
+  function isShrineActivation(ev, effects) {
+    if (!ev || !effectsContainSet(effects)) return false;
+    var art = typeof ev.art === 'string' ? ev.art.toLowerCase() : '';
+    var id = typeof ev.id === 'string' ? ev.id.toLowerCase() : '';
+    return art === 'shrine' || art === 'altar' || id.indexOf('shrine') >= 0;
+  }
+
+  function heroPixelOrigin() {
+    if (!g) return { x: W / 2, y: H / 2 };
+    var map = mapOf(g.map);
+    var profile = map && typeof map.profile === 'string' ? map.profile : '';
+    var gx = Number(g.x);
+    var gy = Number(g.y);
+    if (!isFinite(gx)) gx = 0;
+    if (!isFinite(gy)) gy = 0;
+    var footX = (gx + 0.5) * TS;
+    var footY = (gy + 0.5) * TS;
+    if (map && (profile === 'overworld' || profile === 'local')) {
+      var rows = Array.isArray(map.rows) ? map.rows : [];
+      var mw = rows.length && typeof rows[0] === 'string' ? rows[0].length * TS : 0;
+      var mh = rows.length * TS;
+      var offX;
+      if (mw <= W) offX = Math.floor((W - mw) / 2);
+      else offX = -clamp(Math.round(footX - W / 2), 0, mw - W);
+      var offY;
+      if (mh <= H) offY = Math.floor((H - mh) / 2);
+      else if (profile === 'overworld') offY = -clamp(Math.round(footY - 160), 0, mh - H);
+      else offY = -clamp(Math.round(footY - H / 2), 0, mh - H);
+      return {
+        x: clamp(Math.round(footX + offX), 0, W),
+        y: clamp(Math.round(footY + offY), 0, H)
+      };
+    }
+    return {
+      x: clamp(Math.round(footX), 0, W),
+      y: clamp(Math.round(footY), 0, H)
+    };
+  }
+
   function makeFadeBuffer() {
     if (typeof document === 'undefined' || !document.createElement) return null;
     var c = document.createElement('canvas');
@@ -2147,6 +2228,12 @@
       if (!f) return false;
       fadeCanvas = f.canvas;
       fadeCtx = f.ctx;
+    }
+    if (!toCanvas || !toCtx) {
+      var t = makeFadeBuffer();
+      if (!t) return false;
+      toCanvas = t.canvas;
+      toCtx = t.ctx;
     }
     if (!lastFrameCanvas || !lastFrameCtx) {
       var l = makeFadeBuffer();
@@ -2171,7 +2258,7 @@
     }
   }
 
-  function beginBattleFade() {
+  function beginSceneTransition(kind, duration, origin) {
     if (!ctx || !canvas || !ensureFadeBuffers()) { battleFade = null; return; }
     var source = lastFrameValid ? lastFrameCanvas : canvas;
     try {
@@ -2183,7 +2270,17 @@
       battleFade = null;
       return;
     }
-    battleFade = { elapsed: 0, duration: BATTLE_FADE };
+    var dur = (typeof duration === 'number' && isFinite(duration) && duration > 0) ? duration : BATTLE_FADE;
+    var org = null;
+    if (origin && typeof origin === 'object' && isFinite(Number(origin.x)) && isFinite(Number(origin.y))) {
+      org = { x: Number(origin.x), y: Number(origin.y) };
+    }
+    battleFade = {
+      elapsed: 0,
+      duration: dur,
+      kind: typeof kind === 'string' && kind ? kind : 'wipe',
+      origin: org
+    };
   }
 
   function clearBattleFade() {
@@ -2198,26 +2295,75 @@
   }
 
   function drawBattleFade() {
-    if (!battleFade || !fadeCanvas || !ctx) return;
+    if (!battleFade || !fadeCanvas || !toCanvas || !ctx) return;
+    var FX = window.SceneFX;
+    if (!FX || typeof FX.draw !== 'function') return;
     var p = battleFade.elapsed / battleFade.duration;
     if (!(p >= 0)) p = 0;
     if (p > 1) p = 1;
-    var eased = p * p * (3 - 2 * p);
-    var alpha = 1 - eased;
-    if (alpha <= 0) { battleFade = null; return; }
-    var canSave = typeof ctx.save === 'function' && typeof ctx.restore === 'function';
-    if (canSave) ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.imageSmoothingEnabled = false;
     try {
-      ctx.drawImage(fadeCanvas, 0, 0, W, H);
+      toCtx.globalAlpha = 1;
+      toCtx.globalCompositeOperation = 'source-over';
+      toCtx.clearRect(0, 0, W, H);
+      toCtx.drawImage(canvas, 0, 0, W, H);
     } catch (err) {
-      battleFade = null;
+      return;
     }
-    if (canSave) ctx.restore();
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
+    try {
+      FX.draw(ctx, fadeCanvas, toCanvas, battleFade.kind, p,
+        battleFade.origin ? { x: battleFade.origin.x, y: battleFade.origin.y } : undefined);
+    } catch (err) { /* destination frame is already on screen */ }
+  }
+
+  function battleEnterSpec(ids) {
+    var boss = false;
+    var entrance = '';
+    for (var i = 0; i < ids.length; i++) {
+      var rec = enemyRecord(ids[i]);
+      if (!rec) continue;
+      if (rec.boss === true) boss = true;
+      if (!entrance && isPlainObject(rec.effects) && typeof rec.effects.entrance === 'string' && rec.effects.entrance) {
+        entrance = rec.effects.entrance;
+      }
+    }
+    if (boss) return { kind: transitionKind('boss', 'mosaic'), duration: BOSS_FADE, origin: null };
+    return { kind: entrance || transitionKind('fixed', 'blinds'), duration: BATTLE_FADE, origin: null };
+  }
+
+  function battleExitKind(status) {
+    if (status === 'victory') return transitionKind('victory', 'tile');
+    if (status === 'escaped') return transitionKind('escape', 'blinds');
+    return transitionKind('defeat', 'palette');
+  }
+
+  function transferTransition(go, ev) {
+    var srcMap = g ? mapOf(g.map) : null;
+    var dstMap = mapOf(go.map);
+    var srcProf = srcMap && typeof srcMap.profile === 'string' ? srcMap.profile : '';
+    var dstProf = dstMap && typeof dstMap.profile === 'string' ? dstMap.profile : '';
+    var spawn = typeof go.spawn === 'string' ? go.spawn : '';
+    var evArt = ev && typeof ev.art === 'string' ? ev.art.toLowerCase() : '';
+    var evProp = ev && typeof ev.prop === 'string' ? ev.prop.toLowerCase() : '';
+    var isStairs = evArt === 'stairs' || evArt === 'stairsup' || evArt === 'stairsdown' ||
+      evProp.indexOf('stair') >= 0 || srcProf === 'tower' || dstProf === 'tower';
+    if (isStairs) return { kind: transitionKind('stairs', 'wipe'), duration: BATTLE_FADE, origin: null };
+    var isGateway = !!(ev && (
+      String(ev.template || '').toLowerCase() === 'gate' ||
+      String(ev._building || '').toLowerCase() === 'gate' ||
+      String(ev.id || '').toLowerCase() === 'gate' ||
+      evArt === 'gate'
+    ));
+    var isBuilding = !!(ev && (ev._building || ev.building || evArt === 'door')) ||
+      spawn.indexOf('return-') === 0;
+    if (isBuilding && !isGateway) {
+      return { kind: transitionKind('building', 'iris'), duration: BATTLE_FADE, origin: heroPixelOrigin() };
+    }
+    var srcWild = !!(srcMap && srcProf === 'local' && srcMap.theme === 'wild');
+    var dstWild = !!(dstMap && dstProf === 'local' && dstMap.theme === 'wild');
+    if (srcWild || dstWild) {
+      return { kind: transitionKind('local', 'checker'), duration: BATTLE_FADE, origin: null };
+    }
+    return { kind: transitionKind('region', 'mosaic'), duration: BATTLE_FADE, origin: null };
   }
 
   function fightInput(key) {
@@ -2268,13 +2414,17 @@
       }
       return false;
     }
-    if (token === fightToken && mode === 'fight' && activeFight === session) beginBattleFade();
+    if (token === fightToken && mode === 'fight' && activeFight === session) {
+      var spec = opts.random === true
+        ? { kind: transitionKind('random', 'radial'), duration: BATTLE_FADE, origin: heroPixelOrigin() }
+        : battleEnterSpec(clean);
+      beginSceneTransition(spec.kind, spec.duration, spec.origin);
+    }
     return true;
   }
 
   function resolveBattle(session, result, opts) {
     if (!g) return;
-    beginBattleFade();
     fightToken++;
     activeFight = null;
     mode = 'field';
@@ -2286,6 +2436,7 @@
     encounterCooldown = BATTLE_GRACE;
     var status = result && result.status;
     if (status !== 'victory' && status !== 'escaped' && status !== 'defeat') status = 'defeat';
+    beginSceneTransition(battleExitKind(status), BATTLE_FADE, null);
 
     if (status === 'victory') {
       var uid = (opts && typeof opts.wonId === 'string' && opts.wonId) ? opts.wonId : '';
@@ -2340,12 +2491,14 @@
     });
   }
 
-  function doTransfer(go) {
+  function doTransfer(go, ev) {
     if (!g || !isPlainObject(go) || typeof go.map !== 'string') return false;
     var dest = mapOf(go.map);
     if (!dest) return false;
     var sp = spawnOrFallback(go.map, typeof go.spawn === 'string' ? go.spawn : '');
     if (!sp) return false;
+    var tr = transferTransition(go, ev);
+    beginSceneTransition(tr.kind, tr.duration, tr.origin);
     g.map = go.map;
     g.x = sp.x;
     g.y = sp.y;
@@ -2364,6 +2517,7 @@
 
   function startEnding() {
     if (!g) return;
+    beginSceneTransition(transitionKind('magic', 'spiral'), BATTLE_FADE, null);
     var mf = manifestOf();
     if (mf && typeof mf.lightFlag === 'string' && mf.lightFlag) {
       if (!isPlainObject(g.flags)) g.flags = {};
@@ -2390,6 +2544,7 @@
     effectDone = null;
     effectSpeaker = '';
     effectBusiness = undefined;
+    effectEvent = undefined;
     clearEventBattle();
     invalidateResidents();
     mode = 'beam';
@@ -2572,6 +2727,7 @@
     if (loading || loadError) return;
     if (mode === 'confirm') {
       mode = 'title';
+      syncGalleryLink();
       titleChoice = hasSave ? 0 : 1;
       clearPresses();
       return;
@@ -2612,6 +2768,7 @@
     effectDone = null;
     effectSpeaker = '';
     effectBusiness = undefined;
+    effectEvent = undefined;
     invalidateResidents();
     menuDone = null;
     beamElapsed = 0;
@@ -2635,6 +2792,7 @@
       return;
     }
     mode = 'confirm';
+    syncGalleryLink();
     clearPresses();
   }
 
@@ -2647,6 +2805,7 @@
     lastReward = { xp: 0, gold: 0 };
     resetTransient();
     mode = 'field';
+    syncGalleryLink();
     saveGame();
     var mf = manifestOf();
     if (mf && typeof mf.intro === 'string' && mf.intro) {
@@ -2664,6 +2823,7 @@
     lastReward = { xp: 0, gold: 0 };
     resetTransient();
     mode = 'field';
+    syncGalleryLink();
     clearPresses();
     hasSave = true;
     saveGame();
@@ -3018,6 +3178,11 @@
     startLoad();
   }
 
+  function syncGalleryLink() {
+    if (!galleryLink || !galleryLink.style) return;
+    galleryLink.style.display = mode === 'title' ? '' : 'none';
+  }
+
   function boot() {
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -3050,6 +3215,7 @@
     fitCanvas();
 
     mode = 'title';
+    syncGalleryLink();
     hasSave = false;
     titleChoice = 1;
     startLoad();

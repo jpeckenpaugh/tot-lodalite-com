@@ -554,6 +554,178 @@
         }
       }
 
+      /* ---------------- catalog sprite artwork, effects and transitions ---------------- */
+      var DEATH_KINDS = {
+        slice: true, pixel: true, shatter: true, collapse: true,
+        ash: true, liquid: true, spectral: true, mechanical: true
+      };
+      var HIT_KINDS = { metal: true, splash: true, flash: true };
+      var TRANSITION_KINDS = {
+        tile: true, mosaic: true, radial: true, blinds: true,
+        checker: true, spiral: true, palette: true, iris: true, wipe: true
+      };
+      var EXPECTED_TRANSITIONS = {
+        random: 'radial', fixed: 'blinds', boss: 'mosaic', victory: 'tile',
+        escape: 'blinds', defeat: 'palette', building: 'iris', stairs: 'wipe',
+        region: 'mosaic', magic: 'spiral', local: 'checker'
+      };
+      var EXPECTED_ENEMY_DEATH = {
+        slime: 'liquid', blue: 'liquid', rat: 'slice', bat: 'slice',
+        thorn: 'ash', bear: 'collapse', crab: 'shatter', spirit: 'spectral',
+        scout: 'pixel', sentry: 'mechanical', wisp: 'spectral', drone: 'pixel',
+        crystal: 'shatter', construct: 'mechanical', warden: 'mechanical',
+        tidekeeper: 'liquid'
+      };
+      var LARGE_ENEMIES = { bear: true, spirit: true, sentry: true, crystal: true, construct: true };
+
+      if (!isObj(catalog.transitions)) {
+        fail(catalogFile, 'catalog transitions',
+          'transitions must be an object keyed by random, fixed, boss, victory, escape, defeat, building, stairs, region, magic, local.');
+      } else {
+        for (var trk in catalog.transitions) {
+          if (!own(catalog.transitions, trk)) continue;
+          if (!own(EXPECTED_TRANSITIONS, trk)) {
+            fail(catalogFile, 'catalog transitions', 'unknown transition key "' + trk + '".');
+          }
+        }
+        for (var tre in EXPECTED_TRANSITIONS) {
+          if (!own(EXPECTED_TRANSITIONS, tre)) continue;
+          var trRec = 'catalog transitions["' + tre + '"]';
+          if (!own(catalog.transitions, tre)) {
+            fail(catalogFile, trRec, 'missing transition (must be "' + EXPECTED_TRANSITIONS[tre] + '").');
+            continue;
+          }
+          var trVal = catalog.transitions[tre];
+          if (!isText(trVal) || !own(TRANSITION_KINDS, trVal)) {
+            fail(catalogFile, trRec, 'unknown transition kind "' + String(trVal) +
+              '" (must be tile, mosaic, radial, blinds, checker, spiral, palette, iris or wipe).');
+          } else if (trVal !== EXPECTED_TRANSITIONS[tre]) {
+            fail(catalogFile, trRec, 'must be "' + EXPECTED_TRANSITIONS[tre] + '".');
+          }
+        }
+      }
+
+      function validateEnemyArtwork(file, rec, enemyId, def) {
+        var art = def.artwork;
+        if (!isObj(art)) {
+          fail(file, rec + ' artwork', 'artwork must be an object { sprite, width, height, damageStates }.');
+          return;
+        }
+        var artAllowed = { sprite: true, width: true, height: true, damageStates: true };
+        for (var ak2 in art) {
+          if (own(art, ak2) && !own(artAllowed, ak2)) {
+            fail(file, rec + ' artwork', 'unknown field "' + ak2 + '". Allowed: sprite, width, height, damageStates.');
+          }
+        }
+        if (!isKey(art.sprite)) {
+          fail(file, rec + ' artwork.sprite', 'sprite must be a known enemy sprite id.');
+        } else if (!own(enemySet, art.sprite)) {
+          fail(file, rec + ' artwork.sprite', 'refers to unknown sprite "' + String(art.sprite) + '".');
+        }
+        var isBossRec = def.boss === true;
+        var expectedW = enemyId === 'warden' ? 88 : (enemyId === 'tidekeeper' ? 96 : 48);
+        var expectedH = enemyId === 'warden' ? 80 : (enemyId === 'tidekeeper' ? 96 : 48);
+        if (!isInt(art.width) || art.width <= 0) {
+          fail(file, rec + ' artwork.width', 'width must be a positive integer.');
+        } else if (art.width !== expectedW) {
+          fail(file, rec + ' artwork.width', 'width must be ' + expectedW + ' for "' + enemyId + '".');
+        }
+        if (!isInt(art.height) || art.height <= 0) {
+          fail(file, rec + ' artwork.height', 'height must be a positive integer.');
+        } else if (art.height !== expectedH) {
+          fail(file, rec + ' artwork.height', 'height must be ' + expectedH + ' for "' + enemyId + '".');
+        }
+        if (!Array.isArray(art.damageStates)) {
+          fail(file, rec + ' artwork.damageStates', 'damageStates must be an array of descending percentage thresholds ([] for ordinary enemies).');
+        } else {
+          var ds = art.damageStates;
+          if (isBossRec) {
+            if (ds.length === 0) {
+              fail(file, rec + ' artwork.damageStates', 'bosses require damage state thresholds.');
+            } else if (ds.length > 3) {
+              fail(file, rec + ' artwork.damageStates', 'may contain at most 3 damage thresholds.');
+            }
+            for (var dsi = 0; dsi < ds.length; dsi++) {
+              var th = ds[dsi];
+              if (typeof th !== 'number' || !isFinite(th) || Math.floor(th) !== th || th <= 0 || th >= 100) {
+                fail(file, rec + ' artwork.damageStates[' + dsi + ']', 'threshold must be an integer percentage from 1 to 99.');
+              } else if (dsi > 0 && th >= ds[dsi - 1]) {
+                fail(file, rec + ' artwork.damageStates[' + dsi + ']', 'thresholds must be strictly descending.');
+              }
+            }
+            if ((enemyId === 'warden' || enemyId === 'tidekeeper') &&
+                (ds.length !== 3 || ds[0] !== 75 || ds[1] !== 50 || ds[2] !== 25)) {
+              fail(file, rec + ' artwork.damageStates', 'must be [75, 50, 25] for "' + enemyId + '".');
+            }
+          } else if (ds.length !== 0) {
+            fail(file, rec + ' artwork.damageStates', 'must be [] for ordinary enemies.');
+          }
+        }
+      }
+
+      function validateEnemyEffects(file, rec, enemyId, def) {
+        var fx = def.effects;
+        if (!isObj(fx)) {
+          fail(file, rec + ' effects', 'effects must be an object { death, deathDuration, entrance, hit }.');
+          return;
+        }
+        var fxAllowed = { death: true, deathDuration: true, entrance: true, hit: true };
+        for (var fk in fx) {
+          if (own(fx, fk) && !own(fxAllowed, fk)) {
+            fail(file, rec + ' effects', 'unknown field "' + fk + '". Allowed: death, deathDuration, entrance, hit.');
+          }
+        }
+        if (!isText(fx.death)) {
+          fail(file, rec + ' effects.death', 'death must be a known death effect.');
+        } else if (!own(DEATH_KINDS, fx.death)) {
+          fail(file, rec + ' effects.death', 'unknown death effect "' + String(fx.death) + '".');
+        } else if (own(EXPECTED_ENEMY_DEATH, enemyId) && fx.death !== EXPECTED_ENEMY_DEATH[enemyId]) {
+          fail(file, rec + ' effects.death', 'must be "' + EXPECTED_ENEMY_DEATH[enemyId] + '" for "' + enemyId + '".');
+        }
+        var dur = fx.deathDuration;
+        if (typeof dur !== 'number' || !isFinite(dur) || dur <= 0) {
+          fail(file, rec + ' effects.deathDuration', 'deathDuration must be a positive number of seconds.');
+        } else if (enemyId === 'warden') {
+          if (dur !== 2.25) fail(file, rec + ' effects.deathDuration', 'must be 2.25 for "warden".');
+        } else if (enemyId === 'tidekeeper') {
+          if (dur !== 2.9) fail(file, rec + ' effects.deathDuration', 'must be 2.9 for "tidekeeper".');
+        } else if (def.boss === true) {
+          if (dur < 0.45) fail(file, rec + ' effects.deathDuration', 'deathDuration must be at least 0.45 seconds.');
+        } else if (own(LARGE_ENEMIES, enemyId)) {
+          if (dur < 0.7 || dur > 0.9) {
+            fail(file, rec + ' effects.deathDuration', 'large enemy deathDuration must be about 0.8 seconds (0.7 to 0.9).');
+          }
+        } else if (dur < 0.45 || dur > 0.65) {
+          fail(file, rec + ' effects.deathDuration', 'ordinary enemy deathDuration must be 0.45 to 0.65 seconds.');
+        }
+        if (!isText(fx.entrance)) {
+          fail(file, rec + ' effects.entrance', 'entrance must be a known scene transition kind.');
+        } else if (!own(TRANSITION_KINDS, fx.entrance)) {
+          fail(file, rec + ' effects.entrance', 'unknown entrance transition "' + String(fx.entrance) + '".');
+        } else {
+          var wantEntrance = def.boss === true ? 'mosaic' : 'blinds';
+          if (fx.entrance !== wantEntrance) {
+            fail(file, rec + ' effects.entrance', 'must be "' + wantEntrance + '" for "' + enemyId + '".');
+          }
+        }
+        if (!isText(fx.hit)) {
+          fail(file, rec + ' effects.hit', 'hit must be metal, splash or flash.');
+        } else if (!own(HIT_KINDS, fx.hit)) {
+          fail(file, rec + ' effects.hit', 'unknown hit effect "' + String(fx.hit) + '" (must be metal, splash or flash).');
+        }
+      }
+
+      if (isObj(catalog.enemies)) {
+        for (var vek in catalog.enemies) {
+          if (!own(catalog.enemies, vek)) continue;
+          var enemyArtRec = catalog.enemies[vek];
+          if (!isObj(enemyArtRec)) continue;
+          var enemyRecLabel = 'enemy "' + vek + '"';
+          validateEnemyArtwork(catalogFile, enemyRecLabel, vek, enemyArtRec);
+          validateEnemyEffects(catalogFile, enemyRecLabel, vek, enemyArtRec);
+        }
+      }
+
       /* Optional enemy presentation records: shape, counts and speaker refs. */
       var heroSpeakerSet = {};
       if (Array.isArray(catalog.heroes)) {

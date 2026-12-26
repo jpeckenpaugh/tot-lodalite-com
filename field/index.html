@@ -37,8 +37,30 @@
     align-items: center;
     justify-content: center;
     gap: 12px;
-    padding: 8px;
+    padding: calc(34px + env(safe-area-inset-top)) 8px 8px;
     touch-action: none;
+  }
+  .gallery-link {
+    position: fixed;
+    top: calc(5px + env(safe-area-inset-top));
+    right: calc(10px + env(safe-area-inset-right));
+    z-index: 10;
+    padding: 4px 8px;
+    border: 1px solid #2a3348;
+    border-radius: 2px;
+    background: rgba(11, 13, 23, 0.85);
+    color: #7d8ba6;
+    font: 11px/1.2 ui-monospace, Menlo, Consolas, monospace;
+    letter-spacing: 0.4px;
+    text-decoration: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .gallery-link:hover,
+  .gallery-link:focus-visible {
+    color: #d7e0f0;
+    border-color: #56688a;
+    outline: none;
   }
   #game {
     display: block;
@@ -141,7 +163,7 @@
     .touch #stage {
       flex-direction: row;
       gap: 14px;
-      padding: 6px;
+      padding: calc(34px + env(safe-area-inset-top)) 6px 6px;
     }
     #touch-controls {
       width: auto;
@@ -180,9 +202,10 @@
       </div>
     </div>
   </main>
+  <a class="gallery-link" href="../gallery.html">Effects Gallery</a>
   <script src="props.js?v=6"></script>
   <script src="settlement.js"></script>
   <script src="world.js"></script>
-  <script src="loader.js?v=7"></script>
+  <script src="loader.js?v=8"></script>
 </body>
 </html>

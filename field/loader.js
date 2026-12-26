@@ -29,6 +29,11 @@
     'maps.js',
     'island.js',
     'foes.js',
+    'warden.js',
+    'tide.js',
+    'defeat.js',
+    'rig.js',
+    'scenes.js',
     'backdrops.js',
     'bossart.js',
     'battletalk.js',
@@ -36,7 +41,7 @@
     'validation.js',
     'campaign.js'
   ];
-  var ASSET_VERSION = '7';
+  var ASSET_VERSION = '8';
   var diagnostics = {
     campaign: null,
     manifestUrl: null,

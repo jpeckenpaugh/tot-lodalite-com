@@ -15,6 +15,9 @@
   var MAX_ROUNDS = 600;
   var MAX_ENEMIES = 5;
   var POISON_HERO = 4;
+  var HERO_FALL_DURATION = 1.2;
+  var HERO_REVIVE_DURATION = 2.0;
+  var FATAL_RECOIL = 0.14;
 
   var COL = {
     text: '#f4f0e2', gold: '#ffd35a', goldHi: '#fff2b0', muted: '#8ea6c8',
@@ -420,6 +423,36 @@
     var v = Number(enemyEffects(id).deathDuration);
     if (isFinite(v) && v > 0) return v;
     return fallback;
+  }
+  function resolveKillFx(id, kind, fallbackDuration) {
+    var k = (kind === null || kind === undefined || kind === '') ? 'default' : String(kind);
+    var effect = null;
+    var dur = enemyDeathDuration(id, fallbackDuration);
+    var P = root.Pacing;
+    if (P && typeof P.kill === 'function') {
+      try {
+        var res = P.kill(id, k);
+        if (res && typeof res === 'object') {
+          if (res.effect !== null && res.effect !== undefined && String(res.effect)) {
+            effect = String(res.effect);
+          }
+          var n = Number(res.duration);
+          if (isFinite(n) && n > 0) dur = n;
+        }
+      } catch (err) {
+        effect = null;
+      }
+    }
+    if (!effect) {
+      var fx = enemyEffects(id);
+      if (fx && fx.death) effect = String(fx.death);
+    }
+    return { effect: effect, duration: dur, kind: k };
+  }
+  function fatalRecoilFor(duration) {
+    var d = Number(duration);
+    if (!isFinite(d) || d <= 0) return 0;
+    return Math.min(FATAL_RECOIL, Math.max(0.04, d * 0.28));
   }
   function enemyHitDuration(id, fallback) {
     var v = Number(enemyEffects(id).hit);
@@ -1481,7 +1514,8 @@
       hits.push({
         targetSide: 'enemy', targetIndex: e.index, dmg: applied,
         weak: !!calc.weakTag, weakTag: calc.weakTag || null,
-        crit: !!opts.crit, resisted: !!calc.resisted, kill: !e.alive, miss: false
+        crit: !!opts.crit, resisted: !!calc.resisted, kill: !e.alive, miss: false,
+        kind: opts.kind || 'magic'
       });
     }
     var line1 = opts.line1 || (heroLabel(h) + ' casts ' + ability.name + '!');
@@ -1783,7 +1817,7 @@
       heroStrike(B, h, ptarget, events, {
         name: imp ? 'Improved Power Strike' : 'Power Strike',
         tags: ['physical'], mult: imp ? 1.9 : 1.55,
-        accuracy: imp ? 0.9 : 0.75, kind: 'slash',
+        accuracy: imp ? 0.9 : 0.75, kind: 'heavy',
         duration: 0.88, impactAt: 0.44
       });
       return;
@@ -1849,7 +1883,8 @@
         hitsV.push({
           targetSide: 'enemy', targetIndex: ve.index, dmg: appliedV,
           weak: !!calcV.weakTag, weakTag: calcV.weakTag || null,
-          crit: aimV.crit, kill: !ve.alive, miss: false
+          crit: aimV.crit, kill: !ve.alive, miss: false,
+          kind: 'arrows'
         });
       }
       pushEvent(B, events, ev('aoe', {
@@ -2134,6 +2169,7 @@
       hits.push({
         targetSide: 'hero', targetIndex: t.index, dmg: applied,
         kill: !t.alive, weak: false, crit: false, miss: false,
+        kind: 'tidal',
         interceptedFor: intercepted ? orig.index : null
       });
     }
@@ -2829,9 +2865,95 @@
     }
     return false;
   }
+  /* Hero fall/revive state lives on the UI for the whole battle so a fallen
+     hero stays visibly down until an item or spell revives them. */
+  function heroIsDown(v) {
+    return !v || !v.alive || v.hp <= 0;
+  }
+  function ensureHeroFx(d) {
+    if (!d) return [];
+    if (!Array.isArray(d.heroFx)) d.heroFx = [];
+    var hs = d.view && d.view.heroes ? d.view.heroes : [];
+    for (var i = 0; i < hs.length; i++) {
+      if (!d.heroFx[i]) {
+        var dead = heroIsDown(hs[i]);
+        d.heroFx[i] = {
+          index: i, state: dead ? 'down' : 'idle', t: 0, dur: 0,
+          startDraw: d.drawCount || 0
+        };
+      }
+    }
+    return d.heroFx;
+  }
+  function startHeroFall(d, index) {
+    var arr = ensureHeroFx(d);
+    arr[index] = {
+      index: index, state: 'fall', t: 0, dur: HERO_FALL_DURATION,
+      startDraw: d.inDraw ? Math.max(0, (d.drawCount || 1) - 1) : (d.drawCount || 0)
+    };
+  }
+  function startHeroRevive(d, index) {
+    var arr = ensureHeroFx(d);
+    arr[index] = {
+      index: index, state: 'revive', t: 0, dur: HERO_REVIVE_DURATION,
+      startDraw: d.inDraw ? Math.max(0, (d.drawCount || 1) - 1) : (d.drawCount || 0)
+    };
+  }
+  function syncHeroFxAfterEvent(d, prevDead) {
+    if (!d) return;
+    var arr = ensureHeroFx(d);
+    var hs = d.view && d.view.heroes ? d.view.heroes : [];
+    for (var i = 0; i < hs.length; i++) {
+      var v = hs[i];
+      if (!v) continue;
+      var wasDead = !!prevDead[i];
+      var nowDead = heroIsDown(v);
+      if (!wasDead && nowDead) startHeroFall(d, i);
+      else if (wasDead && !nowDead) startHeroRevive(d, i);
+      else if (!arr[i]) {
+        arr[i] = {
+          index: i, state: nowDead ? 'down' : 'idle', t: 0, dur: 0,
+          startDraw: d.drawCount || 0
+        };
+      }
+    }
+  }
+  function heroFxHoldActive(d) {
+    var arr = d && d.heroFx;
+    if (!arr) return false;
+    for (var i = 0; i < arr.length; i++) {
+      var rec = arr[i];
+      if (rec && (rec.state === 'fall' || rec.state === 'revive')) return true;
+    }
+    return false;
+  }
+  function heroFxHasDraw(d, rec) {
+    return !!rec && (d.drawCount || 0) > (rec.startDraw || 0);
+  }
+  function progressHeroFx(d, dt) {
+    var arr = ensureHeroFx(d);
+    var justDone = false;
+    for (var i = 0; i < arr.length; i++) {
+      var rec = arr[i];
+      if (!rec) continue;
+      if (rec.state === 'fall') {
+        rec.t = Math.min(HERO_FALL_DURATION, rec.t + dt);
+        if (rec.t >= HERO_FALL_DURATION) {
+          rec.state = 'down'; rec.t = 0; rec.dur = 0; justDone = true;
+        }
+      } else if (rec.state === 'revive') {
+        rec.t = Math.min(HERO_REVIVE_DURATION, rec.t + dt);
+        if (rec.t >= HERO_REVIVE_DURATION) {
+          rec.state = 'idle'; rec.t = 0; rec.dur = 0; justDone = true;
+        }
+      }
+    }
+    return justDone;
+  }
   function deathHoldActive(d) {
     return !!((d && d.bossDeath && !d.bossDeath.done) ||
-      (d && normalDeathActive(d)));
+      (d && normalDeathActive(d)) ||
+      (d && heroFxHoldActive(d)));
   }
   function progressEnemyDeaths(d, dt) {
     var list = normalDeaths(d);
@@ -2844,14 +2966,17 @@
     }
     return justDone;
   }
-  function recordNormalDeath(d, index, ve) {
+  function recordNormalDeath(d, index, ve, killKind) {
     if (!d || !ve) return;
     var list = normalDeaths(d);
     var prev = list[index];
     if (prev && prev.id === ve.id) return;
+    var kill = resolveKillFx(ve.id, killKind, 0.55);
     list[index] = {
       index: index, id: ve.id,
-      t: 0, dur: enemyDeathDuration(ve.id, 0.55),
+      t: 0, dur: kill.duration,
+      recoil: fatalRecoilFor(kill.duration),
+      effect: kill.effect, killKind: kill.kind,
       done: false, finalDrawn: false,
       startDraw: d.inDraw ? Math.max(0, (d.drawCount || 1) - 1) : (d.drawCount || 0)
     };
@@ -2919,18 +3044,22 @@
     return startDialogue(d, lines, 'beat');
   }
 
-  function onEnemyLethalUI(d, index) {
+  function onEnemyLethalUI(d, index, killKind) {
     if (!d || !d.view || !d.view.enemies) return;
     var ve = d.view.enemies[index];
     if (!ve) return;
     if (!isBossId(ve.id)) {
-      recordNormalDeath(d, index, ve);
+      recordNormalDeath(d, index, ve, killKind);
       return;
     }
     if (d.bossDeath && d.bossDeath.index === index && d.bossDeath.id === ve.id) return;
+    var kill = resolveKillFx(ve.id, killKind, BOSS_DEATH_HOLD);
     d.bossDeath = {
       index: index, id: ve.id,
-      t: 0, dur: enemyDeathDuration(ve.id, BOSS_DEATH_HOLD), done: false
+      t: 0, dur: kill.duration,
+      recoil: fatalRecoilFor(kill.duration),
+      effect: kill.effect, killKind: kill.kind,
+      done: false
     };
   }
 
@@ -3007,7 +3136,7 @@
       dialogue: null, beatsShown: {},
       wardenGuarded: false, tideSummoned: false, tideCharged: false,
       victoryShown: false, bossDeath: null, pendingResult: null,
-      enemyDeaths: [], drawCount: 0
+      enemyDeaths: [], heroFx: [], drawCount: 0
     };
     if (d.phase === 'result') {
       d.result = B.result || finalizeResult(B);
@@ -3020,6 +3149,7 @@
       var intro = introLinesForBattle(d);
       if (intro.length) startDialogue(d, intro, 'intro');
     }
+    ensureHeroFx(d);
     return d;
   }
 
@@ -3464,6 +3594,18 @@
       if (!drawnSinceDeath && k === 'a') progressEnemyDeaths(d, 0.12);
       return;
     }
+    if (heroFxHoldActive(d)) {
+      var heroFxList = ensureHeroFx(d);
+      var heroDrawn = false;
+      for (var hfi = 0; hfi < heroFxList.length; hfi++) {
+        var hrec = heroFxList[hfi];
+        if (hrec && (hrec.state === 'fall' || hrec.state === 'revive') && heroFxHasDraw(d, hrec)) {
+          heroDrawn = true;
+        }
+      }
+      if (!heroDrawn && k === 'a') progressHeroFx(d, 0.12);
+      return;
+    }
     if (d.phase === 'result') {
       if (k === 'a' || k === 'start') finishFight(d);
       return;
@@ -3689,6 +3831,15 @@
   }
 
   function applyEventImpactUI(d, ev) {
+    if (!d || !ev) return;
+    var prevDead = [];
+    var hs = d.view && d.view.heroes ? d.view.heroes : [];
+    for (var hi = 0; hi < hs.length; hi++) prevDead[hi] = heroIsDown(hs[hi]);
+    applyEventImpactUIInner(d, ev);
+    syncHeroFxAfterEvent(d, prevDead);
+  }
+
+  function applyEventImpactUIInner(d, ev) {
     if (!ev) return;
     var i, v, pos, hpos;
     if (ev.type === 'round') {
@@ -3712,7 +3863,7 @@
       var atkAlive = !!(tv && tv.alive);
       var atkBp = side === 'enemy' ? bossPoint(d, idx) : null;
       applyViewDamage(d, side, idx, ev.dmg);
-      if (side === 'enemy' && atkAlive && tv && !tv.alive) onEnemyLethalUI(d, idx);
+      if (side === 'enemy' && atkAlive && tv && !tv.alive) onEnemyLethalUI(d, idx, ev.kind || 'default');
       if (ev.applyStatus && tv && tv.alive) tv[ev.applyStatus] = ev.statusTurns || 3;
       var fx = atkBp ? atkBp.x : pos.x + (side === 'enemy' ? 3 : -3);
       var fY = atkBp ? atkBp.top : pos.y - 28;
@@ -3750,7 +3901,7 @@
         var aoeAlive = !!(tv && tv.alive);
         var aoeBp = hs === 'enemy' ? bossPoint(d, hIdx) : null;
         applyViewDamage(d, hs, hIdx, ht.dmg);
-        if (hs === 'enemy' && aoeAlive && tv && !tv.alive) onEnemyLethalUI(d, hIdx);
+        if (hs === 'enemy' && aoeAlive && tv && !tv.alive) onEnemyLethalUI(d, hIdx, ht.kind || ev.kind || 'default');
         if (ht.applyStatus && tv && tv.alive) tv[ht.applyStatus] = 3;
         addFloater(d, '-' + ht.dmg + (ht.crit ? '!' : ''), aoeBp ? aoeBp.x : pos.x + (hs === 'enemy' ? 3 : -3), aoeBp ? aoeBp.top : pos.y - 28,
           (ht.weak || ht.crit) ? COL.gold : (hs === 'enemy' ? COL.red : COL.orange), 0.95, !!(ht.weak || ht.crit));
@@ -3967,6 +4118,7 @@
   function updateUI(d, dt) {
     var i;
     if (dt < 0) dt = 0;
+    var heroJustDone = progressHeroFx(d, dt);
     if (d.dialogue) {
       var dl = d.dialogue;
       dl.t += dt;
@@ -3974,6 +4126,7 @@
       if (line && dl.t >= dialogueLineLimit(line)) advanceDialogue(d);
       return;
     }
+    if (heroJustDone) return;
     var normalJustDone = progressEnemyDeaths(d, dt);
     for (i = d.floaters.length - 1; i >= 0; i--) {
       var f = d.floaters[i];
@@ -3997,9 +4150,10 @@
     }
     if (d.autoNotice > 0) d.autoNotice = Math.max(0, d.autoNotice - dt);
     if (d.bossDeath && !d.bossDeath.done) {
-      d.bossDeath.t = Math.min(d.bossDeath.dur, d.bossDeath.t + dt);
-      if (d.bossDeath.t >= d.bossDeath.dur) {
-        d.bossDeath.done = true;
+      var bd = d.bossDeath;
+      bd.t = Math.min(bd.dur, bd.t + dt);
+      if (bd.t >= bd.dur) {
+        bd.done = true;
         if (d.event && d.event.applied) d.event.elapsed = d.event.duration;
         maybeStartVictoryDialogue(d);
       }
@@ -4008,6 +4162,7 @@
     /* Keep the final frame of a normal defeat visible once, then advance. */
     if (normalJustDone) return;
     if (normalDeathActive(d)) return;
+    if (heroFxHoldActive(d)) return;
     if (d.dialogue) return;
     if (d.phase === 'result') {
       d.resultT += dt;
@@ -4270,16 +4425,21 @@
     var hpRatio = ve.maxHp > 0 ? clamp(ve.hp / ve.maxHp, 0, 1) : 0;
     var form = boss ? bossFormFor(d, index, ve) : 1;
     var death = null;
+    var nrec = null;
+    var bdRec = null;
     if (boss) {
       if (d.bossDeath && d.bossDeath.index === index && d.bossDeath.id === id) {
-        death = clamp(d.bossDeath.t / Math.max(0.0001, d.bossDeath.dur), 0, 1);
+        bdRec = d.bossDeath;
+        if (bdRec.t < (bdRec.recoil || 0)) death = null;
+        else death = clamp((bdRec.t - (bdRec.recoil || 0)) / Math.max(0.0001, bdRec.dur - (bdRec.recoil || 0)), 0, 1);
       } else if (!ve.alive) {
         death = 1;
       }
     } else if (!ve.alive) {
-      var nrec = normalDeaths(d)[index];
+      nrec = normalDeaths(d)[index];
       if (nrec && nrec.id === id) {
-        death = clamp(nrec.t / Math.max(0.0001, nrec.dur), 0, 1);
+        if (nrec.t < (nrec.recoil || 0)) death = null;
+        else death = clamp((nrec.t - (nrec.recoil || 0)) / Math.max(0.0001, nrec.dur - (nrec.recoil || 0)), 0, 1);
       } else {
         death = 1;
       }
@@ -4288,6 +4448,8 @@
     if (death !== null && pose === 'down') pose = 'idle';
     var eff = enemyEffects(id);
     var override = eff && eff.death ? String(eff.death) : null;
+    if (bdRec && bdRec.effect) override = bdRec.effect;
+    else if (nrec && nrec.id === id && nrec.effect) override = nrec.effect;
     var SR = root.SpriteRig;
     var rigDrawn = false;
     if (boss) {
@@ -4296,7 +4458,7 @@
       if (BA && typeof BA.draw === 'function') {
         var handled = false;
         try {
-          handled = BA.draw(ctx, id, x, y, pose, t, enemyPresentation(id), form, death, hpRatio) === true;
+          handled = BA.draw(ctx, id, x, y, pose, t, enemyPresentation(id), form, death, hpRatio, override) === true;
         } catch (err) {
           handled = false;
         }
@@ -4351,21 +4513,39 @@
     var boss = side === 'enemy' && isBossId(v.id);
     if (!v.alive) {
       if (boss) {
+        var bdRec = d.bossDeath && d.bossDeath.index === index && d.bossDeath.id === v.id
+          ? d.bossDeath : null;
         out.pose = 'idle';
         out.visible = true;
-        out.x = base.x;
         out.y = base.y;
+        out.x = base.x;
+        if (bdRec && bdRec.t < (bdRec.recoil || 0)) {
+          var brp = clamp(bdRec.t / Math.max(0.0001, bdRec.recoil || 1), 0, 1);
+          out.pose = 'hit';
+          out.x = base.x - Math.round(2 * Math.sin(Math.PI * brp));
+        }
         return out;
       }
       if (side === 'enemy') {
         var recD = normalDeaths(d)[index];
+        var recMatch = recD && recD.id === v.id ? recD : null;
         var hasRigD = !!(root.SpriteRig && typeof root.SpriteRig.draw === 'function');
+        if (recMatch && recMatch.t < (recMatch.recoil || 0)) {
+          var rrp = clamp(recMatch.t / Math.max(0.0001, recMatch.recoil || 1), 0, 1);
+          out.pose = 'hit';
+          out.x = base.x - Math.round(2 * Math.sin(Math.PI * rrp));
+          out.visible = true;
+          return out;
+        }
         out.pose = hasRigD ? ((recD && recD.t < 0.10) ? 'hit' : 'idle') : 'down';
         out.visible = !!(recD || v.dissolve > 0 || hasRigD);
         return out;
       }
+      /* Fallen heroes remain on the field in a down pose until revived. */
       out.pose = 'down';
-      if (!(v.dissolve > 0)) out.visible = false;
+      out.visible = true;
+      out.x = base.x;
+      out.y = base.y;
       return out;
     }
     if (side === 'enemy' && v.id === 'bat' && !rigActive) {
@@ -5074,6 +5254,40 @@
     return false;
   }
 
+  function drawHeroArt(ctx, d, vh, index, hst, t) {
+    var x = Math.round(hst.x);
+    var y = Math.round(hst.y);
+    var fx = ensureHeroFx(d)[index];
+    var down = heroIsDown(vh);
+    var state = fx && fx.state ? fx.state : (down ? 'down' : 'idle');
+    if (down && state === 'idle') state = 'down';
+    if (!down && state === 'down') state = 'revive';
+    var elapsed;
+    if (state === 'idle') elapsed = t;
+    else if (state === 'down') elapsed = 0;
+    else elapsed = fx ? fx.t : 0;
+    var PFX = root.PartyFX;
+    var pose = hst.pose;
+    if (state === 'fall' || state === 'down' || state === 'revive') pose = 'down';
+    else if (down) pose = 'down';
+    else if (pose === 'down') pose = 'idle';
+    var skipPartyIdle = state === 'idle' && pose && pose !== 'idle';
+    if (!skipPartyIdle && PFX && typeof PFX.draw === 'function') {
+      var handled = false;
+      try {
+        handled = PFX.draw(ctx, vh.id, x, y, state, elapsed) !== false;
+      } catch (err) {
+        handled = false;
+      }
+      if (handled) return;
+    }
+    if (root.Sanctuary && typeof root.Sanctuary.actor === 'function') {
+      root.Sanctuary.actor(ctx, vh.id, x, y, pose);
+    } else {
+      drawFallbackHero(ctx, vh.id, x, y, pose);
+    }
+  }
+
   function drawFight(ctx, t) {
     var d = fight;
     if (!ctx || !d) return;
@@ -5083,7 +5297,7 @@
     if (d.lastT === null || d.lastT === undefined) dt = 0;
     else if (t > d.lastT) dt = t - d.lastT;
     d.lastT = t;
-    if (dt > 4) dt = 4;
+    if (dt > 0.1) dt = 0.1;
     d.clock = t;
     d.drawCount = (d.drawCount || 0) + 1;
     d.inDraw = true;
@@ -5139,11 +5353,7 @@
       if (!vh) continue;
       var hst = actorRenderState(d, 'hero', i, t);
       if (!hst.visible) continue;
-      if (root.Sanctuary && typeof root.Sanctuary.actor === 'function') {
-        root.Sanctuary.actor(ctx, vh.id, Math.round(hst.x), Math.round(hst.y), hst.pose);
-      } else {
-        drawFallbackHero(ctx, vh.id, Math.round(hst.x), Math.round(hst.y), hst.pose);
-      }
+      drawHeroArt(ctx, d, vh, i, hst, t);
     }
 
     drawWorldEffects(ctx, d, t);

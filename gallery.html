@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#070c16">
 <title>Sprite &amp; Effects Lab · Tower of Tides</title>
-<link rel="stylesheet" href="gallery.css">
+<link rel="stylesheet" href="gallery.css?v=9">
 </head>
 <body>
 <a class="skip-link" href="#lab">Skip to the effects lab</a>
@@ -19,7 +19,7 @@
         <h1>Sprite <span class="amp">&amp;</span> Effects Lab</h1>
       </div>
     </div>
-    <p class="mast-note">Native pixel art, defeat choreography and scene cuts from the shared renderers.</p>
+    <p class="mast-note">Native pixel art, defeat choreography and scene cuts from Tower of Tides.</p>
   </header>
 
   <main id="lab" class="shell" data-tab="creature">
@@ -32,15 +32,27 @@
         <span class="tab-no">02</span>
         <span class="tab-copy"><strong>Scene cuts</strong><small>9 transitions · real 256×240 scenes</small></span>
       </button>
+      <button type="button" class="tab" id="tab-party" role="tab" aria-controls="panel-party" aria-selected="false" tabindex="-1" data-tab="party">
+        <span class="tab-no">03</span>
+        <span class="tab-copy"><strong>Party lab</strong><small>4 heroes · fall, down, revive</small></span>
+      </button>
+      <button type="button" class="tab" id="tab-combat" role="tab" aria-controls="panel-combat" aria-selected="false" tabindex="-1" data-tab="combat">
+        <span class="tab-no">04</span>
+        <span class="tab-copy"><strong>Combat effects</strong><small>16 foes · selectable killing blows</small></span>
+      </button>
+      <button type="button" class="tab" id="tab-cutscenes" role="tab" aria-controls="panel-cutscenes" aria-selected="false" tabindex="-1" data-tab="cutscenes">
+        <span class="tab-no">05</span>
+        <span class="tab-copy"><strong>Cutscenes</strong><small>3 full-frame cuts · 256×240</small></span>
+      </button>
     </div>
 
     <div id="boot-state" class="boot-state" role="status">
       <span class="boot-dot" aria-hidden="true"></span>
-      <span>Loading catalog…</span>
+      <span>Loading gallery…</span>
     </div>
 
     <div id="boot-error" class="boot-error" role="alert" hidden>
-      <p class="eyebrow">Catalog unavailable</p>
+      <p class="eyebrow">Gallery unavailable</p>
       <p id="boot-error-msg" class="boot-error-msg"></p>
       <button type="button" id="boot-retry" class="btn btn-primary">Retry</button>
     </div>
@@ -132,7 +144,7 @@
               <div class="control-group">
                 <div class="group-head">
                   <span class="group-label" id="effect-label">Defeat effect</span>
-                  <span class="group-note" id="fx-default-note">Catalog · mechanical</span>
+                  <span class="group-note" id="fx-default-note">Default · Mechanical</span>
                 </div>
                 <div id="fx-grid" class="fx-grid" role="group" aria-labelledby="effect-label"></div>
               </div>
@@ -232,8 +244,8 @@
 
               <div class="control-group">
                 <div class="group-head">
-                  <span class="group-label">Catalog bindings</span>
-                  <span class="group-note">catalog.transitions</span>
+                  <span class="group-label">Scene links</span>
+                  <span class="group-note">Where this cut appears</span>
                 </div>
                 <div id="scene-bindings" class="binding-list"></div>
               </div>
@@ -241,10 +253,275 @@
               <div class="control-group">
                 <div class="group-head">
                   <span class="group-label">Scene pair</span>
-                  <span class="group-note">BattleScene.draw</span>
+                  <span class="group-note">Both scenes</span>
                 </div>
                 <div id="scene-route" class="route-row"></div>
                 <p class="field-note" id="scene-desc">Mosaic cells resolve from a focal point for boss gates and regional jumps.</p>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         Party lab
+         ============================================================ -->
+    <section class="tabpanel" id="panel-party" role="tabpanel" aria-labelledby="tab-party" tabindex="0" hidden>
+      <div class="lab-layout">
+        <aside class="panel roster" aria-label="Party roster">
+          <div class="panel-head">
+            <h2 class="panel-title">Party roster</h2>
+            <span class="count-pill" id="party-count">4</span>
+          </div>
+          <div id="party-grid" class="party-grid" role="group" aria-label="Select a party hero"></div>
+          <p class="panel-foot">Every hero shares the fall, down and revive choreography.</p>
+        </aside>
+
+        <div class="workspace">
+          <header class="panel work-head">
+            <div class="work-title">
+              <p class="eyebrow" id="party-kicker">Party 01 / 04 · Hero</p>
+              <h2 id="party-name">Aldric</h2>
+            </div>
+            <dl class="work-meta work-meta-party">
+              <div class="spec-chip"><dt>State</dt><dd id="party-spec-state">Idle</dd></div>
+              <div class="spec-chip"><dt>Duration</dt><dd id="party-spec-duration">2.40 s</dd></div>
+              <div class="spec-chip"><dt>Backdrop</dt><dd id="party-spec-map">Shrine</dd></div>
+            </dl>
+          </header>
+
+          <div class="work-grid">
+            <section class="panel preview-panel" aria-label="Party preview">
+              <div class="preview-bar">
+                <span class="preview-label"><span class="live-dot" aria-hidden="true"></span> Party choreography</span>
+                <span class="preview-chip" id="party-chip">Idle · Shrine</span>
+              </div>
+              <div class="screen-well">
+                <div class="screen-frame">
+                  <canvas id="party-canvas" width="256" height="240" role="img" aria-label="Party sprite choreography preview"></canvas>
+                </div>
+              </div>
+              <div class="readout-strip readout-strip-3" aria-live="off">
+                <span class="readout"><em>Hero</em><b id="ro-party-hero">Aldric</b></span>
+                <span class="readout"><em>State</em><b id="ro-party-state">Idle</b></span>
+                <span class="readout"><em>Time</em><b id="ro-party-time">0.00 s</b></span>
+              </div>
+            </section>
+
+            <section class="panel control-panel" aria-label="Party controls">
+              <div class="control-group">
+                <div class="group-head">
+                  <span class="group-label" id="party-state-label">Choreography</span>
+                  <span class="group-note">Fall, down and revive</span>
+                </div>
+                <div class="seg seg-4" role="group" aria-labelledby="party-state-label">
+                  <button type="button" data-party-state="idle" aria-pressed="true">Idle</button>
+                  <button type="button" data-party-state="fall" aria-pressed="false">Fall</button>
+                  <button type="button" data-party-state="down" aria-pressed="false">Down</button>
+                  <button type="button" data-party-state="revive" aria-pressed="false">Revive</button>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <div class="group-head">
+                  <span class="group-label" id="party-map-label">Backdrop</span>
+                  <span class="group-note">Shrine and island maps</span>
+                </div>
+                <div class="seg" role="group" aria-labelledby="party-map-label">
+                  <button type="button" data-party-map="shrine" aria-pressed="true">Shrine</button>
+                  <button type="button" data-party-map="island" aria-pressed="false">Island</button>
+                </div>
+              </div>
+
+              <div class="control-group timeline">
+                <div class="group-head">
+                  <span class="group-label" id="party-timeline-label">Party timeline</span>
+                  <span class="timeline-time" id="party-time">0.00 / 1.20 s</span>
+                </div>
+                <input id="party-scrub" class="range range-thin" type="range" min="0" max="1000" step="1" value="0" aria-labelledby="party-timeline-label">
+                <div class="transport">
+                  <button type="button" id="party-play" class="btn btn-primary" aria-label="Play party sequence">
+                    <span class="btn-icon" id="party-play-icon" aria-hidden="true"></span><span id="party-play-label">Play</span>
+                  </button>
+                  <button type="button" id="party-replay" class="btn btn-ghost" aria-label="Replay party sequence from start">
+                    <span class="btn-icon" aria-hidden="true">↺</span><span>Replay</span>
+                  </button>
+                  <div class="speed" role="group" aria-label="Party playback speed">
+                    <button type="button" data-speed="0.5" aria-pressed="false" aria-label="Half speed">.5×</button>
+                    <button type="button" data-speed="1" aria-pressed="true" aria-label="Normal speed">1×</button>
+                    <button type="button" data-speed="2" aria-pressed="false" aria-label="Double speed">2×</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         Combat effects
+         ============================================================ -->
+    <section class="tabpanel" id="panel-combat" role="tabpanel" aria-labelledby="tab-combat" tabindex="0" hidden>
+      <div class="lab-layout">
+        <aside class="panel roster" aria-label="Combat roster">
+          <div class="panel-head">
+            <h2 class="panel-title">Enemy roster</h2>
+            <span class="count-pill" id="combat-count">16</span>
+          </div>
+          <div id="combat-enemy-grid" class="sprite-grid" role="group" aria-label="Select an enemy"></div>
+          <p class="panel-foot">Every enemy has a signature killing blow and defeat effect.</p>
+        </aside>
+
+        <div class="workspace">
+          <header class="panel work-head">
+            <div class="work-title">
+              <p class="eyebrow" id="combat-kicker">Specimen 01 / 16 · Combat</p>
+              <h2 id="combat-name">Slime</h2>
+            </div>
+            <dl class="work-meta work-meta-combat">
+              <div class="spec-chip"><dt>Killing blow</dt><dd id="combat-spec-blow">Default</dd></div>
+              <div class="spec-chip"><dt>Effect</dt><dd id="combat-spec-effect">Liquid</dd></div>
+              <div class="spec-chip"><dt>Duration</dt><dd id="combat-spec-duration">0.50 s</dd></div>
+            </dl>
+          </header>
+
+          <div class="work-grid">
+            <section class="panel preview-panel" aria-label="Combat effect preview">
+              <div class="preview-bar">
+                <span class="preview-label"><span class="live-dot" aria-hidden="true"></span> Killing blow preview</span>
+                <span class="preview-chip" id="combat-chip">Default · Liquid</span>
+              </div>
+              <div class="screen-well">
+                <div class="screen-frame">
+                  <canvas id="combat-canvas" width="256" height="240" role="img" aria-label="Enemy killing blow preview"></canvas>
+                </div>
+              </div>
+              <div class="readout-strip" aria-live="off">
+                <span class="readout"><em>Enemy</em><b id="ro-combat-enemy">Slime</b></span>
+                <span class="readout"><em>Blow</em><b id="ro-combat-blow">Default</b></span>
+                <span class="readout"><em>Effect</em><b id="ro-combat-effect">Liquid</b></span>
+                <span class="readout"><em>Duration</em><b id="ro-combat-duration">0.50 s</b></span>
+              </div>
+            </section>
+
+            <section class="panel control-panel" aria-label="Combat effect controls">
+              <div class="control-group">
+                <div class="group-head">
+                  <span class="group-label" id="combat-kill-label">Killing blow</span>
+                  <span class="group-note" id="combat-resolved-note">Default blow</span>
+                </div>
+                <div id="combat-kill-grid" class="fx-grid kill-grid" role="group" aria-labelledby="combat-kill-label"></div>
+              </div>
+
+              <div class="control-group timeline">
+                <div class="group-head">
+                  <span class="group-label" id="combat-timeline-label">Effect timeline</span>
+                  <span class="timeline-time" id="combat-time">0.00 / 0.50 s</span>
+                </div>
+                <input id="combat-scrub" class="range range-thin" type="range" min="0" max="1000" step="1" value="0" aria-labelledby="combat-timeline-label">
+                <div class="transport">
+                  <button type="button" id="combat-play" class="btn btn-primary" aria-label="Play combat effect">
+                    <span class="btn-icon" id="combat-play-icon" aria-hidden="true"></span><span id="combat-play-label">Play</span>
+                  </button>
+                  <button type="button" id="combat-replay" class="btn btn-ghost" aria-label="Replay combat effect from start">
+                    <span class="btn-icon" aria-hidden="true">↺</span><span>Replay</span>
+                  </button>
+                  <div class="speed" role="group" aria-label="Combat effect playback speed">
+                    <button type="button" data-speed="0.5" aria-pressed="false" aria-label="Half speed">.5×</button>
+                    <button type="button" data-speed="1" aria-pressed="true" aria-label="Normal speed">1×</button>
+                    <button type="button" data-speed="2" aria-pressed="false" aria-label="Double speed">2×</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <div class="group-head">
+                  <span class="group-label">Resolution</span>
+                  <span class="group-note">Chosen blow and effect</span>
+                </div>
+                <p class="field-note studio-note" id="combat-desc">Select a killing blow to preview its defeat effect and full duration.</p>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         Cutscenes
+         ============================================================ -->
+    <section class="tabpanel" id="panel-cutscenes" role="tabpanel" aria-labelledby="tab-cutscenes" tabindex="0" hidden>
+      <div class="lab-layout">
+        <aside class="panel cut-library" aria-label="Cutscene library">
+          <div class="panel-head">
+            <h2 class="panel-title">Cutscene library</h2>
+            <span class="count-pill">3</span>
+          </div>
+          <div id="cutscene-list" class="cut-list" role="radiogroup" aria-label="Select a cutscene"></div>
+          <p class="panel-foot">Three full-frame story scenes, each 256×240.</p>
+        </aside>
+
+        <div class="workspace">
+          <header class="panel work-head">
+            <div class="work-title">
+              <p class="eyebrow" id="cutscene-kicker">Cut 01 / 03 · Cutscene</p>
+              <h2 id="cutscene-name">Bridge</h2>
+            </div>
+            <dl class="work-meta work-meta-cutscene">
+              <div class="spec-chip"><dt>Scene</dt><dd id="cutscene-spec-id">Bridge</dd></div>
+              <div class="spec-chip"><dt>Duration</dt><dd id="cutscene-spec-duration">3.00 s</dd></div>
+              <div class="spec-chip"><dt>Frame</dt><dd id="cutscene-spec-frame">256×240</dd></div>
+            </dl>
+          </header>
+
+          <div class="work-grid">
+            <section class="panel preview-panel" aria-label="Cutscene preview">
+              <div class="preview-bar">
+                <span class="preview-label"><span class="live-dot" aria-hidden="true"></span> Full-frame cutscene</span>
+                <span class="preview-chip" id="cutscene-chip">Bridge · 256×240</span>
+              </div>
+              <div class="screen-well">
+                <div class="screen-frame">
+                  <canvas id="cutscene-canvas" width="256" height="240" role="img" aria-label="Full-frame cutscene preview"></canvas>
+                </div>
+              </div>
+              <div class="readout-strip readout-strip-3" aria-live="off">
+                <span class="readout"><em>Cut</em><b id="ro-cutscene-id">01 / 03</b></span>
+                <span class="readout"><em>Scene</em><b id="ro-cutscene-name">Bridge</b></span>
+                <span class="readout"><em>Elapsed</em><b id="ro-cutscene-time">0.00 s</b></span>
+              </div>
+            </section>
+
+            <section class="panel control-panel" aria-label="Cutscene controls">
+              <div class="control-group timeline">
+                <div class="group-head">
+                  <span class="group-label" id="cutscene-timeline-label">Cutscene timeline</span>
+                  <span class="timeline-time" id="cutscene-time">0.00 / 3.00 s</span>
+                </div>
+                <input id="cutscene-scrub" class="range range-thin" type="range" min="0" max="1000" step="1" value="0" aria-labelledby="cutscene-timeline-label">
+                <div class="transport">
+                  <button type="button" id="cutscene-play" class="btn btn-primary" aria-label="Play cutscene">
+                    <span class="btn-icon" id="cutscene-play-icon" aria-hidden="true"></span><span id="cutscene-play-label">Play</span>
+                  </button>
+                  <button type="button" id="cutscene-replay" class="btn btn-ghost" aria-label="Replay cutscene from start">
+                    <span class="btn-icon" aria-hidden="true">↺</span><span>Replay</span>
+                  </button>
+                  <div class="speed" role="group" aria-label="Cutscene playback speed">
+                    <button type="button" data-speed="0.5" aria-pressed="false" aria-label="Half speed">.5×</button>
+                    <button type="button" data-speed="1" aria-pressed="true" aria-label="Normal speed">1×</button>
+                    <button type="button" data-speed="2" aria-pressed="false" aria-label="Double speed">2×</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <div class="group-head">
+                  <span class="group-label">Scene notes</span>
+                  <span class="group-note">Full-frame scenes</span>
+                </div>
+                <p class="field-note studio-note" id="cutscene-desc">Three full-frame moments from the journey.</p>
               </div>
             </section>
           </div>
@@ -255,22 +532,31 @@
 
   <footer class="page-foot">
     <span>Tower of Tides · Field studio</span>
-    <span>Catalog-driven · no saves · 256×240 native</span>
+    <span>Every battle moment · no saves · 256×240 native</span>
   </footer>
 </div>
 
 <div id="live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
 <!-- Shared renderers, loaded manually. No campaign loader, no player state. -->
-<script src="field/duel.js"></script>
-<script src="field/foes.js"></script>
-<script src="field/backdrops.js"></script>
-<script src="field/warden.js"></script>
-<script src="field/tide.js"></script>
-<script src="field/defeat.js"></script>
-<script src="field/rig.js"></script>
-<script src="field/scenes.js"></script>
-<script src="field/bossart.js"></script>
-<script src="field/gallery.js"></script>
+<script src="field/atlas.js?v=9"></script>
+<script src="field/props.js?v=9"></script>
+<script src="field/settlement.js?v=9"></script>
+<script src="field/ui.js?v=9"></script>
+<script src="field/duel.js?v=9"></script>
+<script src="field/foes.js?v=9"></script>
+<script src="field/backdrops.js?v=9"></script>
+<script src="field/warden.js?v=9"></script>
+<script src="field/tide.js?v=9"></script>
+<script src="field/defeat.js?v=9"></script>
+<script src="field/rig.js?v=9"></script>
+<script src="field/scenes.js?v=9"></script>
+<script src="field/bossart.js?v=9"></script>
+<script src="field/island.js?v=9"></script>
+<script src="field/pacing.js?v=9"></script>
+<script src="field/partyfx.js?v=9"></script>
+<script src="field/cutscenes.js?v=9"></script>
+<script src="field/studio.js?v=9"></script>
+<script src="field/gallery.js?v=9"></script>
 </body>
 </html>

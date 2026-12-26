@@ -554,7 +554,7 @@ const catExpected = [
   'enemy "warden" effects.death',
   'unknown death effect "explode"',
   'enemy "warden" effects.deathDuration',
-  'must be 2.25 for "warden"',
+  'must be 4.5 for "warden"',
   'enemy "warden" effects.entrance',
   'unknown entrance transition "teleport"',
   'enemy "warden" effects.hit',
@@ -562,6 +562,8 @@ const catExpected = [
   'unknown field "trail"',
   'enemy "slime" effects.death',
   'must be "liquid" for "slime"',
+  'enemy "slime" effects.deathDuration',
+  'must be 1.5 seconds for "ash" death effect',
   'enemy "slime" effects.entrance',
   'must be "blinds" for "slime"'
 ];

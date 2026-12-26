@@ -51,18 +51,27 @@
   };
 
   var CUTS = [
-    { kind: 'tile', label: 'Tile', example: 'Victory return', desc: 'Square tiles flip over to reveal the next scene after a victory.', from: 'f5', to: 'wild', origin: null, duration: 0.62 },
-    { kind: 'mosaic', label: 'Mosaic', example: 'Boss gate · Region', desc: 'Mosaic cells resolve from a focal point for boss gates and region changes.', from: 'f1', to: 'f3', origin: { x: 128, y: 112 }, duration: 0.90 },
-    { kind: 'radial', label: 'Radial', example: 'Random encounter', desc: 'A circular sweep expands from the encounter point.', from: 'f1', to: 'f4', origin: { x: 128, y: 116 }, duration: 0.66 },
-    { kind: 'blinds', label: 'Blinds', example: 'Escape · Fixed fight', desc: 'Pixel blinds snap shut for fixed fights and escape routes.', from: 'f2', to: 'f5', origin: null, duration: 0.76 },
-    { kind: 'checker', label: 'Checker', example: 'Local exit', desc: 'A checkerboard handoff between local spaces.', from: 'wild', to: 'f2', origin: null, duration: 0.66 },
-    { kind: 'spiral', label: 'Spiral', example: 'Magic', desc: 'A spiral twist turns the frame over for magic cuts.', from: 'f4', to: 'f5', origin: { x: 128, y: 116 }, duration: 0.96 },
-    { kind: 'palette', label: 'Palette', example: 'Defeat fade', desc: 'The old scene drops through the palette before the next arrives.', from: 'f3', to: 'f2', origin: null, duration: 0.86 },
-    { kind: 'iris', label: 'Iris', example: 'Building entrance', desc: 'An iris opens from the doorway onto the interior.', from: 'wild', to: 'f5', origin: { x: 128, y: 120 }, duration: 0.80 },
-    { kind: 'wipe', label: 'Wipe', example: 'Stairs', desc: 'A hard diagonal wipe carries the camera between floors.', from: 'f2', to: 'f4', origin: null, duration: 0.70 }
+    { kind: 'tile', key: 'victory', label: 'Tile', example: 'Victory return', desc: 'Square tiles flip over to reveal the next scene after a victory.', from: 'f5', to: 'wild', origin: null, duration: 1.1 },
+    { kind: 'mosaic', key: 'boss', label: 'Mosaic', example: 'Boss gate · Region', desc: 'Mosaic cells resolve from a focal point for boss gates and region changes.', from: 'f1', to: 'f3', origin: { x: 128, y: 112 }, duration: 2.2 },
+    { kind: 'radial', key: 'random', label: 'Radial', example: 'Random encounter', desc: 'A circular sweep expands from the encounter point.', from: 'f1', to: 'f4', origin: { x: 128, y: 116 }, duration: 1.1 },
+    { kind: 'blinds', key: 'fixed', label: 'Blinds', example: 'Escape · Fixed fight', desc: 'Pixel blinds snap shut for fixed fights and escape routes.', from: 'f2', to: 'f5', origin: null, duration: 1.3 },
+    { kind: 'checker', key: 'local', label: 'Checker', example: 'Local exit', desc: 'A checkerboard handoff between local spaces.', from: 'wild', to: 'f2', origin: null, duration: 0.8 },
+    { kind: 'spiral', key: 'magic', label: 'Spiral', example: 'Magic', desc: 'A spiral twist turns the frame over for magic cuts.', from: 'f4', to: 'f5', origin: { x: 128, y: 116 }, duration: 1.8 },
+    { kind: 'palette', key: 'defeat', label: 'Palette', example: 'Defeat fade', desc: 'The old scene drops through the palette before the next arrives.', from: 'f3', to: 'f2', origin: null, duration: 2.5 },
+    { kind: 'iris', key: 'building', label: 'Iris', example: 'Building entrance', desc: 'An iris opens from the doorway onto the interior.', from: 'wild', to: 'f5', origin: { x: 128, y: 120 }, duration: 0.8 },
+    { kind: 'wipe', key: 'stairs', label: 'Wipe', example: 'Stairs', desc: 'A hard diagonal wipe carries the camera between floors.', from: 'f2', to: 'f4', origin: null, duration: 0.9 }
   ];
   var CUT_BY_KIND = {};
   CUTS.forEach(function (cut) { CUT_BY_KIND[cut.kind] = cut; });
+  var FALLBACK_CUT_TIME = {
+    random: 1.1, fixed: 1.3, boss: 2.2, victory: 1.1, escape: 0.9, defeat: 2.5,
+    building: 0.8, stairs: 0.9, region: 1.2, magic: 1.8, local: 0.8
+  };
+  var TAB_ORDER = ['creature', 'scene', 'party', 'combat', 'cutscenes'];
+  var MAP_FILES = {
+    shrine: 'content/driftwood/shrine.json',
+    island: 'content/driftwood/island.json'
+  };
 
   var ICON_PLAY = '<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M2 1l7 4-7 4z" fill="currentColor"/></svg>';
   var ICON_PAUSE = '<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M2 1h2v8H2zM6 1h2v8H6z" fill="currentColor"/></svg>';
@@ -85,7 +94,7 @@
       p: 0, playing: false, speed: 1, t: 0.25, dirty: true
     },
     scene: {
-      kind: 'mosaic', cut: null, duration: 0.9,
+      kind: 'mosaic', route: 'boss', cut: null, duration: 2.2,
       p: 0, playing: false, speed: 1, dirty: true
     }
   };
@@ -177,6 +186,22 @@
 
   function mapName(map) { return SCENE_FULL[map] || String(map || ''); }
   function mapShort(map) { return SCENE_SHORT[map] || String(map || ''); }
+
+  function paceCut(key) {
+    var P = window.Pacing;
+    if (P && isFn(P.cut)) {
+      try {
+        var n = Number(P.cut(key));
+        if (isFinite(n) && n > 0) return n;
+      } catch (err) { /* fall through */ }
+    }
+    return FALLBACK_CUT_TIME[key] || 1.0;
+  }
+
+  function cutRouteKey(kind) {
+    var cut = CUT_BY_KIND[kind];
+    return cut ? cut.key : 'random';
+  }
 
   /* ------------------------------------------------------------------ *
    * Rendering bridge (shared renderers, with graceful fallbacks)
@@ -954,8 +979,8 @@
     setText(dom.specRoute, cut.from.toUpperCase() + ' → ' + cut.to.toUpperCase());
     dom.specRoute.title = mapName(cut.from) + ' to ' + mapName(cut.to);
     setText(dom.specOrigin, cut.origin ? cut.origin.x + ',' + cut.origin.y : 'center');
-    setText(dom.specDuration, cut.duration.toFixed(2) + ' s');
-    setText(dom.sceneExample, cut.example);
+    setText(dom.specDuration, s.duration.toFixed(2) + ' s');
+    setText(dom.sceneExample, cut.example + ' · ' + s.route);
     setText(dom.roFrom, mapName(cut.from));
     setText(dom.roTo, mapName(cut.to));
     setText(dom.roOrigin, cut.origin ? cut.origin.x + ', ' + cut.origin.y : 'Center');
@@ -976,8 +1001,14 @@
       dom.sceneBindings.appendChild(empty);
     } else {
       contexts.forEach(function (key) {
-        var chip = document.createElement('span');
+        var chip = document.createElement('button');
+        chip.type = 'button';
         chip.className = 'binding-chip';
+        chip.dataset.route = key;
+        var on = key === s.route;
+        chip.classList.toggle('is-active', on);
+        chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+        chip.title = 'Use Pacing.cut("' + key + '") = ' + paceCut(key).toFixed(2) + ' s';
         var b = document.createElement('b');
         b.textContent = key;
         var arrow = document.createElement('i');
@@ -985,9 +1016,12 @@
         arrow.setAttribute('aria-hidden', 'true');
         var target = document.createElement('span');
         target.textContent = cut.kind;
+        var sec = document.createElement('em');
+        sec.textContent = paceCut(key).toFixed(2) + 's';
         chip.appendChild(b);
         chip.appendChild(arrow);
         chip.appendChild(target);
+        chip.appendChild(sec);
         dom.sceneBindings.appendChild(chip);
       });
     }
@@ -1047,7 +1081,8 @@
 
     s.kind = kind;
     s.cut = cut;
-    s.duration = cut.duration;
+    s.route = cut.key;
+    s.duration = paceCut(s.route);
     s.p = 0;
     s.playing = !initial && state.tab === 'scene' && !state.reduced;
     s.dirty = true;
@@ -1061,6 +1096,24 @@
       s.dirty = false;
     }
     if (!initial) announce(cut.label + ' cut selected.');
+  }
+
+  function selectRoute(route) {
+    var s = state.scene;
+    if (!s.cut || !state.transitions || state.transitions[route] !== s.cut.kind) return;
+    if (s.route === route) return;
+    s.route = route;
+    s.duration = paceCut(route);
+    s.p = 0;
+    s.playing = state.tab === 'scene' && !state.reduced;
+    s.dirty = true;
+    updateSceneUI();
+    updateSceneTransportUI();
+    if (state.tab === 'scene') {
+      drawScene();
+      s.dirty = false;
+    }
+    announce(route + ' route, ' + s.duration.toFixed(2) + ' seconds.');
   }
 
   function scenePlayPause() {
@@ -1109,24 +1162,29 @@
    * Tabs and animation loop
    * ------------------------------------------------------------------ */
   function updateTabUI() {
-    var isCreature = state.tab === 'creature';
-    dom.tabCreature.classList.toggle('is-active', isCreature);
-    dom.tabScene.classList.toggle('is-active', !isCreature);
-    setAttr(dom.tabCreature, 'aria-selected', isCreature ? 'true' : 'false');
-    setAttr(dom.tabScene, 'aria-selected', isCreature ? 'false' : 'true');
-    dom.tabCreature.tabIndex = isCreature ? 0 : -1;
-    dom.tabScene.tabIndex = isCreature ? -1 : 0;
+    TAB_ORDER.forEach(function (tab) {
+      var btn = dom.tabBtns && dom.tabBtns[tab];
+      var on = state.tab === tab;
+      if (btn) {
+        btn.classList.toggle('is-active', on);
+        setAttr(btn, 'aria-selected', on ? 'true' : 'false');
+        btn.tabIndex = on ? 0 : -1;
+      }
+      var panel = dom.panels && dom.panels[tab];
+      if (panel) panel.hidden = !state.ready || !on;
+    });
     dom.main.dataset.tab = state.tab;
   }
 
   function setTab(tab, moveFocus) {
     if (!state.ready) return;
-    if (tab !== 'creature' && tab !== 'scene') return;
+    if (TAB_ORDER.indexOf(tab) < 0) return;
     var prev = state.tab;
     state.tab = tab;
     updateTabUI();
-    dom.panelCreature.hidden = tab !== 'creature';
-    dom.panelScene.hidden = tab !== 'scene';
+    if (window.GalleryStudio && isFn(window.GalleryStudio.setActive)) {
+      window.GalleryStudio.setActive(tab, prev, state.reduced);
+    }
 
     if (tab === 'scene') {
       if (prev !== 'scene') {
@@ -1141,8 +1199,7 @@
       state.scene.dirty = true;
       drawScene();
       state.scene.dirty = false;
-      if (moveFocus) dom.tabScene.focus();
-    } else {
+    } else if (tab === 'creature') {
       if (state.scene.playing) {
         state.scene.playing = false;
         updateSceneTransportUI();
@@ -1150,9 +1207,12 @@
       state.creature.dirty = true;
       drawCreature();
       state.creature.dirty = false;
-      if (moveFocus) dom.tabCreature.focus();
+    } else if (state.scene.playing) {
+      state.scene.playing = false;
+      updateSceneTransportUI();
     }
-    announce(tab === 'scene' ? 'Scene cuts tab.' : 'Creature lab tab.');
+    if (moveFocus && dom.tabBtns && dom.tabBtns[tab]) dom.tabBtns[tab].focus();
+    announce((dom.tabBtns && dom.tabBtns[tab] && dom.tabBtns[tab].querySelector('strong').textContent) || tab);
   }
 
   function setSpeed(scope, value) {
@@ -1200,7 +1260,7 @@
         drawCreature();
         c.dirty = false;
       }
-    } else {
+    } else if (state.tab === 'scene') {
       var s = state.scene;
       if (!s.cut) return;
       if (s.playing) {
@@ -1219,6 +1279,8 @@
         drawScene();
         s.dirty = false;
       }
+    } else if (window.GalleryStudio && isFn(window.GalleryStudio.tick)) {
+      window.GalleryStudio.tick(dt, state.reduced);
     }
   }
 
@@ -1244,7 +1306,7 @@
     var key = e.key;
     if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
     e.preventDefault();
-    var order = ['creature', 'scene'];
+    var order = TAB_ORDER;
     var idx = order.indexOf(state.tab);
     var next = idx;
     if (key === 'ArrowLeft') next = (idx + order.length - 1) % order.length;
@@ -1312,8 +1374,10 @@
 
   function bindEvents() {
     dom.tabs.addEventListener('keydown', onTabsKey);
-    dom.tabCreature.addEventListener('click', function () { setTab('creature', false); });
-    dom.tabScene.addEventListener('click', function () { setTab('scene', false); });
+    TAB_ORDER.forEach(function (tab) {
+      var btn = dom.tabBtns && dom.tabBtns[tab];
+      if (btn) btn.addEventListener('click', function () { setTab(tab, false); });
+    });
 
     dom.spriteGrid.addEventListener('click', function (e) {
       var btn = e.target && e.target.closest ? e.target.closest('.sprite-tile') : null;
@@ -1343,6 +1407,8 @@
     dom.panelScene.addEventListener('click', function (e) {
       var target = e.target;
       if (!target || !target.closest) return;
+      var route = target.closest('[data-route]');
+      if (route) { selectRoute(route.dataset.route); return; }
       var speed = target.closest('[data-speed]');
       if (speed) { setSpeed('scene', Number(speed.dataset.speed)); return; }
     });
@@ -1395,20 +1461,44 @@
     state.scene.p = 0;
     state.scene.playing = false;
     state.scene.cut = null;
+    state.scene.route = 'boss';
     state.tab = 'creature';
     anchorSig = '';
     if (dom.anchorLayer) { dom.anchorLayer.innerHTML = ''; dom.anchorLayer.hidden = true; }
     if (dom.anchorLegend) { dom.anchorLegend.innerHTML = ''; dom.anchorLegend.hidden = true; }
     if (dom.anchorToggle) setPressed(dom.anchorToggle, false);
-    if (dom.panelCreature) dom.panelCreature.hidden = true;
-    if (dom.panelScene) dom.panelScene.hidden = true;
+    if (window.GalleryStudio && isFn(window.GalleryStudio.reset)) window.GalleryStudio.reset();
     updateTabUI();
+  }
+
+  async function loadMaps() {
+    var maps = (window.Book && window.Book.maps && typeof window.Book.maps === 'object') ? window.Book.maps : {};
+    var keys = Object.keys(MAP_FILES);
+    await Promise.all(keys.map(async function (id) {
+      var url = MAP_FILES[id];
+      var res;
+      try { res = await fetch(url, { cache: 'no-store' }); }
+      catch (fetchErr) {
+        throw new Error('Could not fetch ' + url + '. Serve this folder over HTTP and retry.');
+      }
+      if (!res.ok) throw new Error('HTTP ' + res.status + ' while reading ' + url + '.');
+      var text = await res.text();
+      try { maps[id] = JSON.parse(text); }
+      catch (err) { throw new Error(url + ' could not be parsed as JSON.'); }
+    }));
+    if (!window.Book || typeof window.Book !== 'object') window.Book = {};
+    window.Book.catalog = state.catalog;
+    window.Book.maps = maps;
+    if (!window.Book.manifest || typeof window.Book.manifest !== 'object') {
+      window.Book.manifest = { id: 'gallery', entry: { map: 'shrine' }, lightFlag: '' };
+    }
   }
 
   function setupCatalog(catalog) {
     state.catalog = catalog;
-    /* Shared renderers read root.Book.catalog for artwork/effects metadata.
-       The gallery supplies only the catalog: no campaign loader, maps or saves. */
+    /* Shared renderers read root.Book.catalog for artwork/effects metadata
+       and root.Book.maps for IslandArt / Cutscenes previews. No campaign
+       loader or player saves are created. */
     if (!window.Book || typeof window.Book !== 'object') window.Book = {};
     window.Book.catalog = catalog;
     state.transitions = (catalog.transitions && typeof catalog.transitions === 'object' &&
@@ -1453,6 +1543,7 @@
 
       setupCatalog(catalog);
       if (!state.enemyIds.length) throw new Error('Catalog contains no enemies.');
+      await loadMaps();
 
       buildRoster();
       buildEffects();
@@ -1466,10 +1557,9 @@
       state.tab = 'creature';
       state.ready = true;
       updateTabUI();
-      dom.panelCreature.hidden = false;
-      dom.panelScene.hidden = true;
       dom.bootState.hidden = true;
       dom.bootError.hidden = true;
+      if (window.GalleryStudio && isFn(window.GalleryStudio.load)) window.GalleryStudio.load();
 
       drawCreature();
       state.creature.dirty = false;
@@ -1493,12 +1583,26 @@
     dom.tabs = document.querySelector('.tabs');
     dom.tabCreature = $('tab-creature');
     dom.tabScene = $('tab-scene');
+    dom.tabBtns = {
+      creature: dom.tabCreature,
+      scene: dom.tabScene,
+      party: $('tab-party'),
+      combat: $('tab-combat'),
+      cutscenes: $('tab-cutscenes')
+    };
+    dom.panels = {
+      creature: $('panel-creature'),
+      scene: $('panel-scene'),
+      party: $('panel-party'),
+      combat: $('panel-combat'),
+      cutscenes: $('panel-cutscenes')
+    };
     dom.bootState = $('boot-state');
     dom.bootError = $('boot-error');
     dom.bootErrorMsg = $('boot-error-msg');
     dom.bootRetry = $('boot-retry');
-    dom.panelCreature = $('panel-creature');
-    dom.panelScene = $('panel-scene');
+    dom.panelCreature = dom.panels.creature;
+    dom.panelScene = dom.panels.scene;
     dom.spriteGrid = $('sprite-grid');
     dom.spriteCount = $('sprite-count');
     dom.creatureKicker = $('creature-kicker');
@@ -1553,6 +1657,20 @@
     try {
       state.reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     } catch (err) { state.reduced = false; }
+
+    if (window.GalleryStudio && isFn(window.GalleryStudio.init)) {
+      window.GalleryStudio.init({
+        clamp: clamp,
+        pad2: pad2,
+        isFn: isFn,
+        announce: announce,
+        getTab: function () { return state.tab; },
+        getCatalog: function () { return state.catalog; },
+        getEnemyIds: function () { return state.enemyIds; },
+        getEnemy: function (id) { return state.byId[id]; },
+        reduced: function () { return state.reduced; }
+      });
+    }
 
     bindEvents();
     loadCatalog();

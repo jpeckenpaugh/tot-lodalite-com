@@ -36,12 +36,15 @@
     'scenes.js',
     'backdrops.js',
     'bossart.js',
+    'pacing.js',
+    'partyfx.js',
+    'cutscenes.js',
     'battletalk.js',
     'fight.js',
     'validation.js',
     'campaign.js'
   ];
-  var ASSET_VERSION = '8';
+  var ASSET_VERSION = '9';
   var diagnostics = {
     campaign: null,
     manifestUrl: null,

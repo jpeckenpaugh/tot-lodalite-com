@@ -14,8 +14,12 @@
   var TYPE_SPEED = 36;
   var BEAM_RAMP = 1.1;
   var BEAM_TOTAL = 2.2;
-  var BATTLE_FADE = 0.4;
-  var BOSS_FADE = 0.65;
+  var PACING_CUT_DEFAULTS = {
+    random: 1.1, fixed: 1.3, boss: 2.2, victory: 1.1, escape: 0.9,
+    defeat: 2.5, building: 0.8, stairs: 0.9, region: 1.2, magic: 1.8, local: 0.8
+  };
+  var CUTSCENE_GRACE = 0.5;
+  var CUTSCENE_FALLBACK_DURATION = 2;
   var ARRIVAL_GRACE = 2;
   var BATTLE_GRACE = 3;
   var WALK_STEP_GRACE = 2;
@@ -62,6 +66,8 @@
   var townToken = 0;
   var fightToken = 0;
   var activeFight = null;
+  var cutscene = null;
+  var cutsceneToken = 0;
   var lastReward = { xp: 0, gold: 0 };
   var beamElapsed = 0;
   var nowSec = 0;
@@ -130,6 +136,133 @@
   }
 
   function mod(a, n) { return ((a % n) + n) % n; }
+
+  function pacingCut(key) {
+    var P = window.Pacing;
+    if (P && typeof P.cut === 'function') {
+      try {
+        var v = Number(P.cut(key));
+        if (isFinite(v) && v > 0) return v;
+      } catch (err) { /* fall through to pacing defaults */ }
+    }
+    var d = PACING_CUT_DEFAULTS[key];
+    return (typeof d === 'number' && isFinite(d) && d > 0) ? d : PACING_CUT_DEFAULTS.random;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Cinematic cutscenes (full-frame, input-safe, skippable after grace)
+   * ------------------------------------------------------------------ */
+  function cutsceneKnown(id) {
+    if (typeof id !== 'string' || !id) return false;
+    var C = window.Cutscenes;
+    if (!C || typeof C !== 'object') return false;
+    if (!Array.isArray(C.ids) || C.ids.indexOf(id) < 0) return false;
+    return typeof C.draw === 'function';
+  }
+
+  function cutsceneDuration(id) {
+    var C = window.Cutscenes;
+    if (C && typeof C.duration === 'function') {
+      try {
+        var d = Number(C.duration(id));
+        if (isFinite(d) && d > 0) return d;
+      } catch (err) { /* fall through */ }
+    }
+    return CUTSCENE_FALLBACK_DURATION;
+  }
+
+  function startCutscene(id, onDone) {
+    if (!g || cutscene || !cutsceneKnown(id)) return false;
+    cutscene = {
+      id: id,
+      elapsed: 0,
+      duration: cutsceneDuration(id),
+      onDone: typeof onDone === 'function' ? onDone : null,
+      cancelHeld: false,
+      finished: false,
+      token: ++cutsceneToken
+    };
+    mode = 'cutscene';
+    releaseAllInputs();
+    clearPresses();
+    return true;
+  }
+
+  function finishCutscene(skipped) {
+    var c = cutscene;
+    if (!c || c.finished) return;
+    c.finished = true;
+    if (cutscene === c) cutscene = null;
+    releaseAllInputs();
+    clearPresses();
+    mode = 'field';
+    var done = c.onDone;
+    if (typeof done !== 'function') return;
+    try {
+      done(skipped === true);
+    } catch (err) {
+      if (!cutscene) {
+        mode = 'field';
+        clearPresses();
+      }
+    }
+  }
+
+  function updateCutscene(dt) {
+    if (!cutscene || !(dt > 0)) return;
+    cutscene.elapsed += dt;
+    if (cutscene.elapsed >= cutscene.duration) {
+      finishCutscene(false);
+      return;
+    }
+    if (cutscene.cancelHeld && cutscene.elapsed >= CUTSCENE_GRACE) {
+      finishCutscene(true);
+    }
+  }
+
+  function cutsceneCancelDown() {
+    if (!cutscene || cutscene.finished) return;
+    if (cutscene.elapsed >= CUTSCENE_GRACE) finishCutscene(true);
+    else cutscene.cancelHeld = true;
+  }
+
+  function cutsceneCancelUp() {
+    if (cutscene && !cutscene.finished) cutscene.cancelHeld = false;
+  }
+
+  function drawCutscene() {
+    var c = cutscene;
+    if (!c || !ctx) return;
+    var C = window.Cutscenes;
+    if (!C || typeof C.draw !== 'function') {
+      finishCutscene(true);
+      return;
+    }
+    try {
+      C.draw(ctx, c.id, c.elapsed, g);
+    } catch (err) {
+      try { px(ctx, 0, 0, W, H, '#050b16'); } catch (ignore) { /* ignore */ }
+      finishCutscene(true);
+    }
+  }
+
+  function bossCutsceneIdFor(ids) {
+    if (!Array.isArray(ids)) return '';
+    for (var i = 0; i < ids.length; i++) {
+      if (ids[i] === 'warden' || ids[i] === 'tidekeeper') return ids[i];
+    }
+    return '';
+  }
+
+  function effectsSetFlag(list, flag) {
+    if (!Array.isArray(list)) return false;
+    for (var i = 0; i < list.length; i++) {
+      var eff = list[i];
+      if (!isPlainObject(eff)) continue;
+      if (effectKey(eff) === 'set' && eff.set === flag) return true;
+    }
+    return false;
+  }
 
   /* ------------------------------------------------------------------ *
    * Content book and shared Atlas access (loader.js guarantees both)
@@ -870,7 +1003,8 @@
   function saveIfStable() {
     if (!g || !bookReady || loading) return;
     if (effectQueue || effectDone || pendingBattleQueue) return;
-    if (mode === 'field' || mode === 'dialogue' || mode === 'town' || mode === 'menu' || mode === 'reward' || mode === 'choice') {
+    if (mode === 'field' || mode === 'dialogue' || mode === 'cutscene' || mode === 'town' ||
+        mode === 'menu' || mode === 'reward' || mode === 'choice') {
       saveGame();
     }
   }
@@ -1261,11 +1395,25 @@
 
   function runEffects(list, done, spk) {
     var source = Array.isArray(list) ? list : [];
+    var hadCrossing = !!(g && isPlainObject(g.flags) && g.flags.crossing);
+    var bridgeCutscene = !hadCrossing && !!effectEvent &&
+      isShrineActivation(effectEvent, source) && effectsSetFlag(source, 'crossing');
     applyPermanentEffects(source);
+    if (bridgeCutscene) {
+      bridgeCutscene = !!(g && isPlainObject(g.flags) && g.flags.crossing);
+    }
     var queue = [];
+    var bridgeQueued = false;
     for (var i = 0; i < source.length; i++) {
       var eff = source[i];
-      if (!isPermanentEffect(effectKey(eff))) queue.push(eff);
+      var ekey = effectKey(eff);
+      if (!isPermanentEffect(ekey)) {
+        queue.push(eff);
+        if (bridgeCutscene && !bridgeQueued && ekey === 'say') {
+          queue.push({ __cutscene: 'bridge' });
+          bridgeQueued = true;
+        }
+      }
     }
     effectQueue = queue;
     effectDone = typeof done === 'function' ? done : null;
@@ -1282,6 +1430,11 @@
       var eff = effectQueue.shift();
       var key = effectKey(eff);
       if (!key) continue;
+      if (key === '__cutscene') {
+        var cutId = typeof eff.__cutscene === 'string' ? eff.__cutscene : '';
+        if (cutId && startCutscene(cutId, function () { pumpEffects(); })) return;
+        continue;
+      }
       if (key === 'say') {
         var text = eff.say;
         if (text === null || text === undefined || text === '') continue;
@@ -1359,6 +1512,20 @@
       return;
     }
     var b = pendingBattleQueue.shift();
+    var bossCut = bossCutsceneIdFor(b && b.ids);
+    if (bossCut && cutsceneKnown(bossCut) &&
+        startCutscene(bossCut, function () { launchEventBattle(b); })) {
+      return;
+    }
+    launchEventBattle(b);
+  }
+
+  function launchEventBattle(b) {
+    if (!b || !Array.isArray(b.ids)) {
+      clearEventBattle();
+      mode = 'field';
+      return;
+    }
     var started = startBattle(b.ids, {
       wonId: (typeof b.id === 'string' && b.id) ? b.id : null,
       onVictory: function () { startNextEventBattle(); },
@@ -1415,7 +1582,7 @@
     var spk = typeof ev.name === 'string' ? ev.name : '';
     effectEvent = ev;
     if (isShrineActivation(ev, effects)) {
-      beginSceneTransition(transitionKind('magic', 'spiral'), BATTLE_FADE, null);
+      beginSceneTransition(transitionKind('magic', 'spiral'), pacingCut('magic'), null);
     }
     if (battles.length) {
       runBattleEffects(effects, rest, function () { saveGame(); }, spk);
@@ -2270,7 +2437,7 @@
       battleFade = null;
       return;
     }
-    var dur = (typeof duration === 'number' && isFinite(duration) && duration > 0) ? duration : BATTLE_FADE;
+    var dur = (typeof duration === 'number' && isFinite(duration) && duration > 0) ? duration : pacingCut('fixed');
     var org = null;
     if (origin && typeof origin === 'object' && isFinite(Number(origin.x)) && isFinite(Number(origin.y))) {
       org = { x: Number(origin.x), y: Number(origin.y) };
@@ -2326,8 +2493,8 @@
         entrance = rec.effects.entrance;
       }
     }
-    if (boss) return { kind: transitionKind('boss', 'mosaic'), duration: BOSS_FADE, origin: null };
-    return { kind: entrance || transitionKind('fixed', 'blinds'), duration: BATTLE_FADE, origin: null };
+    if (boss) return { kind: transitionKind('boss', 'mosaic'), duration: pacingCut('boss'), origin: null, boss: true };
+    return { kind: entrance || transitionKind('fixed', 'blinds'), duration: pacingCut('fixed'), origin: null, boss: false };
   }
 
   function battleExitKind(status) {
@@ -2346,7 +2513,7 @@
     var evProp = ev && typeof ev.prop === 'string' ? ev.prop.toLowerCase() : '';
     var isStairs = evArt === 'stairs' || evArt === 'stairsup' || evArt === 'stairsdown' ||
       evProp.indexOf('stair') >= 0 || srcProf === 'tower' || dstProf === 'tower';
-    if (isStairs) return { kind: transitionKind('stairs', 'wipe'), duration: BATTLE_FADE, origin: null };
+    if (isStairs) return { kind: transitionKind('stairs', 'wipe'), duration: pacingCut('stairs'), origin: null };
     var isGateway = !!(ev && (
       String(ev.template || '').toLowerCase() === 'gate' ||
       String(ev._building || '').toLowerCase() === 'gate' ||
@@ -2356,18 +2523,19 @@
     var isBuilding = !!(ev && (ev._building || ev.building || evArt === 'door')) ||
       spawn.indexOf('return-') === 0;
     if (isBuilding && !isGateway) {
-      return { kind: transitionKind('building', 'iris'), duration: BATTLE_FADE, origin: heroPixelOrigin() };
+      return { kind: transitionKind('building', 'iris'), duration: pacingCut('building'), origin: heroPixelOrigin() };
     }
     var srcWild = !!(srcMap && srcProf === 'local' && srcMap.theme === 'wild');
     var dstWild = !!(dstMap && dstProf === 'local' && dstMap.theme === 'wild');
     if (srcWild || dstWild) {
-      return { kind: transitionKind('local', 'checker'), duration: BATTLE_FADE, origin: null };
+      return { kind: transitionKind('local', 'checker'), duration: pacingCut('local'), origin: null };
     }
-    return { kind: transitionKind('region', 'mosaic'), duration: BATTLE_FADE, origin: null };
+    return { kind: transitionKind('region', 'mosaic'), duration: pacingCut('region'), origin: null };
   }
 
   function fightInput(key) {
     if (mode !== 'fight' || !fightArmed) return;
+    if (battleFade && battleFade.boss) return;
     fightArmed = false;
     var AF = window.AdventureFight;
     if (AF && typeof AF.input === 'function') {
@@ -2416,9 +2584,10 @@
     }
     if (token === fightToken && mode === 'fight' && activeFight === session) {
       var spec = opts.random === true
-        ? { kind: transitionKind('random', 'radial'), duration: BATTLE_FADE, origin: heroPixelOrigin() }
+        ? { kind: transitionKind('random', 'radial'), duration: pacingCut('random'), origin: heroPixelOrigin() }
         : battleEnterSpec(clean);
       beginSceneTransition(spec.kind, spec.duration, spec.origin);
+      if (spec.boss && battleFade) battleFade.boss = true;
     }
     return true;
   }
@@ -2436,7 +2605,8 @@
     encounterCooldown = BATTLE_GRACE;
     var status = result && result.status;
     if (status !== 'victory' && status !== 'escaped' && status !== 'defeat') status = 'defeat';
-    beginSceneTransition(battleExitKind(status), BATTLE_FADE, null);
+    beginSceneTransition(battleExitKind(status),
+      pacingCut(status === 'victory' ? 'victory' : (status === 'escaped' ? 'escape' : 'defeat')), null);
 
     if (status === 'victory') {
       var uid = (opts && typeof opts.wonId === 'string' && opts.wonId) ? opts.wonId : '';
@@ -2517,7 +2687,7 @@
 
   function startEnding() {
     if (!g) return;
-    beginSceneTransition(transitionKind('magic', 'spiral'), BATTLE_FADE, null);
+    beginSceneTransition(transitionKind('magic', 'spiral'), pacingCut('magic'), null);
     var mf = manifestOf();
     if (mf && typeof mf.lightFlag === 'string' && mf.lightFlag) {
       if (!isPlainObject(g.flags)) g.flags = {};
@@ -2620,6 +2790,7 @@
     presses.length = 0;
     bufferedDir = null;
     blockHeldMove = true;
+    if (cutscene) cutscene.cancelHeld = false;
     clearActiveButtons();
     updateFightArmed();
   }
@@ -2634,6 +2805,7 @@
 
   function pressDir(dir, id) {
     releaseDir(id);
+    if (mode === 'cutscene') return;
     if (mode === 'fight') {
       fightInput(dir);
       return;
@@ -2706,12 +2878,14 @@
     if (!relevant) return;
     e.preventDefault();
     delete heldKeys[code];
+    if (code === 'Escape' || code === 'Esc') cutsceneCancelUp();
     if (dir) releaseDir('key:' + code);
     updateFightArmed();
   }
 
   function confirmAction() {
     if (loading || loadError) { if (loadError) retryLoad(); return; }
+    if (mode === 'cutscene') return;
     if (mode === 'title') { titleConfirm(); return; }
     if (mode === 'confirm') { startNewGame(); return; }
     if (mode === 'dialogue') { advanceDialogue(); return; }
@@ -2725,6 +2899,7 @@
 
   function cancelAction() {
     if (loading || loadError) return;
+    if (mode === 'cutscene') { cutsceneCancelDown(); return; }
     if (mode === 'confirm') {
       mode = 'title';
       syncGalleryLink();
@@ -2743,6 +2918,7 @@
 
   function startAction() {
     if (loading || loadError) { if (loadError) retryLoad(); return; }
+    if (mode === 'cutscene') return;
     if (mode === 'title') { titleConfirm(); return; }
     if (mode === 'confirm') return;
     if (mode === 'field') { openMenu(); return; }
@@ -2760,6 +2936,8 @@
     move = null;
     stepFrame = 2;
     bufferedDir = null;
+    cutscene = null;
+    cutsceneToken++;
     dialogue = null;
     choice = null;
     activeFight = null;
@@ -2835,6 +3013,10 @@
    * ------------------------------------------------------------------ */
   function update(dt) {
     updateBattleFade(dt);
+    if (mode === 'cutscene') {
+      updateCutscene(dt);
+      return;
+    }
     if (dialogue) updateDialogue(dt);
     if (mode === 'field') {
       updateField(dt);
@@ -2941,8 +3123,9 @@
   }
 
   function render() {
+    var cutsceneFrame = mode === 'cutscene';
     renderDestination();
-    drawBattleFade();
+    if (!cutsceneFrame && mode !== 'cutscene') drawBattleFade();
     rememberLastFrame();
   }
 
@@ -2980,9 +3163,16 @@
       return;
     }
 
+    if (mode === 'cutscene') {
+      drawCutscene();
+      return;
+    }
+
     if (mode === 'fight') {
       if (window.AdventureFight && typeof window.AdventureFight.draw === 'function') {
-        window.AdventureFight.draw(ctx, nowSec);
+        var fightT = nowSec;
+        if (battleFade && battleFade.boss) fightT = nowSec - battleFade.elapsed;
+        window.AdventureFight.draw(ctx, fightT);
       } else {
         px(ctx, 0, 0, W, H, '#070f1f');
       }
@@ -3066,7 +3256,7 @@
             return;
           }
           var act = btn.getAttribute('data-act');
-          pointerTokens[id] = { type: 'act', el: btn };
+          pointerTokens[id] = { type: 'act', el: btn, cancel: act === 'cancel' };
           if (act === 'confirm') confirmAction();
           else if (act === 'cancel') cancelAction();
           else if (act === 'start') startAction();
@@ -3079,6 +3269,7 @@
       var token = pointerTokens[id];
       if (!token) return;
       delete pointerTokens[id];
+      if (token.cancel) cutsceneCancelUp();
       if (token.el && token.el.classList) token.el.classList.remove('active');
       if (token.type === 'dir') releaseDir(id);
       updateFightArmed();

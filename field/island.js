@@ -1,9 +1,11 @@
 /* Tower of Tides — IslandArt
    Classic script. Exposes window.IslandArt.
 
-   IslandArt.draw(ctx, g, x, y, facing, step, t)
+   IslandArt.draw(ctx, g, x, y, facing, step, t, opts)
      draws the miniature overworld and generic local maps at 256 x 240,
      using window.Book maps and the shared atlas/tile contract.
+     opts.hideLeader (optional) omits the party sprite for cutscenes while
+     keeping the camera centered on tile (x, y); IslandArt paints no HUD.
 
    IslandArt.terrain  supported terrain art names
    IslandArt.arts     supported event / building art names
@@ -2087,7 +2089,7 @@
   /* ------------------------------------------------------------------ *
    *  Main renderer
    * ------------------------------------------------------------------ */
-  function draw(ctx, gState, x, y, facing, step, t) {
+  function draw(ctx, gState, x, y, facing, step, t, opts) {
     if (!ctx) return;
     if (!gState || typeof gState !== 'object') gState = {};
     x = Number(x); y = Number(y);
@@ -2096,6 +2098,7 @@
     t = Number(t);
     if (!isFinite(t)) t = 0;
     if (facing !== 'up' && facing !== 'down' && facing !== 'left' && facing !== 'right') facing = 'down';
+    var hideLeader = !!(opts && typeof opts === 'object' && opts.hideLeader);
     var map = mapOf(gState);
     var overworld = false;
     if (!map) {
@@ -2234,23 +2237,25 @@
       })(events[i]);
     }
     var drawStep = step;
-    drawables.push({
-      y: footY + 6,
-      draw: function () {
-        var sx = Math.round(footX), sy = Math.round(footY + 6);
-        if (overworld) {
-          drawMiniLeader(ctx, sx, sy, facing, drawStep, t);
-        } else if (root.Sanctuary && typeof root.Sanctuary.leader === 'function') {
-          try {
-            root.Sanctuary.leader(ctx, sx, sy, facing, drawStep);
-          } catch (err) {
+    if (!hideLeader) {
+      drawables.push({
+        y: footY + 6,
+        draw: function () {
+          var sx = Math.round(footX), sy = Math.round(footY + 6);
+          if (overworld) {
+            drawMiniLeader(ctx, sx, sy, facing, drawStep, t);
+          } else if (root.Sanctuary && typeof root.Sanctuary.leader === 'function') {
+            try {
+              root.Sanctuary.leader(ctx, sx, sy, facing, drawStep);
+            } catch (err) {
+              drawLeader(ctx, sx, sy, facing, drawStep, t);
+            }
+          } else {
             drawLeader(ctx, sx, sy, facing, drawStep, t);
           }
-        } else {
-          drawLeader(ctx, sx, sy, facing, drawStep, t);
         }
-      }
-    });
+      });
+    }
     drawables.sort(function (a, b) { return a.y - b.y; });
     for (i = 0; i < drawables.length; i++) drawables[i].draw();
 

@@ -432,8 +432,15 @@ function pageApi(page, pageErrors) {
     },
     async dismissDialogue(label) {
       let guard = 0;
+      let cutGuard = 0;
       while (true) {
         const s = await api.state();
+        if (s.mode === 'cutscene') {
+          cutGuard++;
+          if (cutGuard > 60) throw new Error((label || 'dialogue') + ': cutscene did not finish');
+          await api.tick(500, 10);
+          continue;
+        }
         if (s.mode !== 'dialogue') return s;
         guard++;
         if (guard > 800) throw new Error((label || 'dialogue') + ': dialogue did not close');
@@ -455,7 +462,7 @@ function pageApi(page, pageErrors) {
       await api.tick(50, 1);
       s = await api.state();
       if (s.mode === 'confirm') throw new Error((label || 'continue') + ': opened overwrite confirmation instead of Continue');
-      if (s.mode === 'dialogue') s = await api.dismissDialogue(label);
+      if (s.mode === 'dialogue' || s.mode === 'cutscene') s = await api.dismissDialogue(label);
       if (s.mode !== 'field') throw new Error((label || 'continue') + ': expected field after Continue, got ' + s.mode);
       return s;
     }
@@ -704,7 +711,7 @@ async function scenarioUnmappable(api, log) {
   await api.press('e');
   await api.tick(30, 1);
   st = await api.state();
-  if (st.mode === 'dialogue') st = await api.dismissDialogue('unmappable intro');
+  if (st.mode === 'dialogue' || st.mode === 'cutscene') st = await api.dismissDialogue('unmappable intro');
   assert.equal(st.mode, 'field', 'explicit confirmation should start a new campaign');
   assert.equal(st.g.map, 'village');
   assert.equal(st.g.x, 12);

@@ -28,9 +28,174 @@ function advance(ui, limit) {
   while (ui.phase === 'resolve' && n++ < (limit || 4000)) {
     t += 0.08;
     AF.draw(ctx, t);
-    if (n % 4 === 0) AF.input('a');
+    if (n % 4 === 0 && ui.phase === 'resolve') AF.input('a');
   }
   return t;
+}
+
+function playResolve(ui, t, confirm) {
+  let n = 0;
+  const frames = [];
+  while (ui.phase === 'resolve' && n++ < 4000) {
+    t += 0.08;
+    AF.draw(ctx, t);
+    frames.push({
+      state: ui.heroFx && ui.heroFx[0] ? ui.heroFx[0].state : null,
+      alive: !!(ui.view && ui.view.heroes && ui.view.heroes[0] && ui.view.heroes[0].alive),
+      hp: ui.view && ui.view.heroes && ui.view.heroes[0] ? ui.view.heroes[0].hp : null
+    });
+    if (confirm && n % 4 === 0 && ui.phase === 'resolve') AF.input('a');
+  }
+  return { t: t, frames: frames };
+}
+
+function uniqueFrames(frames, key) {
+  return frames.map(function (f) { return f[key]; }).filter(function (v, i, a) {
+    return i === 0 || v !== a[i - 1];
+  });
+}
+
+function withRealPacing(fn) {
+  const saved = { Pacing: window.Pacing, PartyFX: window.PartyFX, Cutscenes: window.Cutscenes };
+  const realPacing = require('./pacing.js');
+  assert.ok(realPacing && realPacing.Pacing && typeof realPacing.Pacing.kill === 'function',
+    'real pacing.js must define Pacing.kill');
+  let realPartyFx = realPacing.PartyFX || null;
+  if (!realPartyFx) {
+    try {
+      const pf = require('./partyfx.js');
+      realPartyFx = (pf && pf.PartyFX) || window.PartyFX || null;
+    } catch (err) {
+      realPartyFx = null;
+    }
+  }
+  window.Pacing = realPacing.Pacing;
+  if (realPartyFx) window.PartyFX = realPartyFx;
+  else if (saved.PartyFX !== undefined) window.PartyFX = saved.PartyFX;
+  else delete window.PartyFX;
+  try {
+    return fn({ Pacing: realPacing.Pacing, PartyFX: realPartyFx });
+  } finally {
+    if (saved.Pacing === undefined) delete window.Pacing;
+    else window.Pacing = saved.Pacing;
+    if (saved.PartyFX === undefined) delete window.PartyFX;
+    else window.PartyFX = saved.PartyFX;
+    if (saved.Cutscenes === undefined) delete window.Cutscenes;
+    else window.Cutscenes = saved.Cutscenes;
+  }
+}
+
+function spyHeroDraws() {
+  const records = [];
+  const pfx = window.PartyFX;
+  const origDraw = pfx && typeof pfx.draw === 'function' ? pfx.draw : null;
+  const actorOwner = window.Sanctuary;
+  const origActor = actorOwner && typeof actorOwner.actor === 'function' ? actorOwner.actor : null;
+  let mode = null;
+  if (origDraw) {
+    mode = 'party';
+    pfx.draw = function (c, id, x, y, state, elapsed) {
+      records.push({ kind: 'party', id: id, state: state });
+      return origDraw.apply(this, arguments);
+    };
+  } else if (origActor) {
+    mode = 'actor';
+    actorOwner.actor = function (c, id, x, y, pose) {
+      records.push({ kind: 'actor', id: id, pose: pose });
+      return origActor.apply(this, arguments);
+    };
+  }
+  return {
+    records: records,
+    mode: mode,
+    restore: function () {
+      if (origDraw) pfx.draw = origDraw;
+      if (origActor) actorOwner.actor = origActor;
+    }
+  };
+}
+
+function assertDownRenders(records, message) {
+  const calls = records.filter(function (c) { return c.id === 'aldric'; });
+  assert.ok(calls.length > 0, message);
+  calls.forEach(function (c) {
+    if (c.kind === 'party') assert.strictEqual(c.state, 'down', message);
+    else assert.strictEqual(c.pose, 'down', message);
+  });
+}
+
+function assertReviveRenders(records, label) {
+  const calls = records.filter(function (c) { return c.id === 'aldric'; });
+  assert.ok(calls.length > 0, label + ' revive must be drawn');
+  if (calls[0].kind === 'party') {
+    const seq = calls.map(function (c) { return c.state; });
+    const down = seq.indexOf('down');
+    const rev = seq.indexOf('revive');
+    const idle = seq.indexOf('idle', rev + 1);
+    assert.ok(down >= 0, label + ' starts from the down pose');
+    assert.ok(rev > down, label + ' revive animation follows the down pose');
+    assert.ok(idle > rev, label + ' returns to idle after the revive animation');
+    assert.ok(seq.slice(down, rev).every(function (s) { return s === 'down'; }), label + ' stays down until revived');
+    assert.ok(seq.slice(rev, idle).every(function (s) { return s === 'revive'; }), label + ' holds the revive animation');
+    assert.ok(idle - rev >= 3, label + ' revive animates across frames');
+    assert.ok(seq.slice(idle).every(function (s) { return s === 'idle'; }), label + ' stays idle after revive');
+  } else {
+    const poses = calls.map(function (c) { return c.pose; });
+    const down = poses.indexOf('down');
+    const idle = poses.indexOf('idle', down + 1);
+    assert.ok(down >= 0, label + ' draws the down pose');
+    assert.ok(idle > down, label + ' returns to idle after revive');
+    assert.ok(idle - down >= 3, label + ' revive holds before standing');
+  }
+}
+
+function playElementalKillingBlow(skill, level, expectedOverride) {
+  withRealPacing(function () {
+    const prevRig = window.SpriteRig;
+    const calls = [];
+    window.SpriteRig = {
+      draw: function (c, id, x, y, pose, t, hp, form, death, override) {
+        calls.push({ id: id, hp: hp, death: death, override: override });
+      }
+    };
+    try {
+      const g = fresh(level);
+      const ui = AF.start(g, ['slime'], function () {});
+      let t = 0;
+      AF.draw(ctx, t);
+      AF.input('down'); AF.input('a'); // Aldric defends
+      AF.input('down'); AF.input('a'); // Mira defends
+      if (skill === 'fire') {
+        AF.input('down'); AF.input('down'); AF.input('a');
+      } else {
+        AF.input('down'); AF.input('down'); AF.input('down'); AF.input('a');
+        assert.strictEqual(ui.stage, 'ability');
+        AF.input('down'); AF.input('down'); AF.input('a');
+      }
+      assert.strictEqual(ui.stage, 'target');
+      assert.strictEqual(ui.active, 2);
+      AF.input('a');
+      assert.strictEqual(ui.commands[2].skill, skill);
+      AF.input('down'); AF.input('a'); // Rowan defends
+      assert.strictEqual(ui.stage, 'review');
+      AF.input('a');
+      playResolve(ui, t, true);
+      assert.strictEqual(ui.phase, 'result');
+      const deaths = calls.filter(function (c) { return c.id === 'slime' && c.death !== null; });
+      assert.ok(deaths.length >= 3, skill + ' defeat must animate across draws');
+      deaths.forEach(function (c) {
+        assert.strictEqual(c.override, expectedOverride, skill + ' killing blow must use the Pacing override');
+        assert.strictEqual(c.hp, 0, skill + ' defeat reports zero hp ratio');
+        assert.ok(c.death >= 0 && c.death <= 1, skill + ' death progress in range');
+      });
+      assert.ok(deaths[deaths.length - 1].death >= 0.99, skill + ' death completes');
+      assert.strictEqual(window.Pacing.kill('slime', skill).effect, expectedOverride,
+        'real pacing.js maps ' + skill + ' to ' + expectedOverride);
+    } finally {
+      if (prevRig === undefined) delete window.SpriteRig;
+      else window.SpriteRig = prevRig;
+    }
+  });
 }
 
 let passed = 0;
@@ -341,6 +506,181 @@ test('bosses call BossArt.draw with final hp ratio and use effects.deathDuration
     else window.SpriteRig = prevRig;
     if (warden) warden.effects = savedEffects;
   }
+});
+
+test('fallen hero stays drawn down across rounds and revives by Phoenix Leaf', function () {
+  withRealPacing(function () {
+    const spy = spyHeroDraws();
+    try {
+      const g = fresh(1);
+      g.rng = 101;
+      g.heroes[0].hp = 1;
+      const ui = AF.start(g, ['slime'], function () {});
+      let t = 0;
+      AF.draw(ctx, t);
+
+      /* Round 1: everyone defends; slime's deterministic hit fells Aldric. */
+      for (let i = 0; i < 4; i++) { AF.input('down'); AF.input('a'); }
+      assert.strictEqual(ui.stage, 'review');
+      AF.input('a');
+      let play = playResolve(ui, t, true);
+      t = play.t;
+      assert.strictEqual(ui.phase, 'command');
+      assert.strictEqual(ui.stage, 'menu');
+      assert.strictEqual(ui.view.heroes[0].alive, false);
+      assert.strictEqual(ui.view.heroes[0].hp, 0);
+      assert.strictEqual(ui.heroFx[0].state, 'down');
+      assert.deepStrictEqual(uniqueFrames(play.frames, 'state'), ['idle', 'fall', 'down']);
+
+      /* A full defensive round keeps the fallen hero drawn down. */
+      const round2Start = spy.records.length;
+      for (let i = 0; i < 3; i++) { AF.input('down'); AF.input('a'); }
+      assert.strictEqual(ui.stage, 'review');
+      AF.input('a');
+      play = playResolve(ui, t, true);
+      t = play.t;
+      assert.strictEqual(ui.phase, 'command');
+      assert.strictEqual(ui.view.heroes[0].alive, false);
+      assert.strictEqual(ui.view.heroes[0].hp, 0);
+      assert.strictEqual(ui.heroFx[0].state, 'down');
+      assert.ok(play.frames.length > 0);
+      play.frames.forEach(function (f) {
+        assert.strictEqual(f.state, 'down', 'fallen hero remains down for the whole round');
+      });
+      assertDownRenders(spy.records.slice(round2Start), 'fallen hero stays drawn down through the next round');
+
+      const waitStart = spy.records.length;
+      for (let k = 0; k < 12; k++) { t += 0.08; AF.draw(ctx, t); }
+      assert.strictEqual(ui.heroFx[0].state, 'down');
+      assertDownRenders(spy.records.slice(waitStart), 'fallen hero remains drawn down while choosing orders');
+
+      /* Round 3: Mira uses the Phoenix Leaf on Aldric; the others defend. */
+      for (let i = 0; i < 4; i++) AF.input('down');
+      AF.input('a');
+      assert.strictEqual(ui.stage, 'item');
+      for (let i = 0; i < 4; i++) AF.input('down');
+      AF.input('a');
+      assert.strictEqual(ui.stage, 'target');
+      assert.deepStrictEqual(ui.targetCands, [0]);
+      AF.input('a');
+      assert.strictEqual(ui.commands[1].action, 'item');
+      assert.strictEqual(ui.commands[1].item, 'leaf');
+      assert.strictEqual(ui.commands[1].target, 0);
+      AF.input('down'); AF.input('a');
+      AF.input('down'); AF.input('a');
+      assert.strictEqual(ui.stage, 'review');
+
+      const reviveStart = spy.records.length;
+      AF.input('a');
+      play = playResolve(ui, t, true);
+      t = play.t;
+      assert.strictEqual(ui.phase, 'command');
+      assert.strictEqual(ui.view.heroes[0].alive, true);
+      assert.strictEqual(ui.view.heroes[0].hp, 20);
+      assert.strictEqual(g.heroes[0].hp, 20);
+      assert.strictEqual(ui.view.items.leaf, 0);
+      assert.strictEqual(g.items.leaf, 0);
+      assert.strictEqual(ui.heroFx[0].state, 'idle');
+      assert.deepStrictEqual(uniqueFrames(play.frames, 'state'), ['down', 'revive', 'idle']);
+      assert.deepStrictEqual(uniqueFrames(play.frames, 'alive'), [false, true]);
+      assertReviveRenders(spy.records.slice(reviveStart), 'leaf');
+    } finally {
+      spy.restore();
+    }
+  });
+});
+
+test('fallen hero stays drawn down across rounds and revives by Mira spell', function () {
+  withRealPacing(function () {
+    const spy = spyHeroDraws();
+    try {
+      const g = fresh(5);
+      g.rng = 101;
+      g.heroes[0].hp = 1;
+      const ui = AF.start(g, ['slime'], function () {});
+      let t = 0;
+      AF.draw(ctx, t);
+
+      /* Round 1: everyone defends; slime's deterministic hit fells Aldric. */
+      for (let i = 0; i < 4; i++) { AF.input('down'); AF.input('a'); }
+      assert.strictEqual(ui.stage, 'review');
+      AF.input('a');
+      let play = playResolve(ui, t, true);
+      t = play.t;
+      assert.strictEqual(ui.phase, 'command');
+      assert.strictEqual(ui.stage, 'menu');
+      assert.strictEqual(ui.view.heroes[0].alive, false);
+      assert.strictEqual(ui.view.heroes[0].hp, 0);
+      assert.strictEqual(ui.heroFx[0].state, 'down');
+      assert.deepStrictEqual(uniqueFrames(play.frames, 'state'), ['idle', 'fall', 'down']);
+
+      /* A full defensive round keeps the fallen hero drawn down. */
+      const round2Start = spy.records.length;
+      for (let i = 0; i < 3; i++) { AF.input('down'); AF.input('a'); }
+      assert.strictEqual(ui.stage, 'review');
+      AF.input('a');
+      play = playResolve(ui, t, true);
+      t = play.t;
+      assert.strictEqual(ui.phase, 'command');
+      assert.strictEqual(ui.view.heroes[0].alive, false);
+      assert.strictEqual(ui.view.heroes[0].hp, 0);
+      assert.strictEqual(ui.heroFx[0].state, 'down');
+      assert.ok(play.frames.length > 0);
+      play.frames.forEach(function (f) {
+        assert.strictEqual(f.state, 'down', 'fallen hero remains down for the whole round');
+      });
+      assertDownRenders(spy.records.slice(round2Start), 'fallen hero stays drawn down through the next round');
+
+      const waitStart = spy.records.length;
+      for (let k = 0; k < 12; k++) { t += 0.08; AF.draw(ctx, t); }
+      assert.strictEqual(ui.heroFx[0].state, 'down');
+      assertDownRenders(spy.records.slice(waitStart), 'fallen hero remains drawn down while choosing orders');
+
+      /* Round 3: Mira casts Revive on Aldric; the others defend. */
+      const mpBefore = ui.view.heroes[1].mp;
+      AF.input('down'); AF.input('down'); AF.input('down'); AF.input('a');
+      assert.strictEqual(ui.stage, 'ability');
+      assert.strictEqual(ui.abilityIndex, 0);
+      for (let i = 0; i < 3; i++) AF.input('down');
+      AF.input('a');
+      assert.strictEqual(ui.stage, 'target');
+      assert.deepStrictEqual(ui.targetCands, [0]);
+      AF.input('a');
+      assert.strictEqual(ui.commands[1].action, 'skill');
+      assert.strictEqual(ui.commands[1].skill, 'revive');
+      assert.strictEqual(ui.commands[1].target, 0);
+      AF.input('down'); AF.input('a');
+      AF.input('down'); AF.input('a');
+      assert.strictEqual(ui.stage, 'review');
+
+      const reviveStart = spy.records.length;
+      AF.input('a');
+      play = playResolve(ui, t, true);
+      t = play.t;
+      assert.strictEqual(ui.phase, 'command');
+      assert.strictEqual(ui.view.heroes[0].alive, true);
+      assert.strictEqual(ui.view.heroes[0].hp, Math.floor(ui.view.heroes[0].maxHp / 2));
+      assert.strictEqual(g.heroes[0].hp, Math.floor(ui.view.heroes[0].maxHp / 2));
+      assert.strictEqual(ui.view.heroes[1].mp, mpBefore - 12);
+      assert.strictEqual(g.heroes[1].mp, mpBefore - 12);
+      assert.strictEqual(ui.view.items.leaf, 1);
+      assert.strictEqual(g.items.leaf, 1);
+      assert.strictEqual(ui.heroFx[0].state, 'idle');
+      assert.deepStrictEqual(uniqueFrames(play.frames, 'state'), ['down', 'revive', 'idle']);
+      assert.deepStrictEqual(uniqueFrames(play.frames, 'alive'), [false, true]);
+      assertReviveRenders(spy.records.slice(reviveStart), 'spell');
+    } finally {
+      spy.restore();
+    }
+  });
+});
+
+test('fire killing blow overrides SpriteRig.draw with ash from real Pacing', function () {
+  playElementalKillingBlow('fire', 1, 'ash');
+});
+
+test('ice killing blow overrides SpriteRig.draw with shatter from real Pacing', function () {
+  playElementalKillingBlow('ice', 3, 'shatter');
 });
 
 console.log(passed + ' tests passed');

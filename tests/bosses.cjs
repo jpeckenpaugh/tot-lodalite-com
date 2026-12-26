@@ -463,7 +463,11 @@ function verifyBoss(rec, scenario) {
     scenario.name + ': death progression should reach 1, got ' + deaths[deaths.length - 1].death);
   const deathDuration = deaths[deaths.length - 1].t - deaths[0].t;
   assert.ok(deathDuration >= 0.15, scenario.name + ': death duration too short: ' + deathDuration);
-  assert.ok(deathDuration <= 5, scenario.name + ': death duration too long: ' + deathDuration);
+  const expectedDeathDuration = scenario.id === 'warden' ? 4.5 : (scenario.id === 'tidekeeper' ? 5.5 : null);
+  if (expectedDeathDuration !== null) {
+    assert.ok(Math.abs(deathDuration - expectedDeathDuration) <= 0.5,
+      scenario.name + ': death duration ' + deathDuration + ' should be close to ' + expectedDeathDuration);
+  }
 
   /* Intro and beat lines each need their own presentation segment. */
   const maxLineSeg = (line) => rec.talkSegments.filter((s) => s.line === line.text &&

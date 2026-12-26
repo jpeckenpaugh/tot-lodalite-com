@@ -648,8 +648,15 @@ async function main() {
   /* ----------------------------- world helpers ----------------------------- */
   async function advanceDialogue(label) {
     let guard = 0;
+    let cutGuard = 0;
     while (true) {
       const s = await stateOrThrow(label);
+      if (s.mode === 'cutscene') {
+        cutGuard++;
+        if (cutGuard > 60) throw new Error(label + ': cutscene did not finish');
+        await tick(500, 10);
+        continue;
+      }
       if (s.mode !== 'dialogue') break;
       guard++;
       if (guard > 600) throw new Error(label + ': dialogue did not close');
@@ -662,7 +669,17 @@ async function main() {
     while (true) {
       guard++;
       if (guard > 2000) throw new Error(label + ': effect flow did not settle');
-      const s = await stateOrThrow(label);
+      let s = await stateOrThrow(label);
+      if (s.mode === 'cutscene') {
+        let cutGuard = 0;
+        while (s.mode === 'cutscene') {
+          cutGuard++;
+          if (cutGuard > 60) throw new Error(label + ': cutscene did not finish');
+          await tick(500, 10);
+          s = await stateOrThrow(label + ' cutscene');
+        }
+        continue;
+      }
       if (s.mode === 'dialogue') {
         await tapKey('e', 40);
         continue;
@@ -946,7 +963,7 @@ async function main() {
         lastErr = err;
         try {
           const cur = await stateOrThrow(label + ' dynamic retry');
-          if (cur.mode === 'dialogue' || cur.mode === 'fight') {
+          if (cur.mode === 'dialogue' || cur.mode === 'cutscene' || cur.mode === 'fight') {
             await resolvePending(label + ' dynamic retry');
           } else if (cur.mode === 'town') {
             await closeTown(label + ' dynamic accidental service');

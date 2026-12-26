@@ -569,6 +569,10 @@
         escape: 'blinds', defeat: 'palette', building: 'iris', stairs: 'wipe',
         region: 'mosaic', magic: 'spiral', local: 'checker'
       };
+      var DEATH_DURATIONS = {
+        slice: 1, pixel: 1.2, shatter: 1.3, ash: 1.5,
+        collapse: 1.2, liquid: 1.2, spectral: 1.6, mechanical: 1.5
+      };
       var EXPECTED_ENEMY_DEATH = {
         slime: 'liquid', blue: 'liquid', rat: 'slice', bat: 'slice',
         thorn: 'ash', bear: 'collapse', crab: 'shatter', spirit: 'spectral',
@@ -576,7 +580,6 @@
         crystal: 'shatter', construct: 'mechanical', warden: 'mechanical',
         tidekeeper: 'liquid'
       };
-      var LARGE_ENEMIES = { bear: true, spirit: true, sentry: true, crystal: true, construct: true };
 
       if (!isObj(catalog.transitions)) {
         fail(catalogFile, 'catalog transitions',
@@ -686,17 +689,15 @@
         if (typeof dur !== 'number' || !isFinite(dur) || dur <= 0) {
           fail(file, rec + ' effects.deathDuration', 'deathDuration must be a positive number of seconds.');
         } else if (enemyId === 'warden') {
-          if (dur !== 2.25) fail(file, rec + ' effects.deathDuration', 'must be 2.25 for "warden".');
+          if (dur !== 4.5) fail(file, rec + ' effects.deathDuration', 'must be 4.5 for "warden".');
         } else if (enemyId === 'tidekeeper') {
-          if (dur !== 2.9) fail(file, rec + ' effects.deathDuration', 'must be 2.9 for "tidekeeper".');
-        } else if (def.boss === true) {
-          if (dur < 0.45) fail(file, rec + ' effects.deathDuration', 'deathDuration must be at least 0.45 seconds.');
-        } else if (own(LARGE_ENEMIES, enemyId)) {
-          if (dur < 0.7 || dur > 0.9) {
-            fail(file, rec + ' effects.deathDuration', 'large enemy deathDuration must be about 0.8 seconds (0.7 to 0.9).');
+          if (dur !== 5.5) fail(file, rec + ' effects.deathDuration', 'must be 5.5 for "tidekeeper".');
+        } else if (own(DEATH_DURATIONS, fx.death)) {
+          var wantDur = DEATH_DURATIONS[fx.death];
+          if (dur !== wantDur) {
+            fail(file, rec + ' effects.deathDuration', 'must be ' + wantDur +
+              ' seconds for "' + fx.death + '" death effect.');
           }
-        } else if (dur < 0.45 || dur > 0.65) {
-          fail(file, rec + ' effects.deathDuration', 'ordinary enemy deathDuration must be 0.45 to 0.65 seconds.');
         }
         if (!isText(fx.entrance)) {
           fail(file, rec + ' effects.entrance', 'entrance must be a known scene transition kind.');

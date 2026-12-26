@@ -2220,12 +2220,16 @@
         if (!isFinite(ex) || !isFinite(ey)) return;
         var dk = ex + ',' + ey;
         if (has(doorIds, dk) && doorIds[dk] === ev.id) return;
+        var drawX = Number(ev.drawX), drawY = Number(ev.drawY);
+        if (!isFinite(drawX)) drawX = ex;
+        if (!isFinite(drawY)) drawY = ey;
+        var wx = Math.round(drawX * TS), wy = Math.round(drawY * TS);
         var padX = 3, padUp = 4, padDn = 2;
         if (ev.motion && typeof ev.motion === 'object') { padX = 16; padUp = 10; padDn = 10; }
-        if (ex < tx0 - padX || ex > tx1 + padX || ey < ty0 - padUp || ey > ty1 + padDn) return;
+        if (drawX < tx0 - padX || drawX > tx1 + padX || drawY < ty0 - padUp || drawY > ty1 + padDn) return;
         drawables.push({
-          y: ey * TS + 14,
-          draw: function () { paintEventArt(ctx, ev, map, gState, ex, ey, ex * TS, ey * TS, t, lit); }
+          y: wy + 14,
+          draw: function () { paintEventArt(ctx, ev, map, gState, ex, ey, wx, wy, t, lit); }
         });
       })(events[i]);
     }

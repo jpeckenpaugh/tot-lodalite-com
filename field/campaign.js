@@ -76,6 +76,7 @@
   var residentElapsed = 0;
   var residentTick = 0;
   var RESIDENT_STEP = 0.72;
+  var RESIDENT_WALK = 0.34;
   var encounterGrace = ARRIVAL_GRACE;
   var encounterCooldown = 0;
   var pendingBattleQueue = null;
@@ -1546,7 +1547,16 @@
     var positions = {};
     for (var i = 0; i < residentOrder.length; i++) {
       var st = residentOrder[i];
-      positions[st.key] = { x: st.x, y: st.y, facing: st.facing };
+      var x = Math.floor(st.x);
+      var y = Math.floor(st.y);
+      var drawX = (typeof st.drawX === 'number' && isFinite(st.drawX)) ? st.drawX : x;
+      var drawY = (typeof st.drawY === 'number' && isFinite(st.drawY)) ? st.drawY : y;
+      var rec = { x: x, y: y, drawX: drawX, drawY: drawY, facing: st.facing };
+      if (st.walking) {
+        rec.walking = true;
+        if (typeof st.facing === 'string' && DIRS[st.facing]) rec.moveDir = st.facing;
+      }
+      positions[st.key] = rec;
     }
     try { A.setNpcPositions(g.map, positions); } catch (err) { /* ignore */ }
   }
@@ -1581,7 +1591,14 @@
         baseFacing: facing,
         motion: isPlainObject(e.motion) ? e.motion : null,
         wp: 0,
-        tick: 0
+        tick: 0,
+        timer: (residentHash(key) % 720) / 1000,
+        walking: false,
+        walkElapsed: 0,
+        fromX: x,
+        fromY: y,
+        drawX: x,
+        drawY: y
       };
       residentState[key] = st;
       residentOrder.push(st);
@@ -1706,8 +1723,18 @@
       var other = residentOrder[i];
       if (other === st) continue;
       if (other.x === x && other.y === y) return other;
+      if (other.walking && other.fromX === x && other.fromY === y) return other;
     }
     return null;
+  }
+
+  function residentBlocksPlayerTile(x, y) {
+    for (var i = 0; i < residentOrder.length; i++) {
+      var st = residentOrder[i];
+      if (st.x === x && st.y === y) return true;
+      if (st.walking && st.fromX === x && st.fromY === y) return true;
+    }
+    return false;
   }
 
   function residentPreservesPaths(st, cx, cy, reserved) {
@@ -1892,10 +1919,29 @@
     st.tick += 1;
     var step = residentStepFor(st, reserved);
     if (!step) return false;
+    st.fromX = st.x;
+    st.fromY = st.y;
     st.x = step.x;
     st.y = step.y;
     st.facing = step.facing;
+    st.walking = true;
+    st.walkElapsed = 0;
+    st.drawX = st.fromX;
+    st.drawY = st.fromY;
     return true;
+  }
+
+  function updateResidentDraw(st) {
+    if (st.walking) {
+      var p = st.walkElapsed / RESIDENT_WALK;
+      if (!isFinite(p) || p < 0) p = 0;
+      if (p > 1) p = 1;
+      st.drawX = st.fromX + (st.x - st.fromX) * p;
+      st.drawY = st.fromY + (st.y - st.fromY) * p;
+    } else {
+      st.drawX = st.x;
+      st.drawY = st.y;
+    }
   }
 
   function updateResidents(dt) {
@@ -1906,20 +1952,30 @@
       publishResidentOverlay();
       return;
     }
-    residentElapsed += (isFinite(dt) && dt > 0) ? dt : 0;
-    if (residentElapsed < RESIDENT_STEP) {
-      publishResidentOverlay();
-      return;
-    }
-    var steps = Math.floor(residentElapsed / RESIDENT_STEP);
-    residentElapsed -= steps * RESIDENT_STEP;
-    if (steps > 4) steps = 4;
-    for (var s = 0; s < steps; s++) {
-      residentTick += 1;
-      var reserved = residentReservedTiles();
-      for (var i = 0; i < residentOrder.length; i++) {
-        moveResident(residentOrder[i], reserved);
+    var delta = (isFinite(dt) && dt > 0) ? dt : 0;
+    var reserved = null;
+    for (var i = 0; i < residentOrder.length; i++) {
+      var st = residentOrder[i];
+      if (delta > 0) {
+        st.timer += delta;
+        if (st.walking) {
+          st.walkElapsed += delta;
+          if (st.walkElapsed >= RESIDENT_WALK) {
+            st.walking = false;
+            st.walkElapsed = 0;
+          }
+        }
       }
+      if (delta > 0 && st.timer >= RESIDENT_STEP) {
+        var skipped = Math.floor(st.timer / RESIDENT_STEP);
+        st.timer -= skipped * RESIDENT_STEP;
+        if (!st.walking) {
+          if (!reserved) reserved = residentReservedTiles();
+          residentTick += 1;
+          moveResident(st, reserved);
+        }
+      }
+      updateResidentDraw(st);
     }
     publishResidentOverlay();
   }
@@ -1930,7 +1986,17 @@
     for (var i = 0; i < list.length; i++) {
       var ev = list[i];
       if (!isPlainObject(ev)) continue;
-      if (toInt(ev.x, null, null, -1) === x && toInt(ev.y, null, null, -1) === y) return ev;
+      var ex = toInt(ev.x, null, null, -1);
+      var ey = toInt(ev.y, null, null, -1);
+      if (isResidentEvent(ev) && ev.walking === true) {
+        var drawX = Number(ev.drawX);
+        var drawY = Number(ev.drawY);
+        if (isFinite(drawX) && isFinite(drawY)) {
+          ex = Math.round(drawX);
+          ey = Math.round(drawY);
+        }
+      }
+      if (ex === x && ey === y) return ev;
     }
     return null;
   }
@@ -1958,6 +2024,7 @@
       triggerEvent(ev);
       return;
     }
+    if (residentBlocksPlayerTile(nx, ny)) return;
     var tile = atlasTile(g, nx, ny);
     if (!tile || tile.walk !== true) return;
     startStep(nx, ny, dir);

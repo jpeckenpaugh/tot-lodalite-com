@@ -20,7 +20,6 @@
   /* ------------------------------------------------------------------ *
    *  Pixel helpers
    * ------------------------------------------------------------------ */
-  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function hash(x, y, s) {
     var n = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1442695041);
     n = Math.imul(n ^ (n >>> 13), 1274126177);
@@ -62,9 +61,12 @@
   function has(obj, key) {
     return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
   }
-  function seedOf(ev) {
-    var s = String(ev && (ev.id || ev.name || ev.prop || ev.style) || 'tp') + ':' +
-      String(ev && ev.x != null ? ev.x : '') + ',' + String(ev && ev.y != null ? ev.y : '');
+  function seedOf(ev, stable) {
+    var s = String(ev && (ev.id || ev.name || ev.prop || ev.style) || 'tp');
+    if (!stable) {
+      s += ':' + String(ev && ev.x != null ? ev.x : '') + ',' +
+        String(ev && ev.y != null ? ev.y : '');
+    }
     var h = 2166136261;
     for (var i = 0; i < s.length; i++) {
       h ^= s.charCodeAt(i);
@@ -1908,7 +1910,7 @@
       P(g, gx, by + dy, w, h, c);
     }
     P(g, cx - 5, by - 1, 10, 2, '#132b38');
-    var yo = oy + (seated ? 4 : 0) + (Math.sin(t * 2.1 + phase) > 0.1 ? -1 : 0);
+    var yo = oy + (seated ? 4 : 0) + (walk ? 0 : (Math.sin(t * 2.1 + phase) > 0.1 ? -1 : 0));
     if (seated) {
       p(-4, -4 + oy, 3, 4, O); p(1, -4 + oy, 3, 4, O);
       p(-3, -3 + oy, 2, 3, pants); p(1, -3 + oy, 2, 3, pants);
@@ -1930,9 +1932,11 @@
     p(-3, -6 + yo, 6, 1, trim);
     p(0, -9 + yo, 2, 3, outfitD);
     /* arms */
-    p(-5, -10 + yo, 2, 4, O); p(4, -10 + yo, 2, 4, O);
-    p(-5, -9 + yo, 1, 3, outfit); p(4, -9 + yo, 1, 3, outfitD);
-    p(-5, -7 + yo, 1, 2, skin); p(4, -7 + yo, 1, 2, skin);
+    var la = (walk && (Math.floor(t * 8 + phase) % 2) === 1) ? -1 : 0;
+    var ra = (walk && (Math.floor(t * 8 + phase) % 2) === 0) ? -1 : 0;
+    p(-5, -10 + yo + la, 2, 4, O); p(4, -10 + yo + ra, 2, 4, O);
+    p(-5, -9 + yo + la, 1, 3, outfit); p(4, -9 + yo + ra, 1, 3, outfitD);
+    p(-5, -7 + yo + la, 1, 2, skin); p(4, -7 + yo + ra, 1, 2, skin);
     if (working) {
       var hx = work > 0 ? 3 : 2;
       p(hx, -9 + yo - (work > 0 ? 1 : 0), 2, 2, skin);
@@ -2272,100 +2276,36 @@
     }
   }
 
-  /* ---------------- motion offsets ---------------- */
-  var TS_PX = 16;
-
-  function patrolOffsets(ev, motion) {
-    var pts = Array.isArray(motion.points) ? motion.points : [];
-    var out = [];
-    if (!pts.length) {
-      var r = clamp(Number(motion.radius) || 2, 0.5, 4) * TS_PX;
-      return [{ x: -r, y: 0 }, { x: r, y: 0 }];
-    }
-    var ex = Number(ev && ev.x), ey = Number(ev && ev.y);
-    var absolute = isFinite(ex) && isFinite(ey);
-    for (var j = 0; j < pts.length; j++) {
-      var pt = pts[j];
-      if (!pt) continue;
-      var px = Number(pt.x), py = Number(pt.y);
-      if (!isFinite(px) || !isFinite(py)) continue;
-      if (absolute) {
-        out.push({ x: (px - ex) * TS_PX, y: (py - ey) * TS_PX });
-      } else {
-        out.push({ x: px * TS_PX, y: py * TS_PX });
-      }
-    }
-    return out;
+  /* ---------------- motion state ---------------- */
+  function motionKindOf(ev) {
+    var m = ev && ev.motion;
+    if (typeof m === 'string') return m.toLowerCase();
+    return (m && typeof m === 'object' && m.kind != null)
+      ? String(m.kind).toLowerCase() : '';
   }
 
-  function motionState(ev, t) {
-    var m = ev && ev.motion;
-    var res = { xoff: 0, yoff: 0, walking: false, moveDir: '', seated: false, working: false };
-    if (!m || typeof m !== 'object') return res;
-    var kind = String(m.kind || '');
-    var seed = seedOf(ev);
+  function hasFractionalDraw(ev) {
+    if (!ev) return false;
+    var dx = Number(ev.drawX), dy = Number(ev.drawY);
+    if (isFinite(dx) && Math.abs(dx - Math.round(dx)) > 0.001) return true;
+    if (isFinite(dy) && Math.abs(dy - Math.round(dy)) > 0.001) return true;
+    return false;
+  }
+
+  function isWalkingEvent(ev) {
+    if (!ev) return false;
+    return !!(ev.walking || ev.moving) || hasFractionalDraw(ev);
+  }
+
+  function motionState(ev) {
+    var res = { walking: false, moveDir: '', seated: false, working: false };
+    var kind = motionKindOf(ev);
     if (kind === 'seated') { res.seated = true; return res; }
     if (kind === 'working') { res.working = true; return res; }
-    if (kind === 'wander') {
-      var rad = clamp(Number(m.radius) || 2, 0, 4);
-      var base = (seed % 97) * 0.071;
-      var rx = rad * 5;
-      var ry = rad * 3.5;
-      if (rad > 0) {
-        var a = t * 0.52;
-        res.xoff = Math.round((Math.sin(a + base) - Math.sin(base)) * rx);
-        res.yoff = Math.round((Math.sin(a * 0.73 + base * 1.9) - Math.sin(base * 1.9)) * ry);
-        var vx = Math.cos(a + base) * 0.52;
-        var vy = Math.cos(a * 0.73 + base * 1.9) * 0.73 * 0.73;
-        if (Math.abs(vx) + Math.abs(vy) > 0.15) {
-          res.walking = true;
-          if (Math.abs(vx) > Math.abs(vy)) res.moveDir = vx >= 0 ? 'right' : 'left';
-          else res.moveDir = vy >= 0 ? 'down' : 'up';
-        }
-      }
-      return res;
-    }
-    if (kind === 'patrol') {
-      var offs = patrolOffsets(ev, m);
-      if (offs.length === 0) return res;
-      if (offs.length === 1) {
-        res.xoff = Math.round(offs[0].x);
-        res.yoff = Math.round(offs[0].y);
-        return res;
-      }
-      /* walk back and forth along the polyline over time */
-      var segs = [];
-      var total = 0;
-      for (var i = 0; i < offs.length - 1; i++) {
-        var dx = offs[i + 1].x - offs[i].x;
-        var dy = offs[i + 1].y - offs[i].y;
-        var len = Math.sqrt(dx * dx + dy * dy);
-        if (len < 0.001) continue;
-        segs.push({ ax: offs[i].x, ay: offs[i].y, bx: offs[i + 1].x, by: offs[i + 1].y, len: len, dx: dx, dy: dy });
-        total += len;
-      }
-      if (!segs.length) return res;
-      /* ping-pong motion, 18 px per second; starts at the first point */
-      var span = total * 2;
-      var dist = ((t * 18) % span + span) % span;
-      if (dist > total) dist = span - dist;
-      var walked = 0;
-      for (var s = 0; s < segs.length; s++) {
-        var sg = segs[s];
-        if (dist <= walked + sg.len || s === segs.length - 1) {
-          var f = clamp((dist - walked) / sg.len, 0, 1);
-          res.xoff = Math.round(sg.ax + sg.dx * f);
-          res.yoff = Math.round(sg.ay + sg.dy * f);
-          if (sg.len > 0.01) {
-            if (Math.abs(sg.dx) > Math.abs(sg.dy)) res.moveDir = sg.dx >= 0 ? 'right' : 'left';
-            else res.moveDir = sg.dy >= 0 ? 'down' : 'up';
-          }
-          res.walking = true;
-          break;
-        }
-        walked += sg.len;
-      }
-      return res;
+    if (isWalkingEvent(ev)) res.walking = true;
+    if (ev && (ev.moveDir === 'up' || ev.moveDir === 'down' ||
+        ev.moveDir === 'left' || ev.moveDir === 'right')) {
+      res.moveDir = ev.moveDir;
     }
     return res;
   }
@@ -2381,12 +2321,13 @@
     if (!isFinite(py)) py = 0;
     var tt = Number(t);
     if (!isFinite(tt)) tt = 0;
-    px = Math.round(px); py = Math.round(py);
 
-    var phase = seedOf(ev) % 13;
-    var ms = motionState(ev, tt);
-    var cx = px + 8 + ms.xoff;
-    var by = py + 15 + ms.yoff;
+    var kind = motionKindOf(ev);
+    var stableSeed = kind === 'wander' || kind === 'patrol' || isWalkingEvent(ev);
+    var phase = seedOf(ev, stableSeed) % 13;
+    var ms = motionState(ev);
+    var cx = px + 8;
+    var by = py + 15;
     var dir = 'down';
     if (ev.facing === 'up' || ev.facing === 'down' || ev.facing === 'left' || ev.facing === 'right') dir = ev.facing;
     else if (ms.moveDir) dir = ms.moveDir;

@@ -3209,67 +3209,43 @@
     return (m && typeof m === 'object') ? m : null;
   }
 
+  function npcDrawTile(ev) {
+    var ex = Number(ev && ev.x);
+    var ey = Number(ev && ev.y);
+    if (!isFinite(ex)) ex = 0;
+    if (!isFinite(ey)) ey = 0;
+    var dx = Number(ev && ev.drawX);
+    var dy = Number(ev && ev.drawY);
+    if (!isFinite(dx)) dx = ex;
+    if (!isFinite(dy)) dy = ey;
+    return { x: dx, y: dy };
+  }
+
+  function npcIsMoving(ev) {
+    if (!ev) return false;
+    if (ev.walking === true || ev.moving === true) return true;
+    var d = npcDrawTile(ev);
+    return Math.abs(d.x - Math.round(d.x)) > 0.001 ||
+      Math.abs(d.y - Math.round(d.y)) > 0.001;
+  }
+
   function npcPosition(ev, t, phase) {
-    var bx = (Number(ev && ev.x) + 0.5) * TS;
-    var by = (Number(ev && ev.y) + 0.5) * TS;
-    if (!isFinite(bx)) bx = 0;
-    if (!isFinite(by)) by = 0;
+    var d = npcDrawTile(ev);
+    var px = Math.round((d.x + 0.5) * TS);
+    var py = Math.round((d.y + 0.5) * TS);
     var m = motionOf(ev);
     var kind = m && m.kind ? String(m.kind).toLowerCase() : '';
-    if (kind === 'wander') {
-      var r = Number(m.radius);
-      if (!isFinite(r) || r < 0) r = 2;
-      var amp = r * TS * 0.48;
-      var sp = 0.55 + (phase % 1) * 0.2;
-      return {
-        x: bx + Math.sin(t * sp + phase) * amp,
-        y: by + Math.cos(t * sp * 0.73 + phase * 1.7) * amp * 0.6,
-        pose: 'walk'
-      };
-    }
-    if (kind === 'patrol') {
-      var pts = [{ x: bx, y: by }];
-      if (Array.isArray(m.points)) {
-        for (var i = 0; i < m.points.length; i++) {
-          var pt = m.points[i];
-          if (!pt) continue;
-          var pxv = Number(pt.x), pyv = Number(pt.y);
-          if (!isFinite(pxv) || !isFinite(pyv)) continue;
-          var cx = (pxv + 0.5) * TS, cy = (pyv + 0.5) * TS;
-          var last = pts[pts.length - 1];
-          if (Math.abs(last.x - cx) > 0.01 || Math.abs(last.y - cy) > 0.01) pts.push({ x: cx, y: cy });
-        }
-      }
-      if (pts.length > 1) {
-        var total = 0, lens = [];
-        for (var s = 0; s < pts.length - 1; s++) {
-          var lx = pts[s + 1].x - pts[s].x, ly = pts[s + 1].y - pts[s].y;
-          var len = Math.sqrt(lx * lx + ly * ly);
-          lens.push(len);
-          total += len;
-        }
-        if (total > 0.001) {
-          var dist = (t * 28 + phase * 37) % (total * 2);
-          if (dist < 0) dist = -dist;
-          if (dist > total) dist = total * 2 - dist;
-          for (var k = 0; k < lens.length; k++) {
-            if (dist <= lens[k] || k === lens.length - 1) {
-              var u = lens[k] > 0 ? dist / lens[k] : 0;
-              if (u > 1) u = 1;
-              return {
-                x: pts[k].x + (pts[k + 1].x - pts[k].x) * u,
-                y: pts[k].y + (pts[k + 1].y - pts[k].y) * u,
-                pose: 'walk'
-              };
-            }
-            dist -= lens[k];
-          }
-        }
-      }
-      return { x: bx, y: by, pose: 'walk' };
-    }
-    if (kind === 'seated' || kind === 'working') return { x: bx, y: by, pose: kind };
-    return { x: bx, y: by, pose: 'idle' };
+    var moving = npcIsMoving(ev);
+    var pose = (kind === 'seated' || kind === 'working') ? kind : (moving ? 'walk' : 'idle');
+    return { x: px, y: py, drawX: d.x, drawY: d.y, pose: pose, walking: moving };
+  }
+
+  function npcTilePixels(ev) {
+    var d = npcDrawTile(ev);
+    return {
+      x: Math.round(d.x * TS),
+      y: Math.round(d.y * TS)
+    };
   }
 
   function buildingDoorTile(b) {
@@ -4054,6 +4030,7 @@
           var style = npcStyleFor(ev);
           var phase = (idx * 1.7) % 5;
           var pos0 = npcPosition(ev, t, phase);
+          var npcPx = npcTilePixels(ev);
           actors.push({
             y: pos0.y + 7,
             draw: function (gc, tt, ll) {
@@ -4062,7 +4039,7 @@
                 drawMaren(gc, pos.x, pos.y, tt, ll);
                 return;
               }
-              if (art === 'npc' && trySettlementNpc(gc, ev, tileX, tileY, tt, ll)) return;
+              if (art === 'npc' && trySettlementNpc(gc, ev, npcPx.x, npcPx.y, tt, ll)) return;
               drawVillager(gc, pos.x, pos.y, style, phase, tt, pos.pose);
             }
           });

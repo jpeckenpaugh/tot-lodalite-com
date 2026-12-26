@@ -93,8 +93,16 @@
       var x = Number(p.x);
       var y = Number(p.y);
       if (!isFinite(x) || !isFinite(y)) continue;
-      var rec = { x: Math.floor(x), y: Math.floor(y) };
+      var fx = Math.floor(x);
+      var fy = Math.floor(y);
+      var dx = Number(p.drawX);
+      var dy = Number(p.drawY);
+      if (!isFinite(dx)) dx = fx;
+      if (!isFinite(dy)) dy = fy;
+      var rec = { x: fx, y: fy, drawX: dx, drawY: dy };
       if (typeof p.facing === 'string' && FACING_SET[p.facing]) rec.facing = p.facing;
+      if (p.walking === true || p.moving === true) rec.walking = true;
+      if (typeof p.moveDir === 'string' && FACING_SET[p.moveDir]) rec.moveDir = p.moveDir;
       copy[key] = rec;
     }
     residentOverlay[mapId] = copy;
@@ -117,15 +125,25 @@
     x = Math.floor(x);
     y = Math.floor(y);
     var facing = (e && typeof e.facing === 'string' && FACING_SET[e.facing]) ? e.facing : null;
+    var drawX = x;
+    var drawY = y;
+    var walking = false;
+    var moveDir = null;
     if (overlay) {
       var p = overlay[eventKey(e, idx)];
       if (p) {
         x = p.x;
         y = p.y;
+        if (typeof p.drawX === 'number' && isFinite(p.drawX)) drawX = p.drawX;
+        else drawX = x;
+        if (typeof p.drawY === 'number' && isFinite(p.drawY)) drawY = p.drawY;
+        else drawY = y;
         if (p.facing) facing = p.facing;
+        if (p.walking === true) walking = true;
+        if (typeof p.moveDir === 'string' && FACING_SET[p.moveDir]) moveDir = p.moveDir;
       }
     }
-    return { x: x, y: y, facing: facing };
+    return { x: x, y: y, facing: facing, drawX: drawX, drawY: drawY, walking: walking, moveDir: moveDir };
   }
 
   function test(g, when) {
@@ -375,6 +393,10 @@
         var pos = activeEventPos(overlay, e, i);
         copy.x = pos.x;
         copy.y = pos.y;
+        copy.drawX = pos.drawX;
+        copy.drawY = pos.drawY;
+        if (pos.walking) copy.walking = true;
+        if (pos.moveDir) copy.moveDir = pos.moveDir;
         copy.facing = pos.facing || (typeof copy.facing === 'string' && FACING_SET[copy.facing] ? copy.facing : 'down');
         out.push(copy);
       } else {

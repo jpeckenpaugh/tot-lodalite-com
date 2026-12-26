@@ -105,7 +105,11 @@ function exerciseCampaign(label, book) {
 check(typeof validate === 'function', 'IslandValidation.validate is a function');
 check(typeof IslandValidation.registerArt === 'function', 'IslandValidation.registerArt is available');
 
-for (const name of ['driftwood', 'pass']) {
+const campaignDirs = ['driftwood', 'pass'];
+if (fs.existsSync(path.join(ROOT, 'content', 'stonehaven', 'manifest.json'))) {
+  campaignDirs.push('stonehaven');
+}
+for (const name of campaignDirs) {
   let book;
   try {
     book = loadCampaign(name);
@@ -148,5 +152,303 @@ for (const part of expected) {
 check(msg.split('\n').length > 10, 'invalid fixture reports many actionable errors with file + record');
 check(/tests\/invalid\.json: map "island":/.test(msg),
   'invalid fixture diagnostics combine file and record id');
+
+function cloneJson(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function makeFeaturesBook() {
+  const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'content', 'catalog.json'), 'utf8'));
+  const openTown = [
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................'
+  ];
+  const roomRows = [
+    '............',
+    '............',
+    '............',
+    '............',
+    '............',
+    '............',
+    '............',
+    '............',
+    '............',
+    '............'
+  ];
+  return {
+    manifest: {
+      id: 'features',
+      entry: { map: 'town', spawn: 'start' },
+      recovery: { map: 'town', spawn: 'start' },
+      maps: ['town', 'room'],
+      catalog: '../catalog.json',
+      questItems: [],
+      objectives: [{ when: {}, text: 'Explore the test town.' }],
+      lightFlag: 'lit',
+      legacy: {}
+    },
+    catalog: cloneJson(catalog),
+    maps: {
+      town: {
+        id: 'town',
+        profile: 'village',
+        theme: 'village',
+        rows: openTown,
+        tiles: {
+          '.': { art: 'grass', walk: true },
+          '#': { art: 'wall', walk: false }
+        },
+        spawns: {
+          start: { x: 1, y: 1, facing: 'down' }
+        },
+        templates: {
+          house: { art: 'cottage' },
+          gate: { art: 'gate', w: 5, h: 4, door: { x: 2, y: 3, art: 'gate' } }
+        },
+        buildings: [
+          {
+            id: 'inn',
+            template: 'house',
+            x: 3,
+            y: 2,
+            style: 'inn',
+            roof: '#b5533c',
+            walls: 'stone',
+            sign: 'inn',
+            cases: [{ effects: [{ say: 'Welcome to the inn.' }] }]
+          },
+          {
+            id: 'gate',
+            template: 'gate',
+            x: 10,
+            y: 2,
+            style: 'gate',
+            roof: '#b5533c',
+            walls: 'timber',
+            sign: 'gate',
+            cases: [{ effects: [{ say: 'The town gate stands open.' }] }]
+          }
+        ],
+        events: [
+          {
+            id: 'prop-table',
+            x: 9,
+            y: 3,
+            art: 'prop',
+            prop: 'table',
+            cases: [{ effects: [{ say: 'A sturdy table.' }] }]
+          },
+          {
+            id: 'npc-guard',
+            x: 1,
+            y: 4,
+            art: 'npc',
+            name: 'Gate Guard',
+            style: 'guard',
+            motion: { kind: 'patrol', points: [{ x: 1, y: 5 }, { x: 2, y: 5 }] },
+            cases: [{ effects: [{ say: 'Halt.' }] }]
+          },
+          {
+            id: 'npc-merchant',
+            x: 2,
+            y: 8,
+            art: 'npc',
+            name: 'Merchant',
+            style: 'merchant',
+            motion: { kind: 'wander', radius: 2 },
+            business: {
+              stock: [
+                { id: 'potion', price: 12 },
+                { id: 'iron_sword', price: 100 }
+              ],
+              cost: 5,
+              rumors: [['SAFE ROADS', 'The southern road is quiet this season.']]
+            },
+            cases: [{ effects: [{ service: 'shop' }] }]
+          }
+        ],
+        overlays: [],
+        encounters: { chance: 0, groups: [] }
+      },
+      room: {
+        id: 'room',
+        profile: 'local',
+        theme: 'wild',
+        rows: roomRows,
+        tiles: {
+          '.': { art: 'floor', walk: true },
+          '#': { art: 'wall', walk: false }
+        },
+        spawns: {
+          south: { x: 6, y: 8, facing: 'up' }
+        },
+        events: [
+          {
+            id: 'room-wardrobe',
+            x: 2,
+            y: 2,
+            art: 'prop',
+            prop: 'wardrobe',
+            cases: [{ effects: [{ say: 'Winter coats line the wardrobe.' }] }]
+          },
+          {
+            id: 'room-child',
+            x: 5,
+            y: 2,
+            art: 'npc',
+            name: 'Child',
+            style: 'child',
+            motion: { kind: 'seated' },
+            cases: [{ effects: [{ say: 'I am reading.' }] }]
+          },
+          {
+            id: 'room-sign',
+            x: 8,
+            y: 2,
+            art: 'sign',
+            cases: [{ effects: [{ say: 'Room rules.' }] }]
+          }
+        ],
+        buildings: [],
+        templates: {},
+        overlays: [],
+        encounters: { chance: 0, groups: [] }
+      }
+    }
+  };
+}
+
+const featuresBook = makeFeaturesBook();
+globalThis.Book = featuresBook;
+let featuresResult;
+try {
+  featuresResult = validate(featuresBook);
+} catch (err) {
+  throw new Error('FAIL: new town/prop/npc/business fixture did not validate:\n' + (err && err.stack ? err.stack : err));
+}
+check(featuresResult === true, 'new town/prop/npc/business fixture validates');
+check(Atlas.spawn('town', 'return-inn') && Atlas.spawn('town', 'return-inn').x === 5 && Atlas.spawn('town', 'return-inn').y === 6,
+  'default 5x4 door 2,3 resolves auto return spawn through Atlas');
+
+const badFeatures = cloneJson(featuresBook);
+const badTown = badFeatures.maps.town;
+badTown.templates.house.art = 'tower';
+const badInn = badTown.buildings.find(function (b) { return b.id === 'inn'; });
+badInn.style = 'castle';
+badInn.roof = 'gambrel';
+badInn.walls = 'glass';
+badInn.sign = 'fortress';
+const badTable = badTown.events.find(function (e) { return e.id === 'prop-table'; });
+badTable.prop = 'sofa';
+badTable.business = { cost: 1 };
+const badGuard = badTown.events.find(function (e) { return e.id === 'npc-guard'; });
+badGuard.style = 'wizard';
+const badMerchant = badTown.events.find(function (e) { return e.id === 'npc-merchant'; });
+badMerchant.business.stock[0].id = 'super_potion';
+badMerchant.business.stock[1].price = -5;
+badMerchant.business.cost = -2;
+badMerchant.business.rumors[0][1] = '';
+badMerchant.business.rumors.push(['missing text']);
+function addBadEvent(ev) {
+  ev.cases = [{ effects: [{ say: 'Bad event.' }] }];
+  badTown.events.push(ev);
+}
+addBadEvent({ id: 'prop-missing', x: 9, y: 4, art: 'prop' });
+addBadEvent({
+  id: 'npc-motion-bad',
+  x: 1,
+  y: 9,
+  art: 'npc',
+  style: 'guard',
+  motion: { kind: 'patrol', points: [{ x: 99, y: 0 }, { x: 1, y: 10 }] }
+});
+addBadEvent({
+  id: 'npc-wander-bad',
+  x: 1,
+  y: 9,
+  art: 'npc',
+  style: 'cat',
+  motion: { kind: 'wander', radius: 20 }
+});
+addBadEvent({
+  id: 'npc-kind-bad',
+  x: 2,
+  y: 9,
+  art: 'npc',
+  style: 'dog',
+  motion: { kind: 'dance' }
+});
+addBadEvent({
+  id: 'npc-business-bad',
+  x: 3,
+  y: 9,
+  art: 'npc',
+  style: 'merchant',
+  business: 'open'
+});
+addBadEvent({
+  id: 'npc-motion-type',
+  x: 4,
+  y: 9,
+  art: 'npc',
+  style: 'guard',
+  motion: 'wander'
+});
+
+let badFeaturesError = null;
+try {
+  validate(badFeatures);
+} catch (err) {
+  badFeaturesError = err;
+}
+check(!!badFeaturesError, 'malformed town/prop/npc/business fixture throws');
+const badMsg = badFeaturesError ? badFeaturesError.message : '';
+const badExpected = [
+  'template "house"',
+  'unknown village building art "tower"',
+  'building "inn"',
+  'style "castle"',
+  'roof must be a hex color',
+  'walls must be "stone" or "timber"',
+  'sign must be a known style name',
+  'event "prop-table"',
+  'unknown prop "sofa"',
+  'business is only valid on art "npc" events',
+  'event "prop-missing"',
+  'prop must be a non-empty prop id',
+  'event "npc-guard"',
+  'unknown npc style "wizard"',
+  'event "npc-merchant"',
+  'unknown stock id "super_potion"',
+  'stock price must be a non-negative integer',
+  'business.cost must be a non-negative integer',
+  'rumor text must be a non-empty string',
+  'rumor must be a [title, text] pair',
+  'event "npc-motion-bad"',
+  'motion point (99,0) is out of bounds',
+  'event "npc-wander-bad"',
+  'motion.radius 20',
+  'event "npc-kind-bad"',
+  'motion.kind "dance"',
+  'event "npc-business-bad"',
+  'business must be an object',
+  'event "npc-motion-type"',
+  'motion must be an object'
+];
+for (const part of badExpected) {
+  check(badMsg.includes(part), 'malformed new records diagnostic includes "' + part + '"');
+}
+check(/content\/features\/town\.json: map "town"/.test(badMsg),
+  'malformed new records diagnostics include source file and map record');
 
 console.log('validate.cjs: ' + passed + ' checks passed');

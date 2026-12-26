@@ -1,0 +1,352 @@
+{
+  "id": "stonehaven_miner_cottage",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "################",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#....rrrrrr....#",
+    "#....rrrrrr....#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#######.########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    "r": {
+      "art": "rug",
+      "walk": true
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 7,
+      "y": 10,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "sh_miner_exit",
+      "x": 7,
+      "y": 11,
+      "art": "door",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven",
+                "spawn": "return-sh_miner_cottage"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_fireplace",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "fireplace",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A small iron stove glows in the corner of the cottage."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_shelf",
+      "x": 4,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Bright tins and a chipped teapot sit on the shelf."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_book",
+      "x": 5,
+      "y": 1,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn copy of mountain tales lies beside the teapot."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_painting",
+      "x": 7,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The painting shows the north shaft at sunrise, the mine gate haloed in gold."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_barrel",
+      "x": 2,
+      "y": 2,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A small barrel of flour stands beside the stove."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_crate",
+      "x": 4,
+      "y": 2,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of kindling and pine cones sits ready for the stove."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_bed",
+      "x": 12,
+      "y": 2,
+      "art": "bed",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A miner's bed, tucked neatly under a bright patchwork quilt."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_wardrobe",
+      "x": 14,
+      "y": 2,
+      "art": "prop",
+      "prop": "wardrobe",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Work clothes and a warm coat hang inside the wardrobe."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_candle",
+      "x": 11,
+      "y": 3,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A candle melts slowly in a tin holder."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_table",
+      "x": 11,
+      "y": 4,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A small kitchen table holds a bowl of apples and a half-cut loaf."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_chair_a",
+      "x": 10,
+      "y": 4,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A plain chair is pushed up to the table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_chair_b",
+      "x": 12,
+      "y": 3,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A second chair waits at the table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_npc",
+      "x": 11,
+      "y": 5,
+      "art": "npc",
+      "style": "worker",
+      "name": "Miner Tamsin",
+      "motion": {
+        "kind": "seated"
+      },
+      "cases": [
+        {
+          "when": {
+            "flag": "shMineExplored"
+          },
+          "effects": [
+            {
+              "say": "You walked the north gallery with Garrick? Then you know why we keep the lamps trimmed and the timbers sound."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "After a shift in the north shaft, there is nothing better than a quiet table and a pot of tea. The mine gate is open if you want to see the workings."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_lamp",
+      "x": 14,
+      "y": 7,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A small lamp glows beside the wardrobe."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_plant",
+      "x": 1,
+      "y": 9,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A hardy little fern grows in a tin can on the windowsill."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_sack",
+      "x": 2,
+      "y": 9,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A sack of potatoes rests next to the stove."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_crate_b",
+      "x": 3,
+      "y": 9,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of chopped firewood keeps the stove burning through the night."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": []
+  }
+}

@@ -3,32 +3,31 @@
   "profile": "local",
   "theme": "village",
   "rows": [
-    "################",
-    "#........tttttt#",
-    "#........tttttt#",
-    "#........tttttt#",
-    "#........tttttt#",
-    "#........tttttt#",
-    "#....rrrrrr....#",
-    "#....rrrrrr....#",
-    "#..............#",
-    "#..............#",
-    "#..............#",
-    "#######.########"
+    "##################",
+    "#................#",
+    "#................#",
+    "#................#",
+    "#................#",
+    "#................#",
+    "#.....rrrrrr.....#",
+    "#.....rrrrrr.....#",
+    "#.....rrrrrr.....#",
+    "#................#",
+    "#................#",
+    "########.#########"
   ],
   "tiles": {
     "#": { "art": "wall", "walk": false },
     ".": { "art": "floor", "walk": true },
-    "t": { "art": "stone", "walk": true },
     "r": { "art": "rug", "walk": true }
   },
   "spawns": {
-    "south": { "x": 7, "y": 10, "facing": "up" }
+    "south": { "x": 8, "y": 10, "facing": "up" }
   },
   "events": [
     {
       "id": "store-exit",
-      "x": 7,
+      "x": 8,
       "y": 11,
       "art": "door",
       "cases": [
@@ -37,7 +36,7 @@
     },
     {
       "id": "store-counter-left",
-      "x": 3,
+      "x": 7,
       "y": 3,
       "art": "counter",
       "cases": [
@@ -46,7 +45,7 @@
     },
     {
       "id": "store-counter-mid",
-      "x": 4,
+      "x": 8,
       "y": 3,
       "art": "counter",
       "cases": [
@@ -55,7 +54,7 @@
     },
     {
       "id": "store-counter-right",
-      "x": 5,
+      "x": 9,
       "y": 3,
       "art": "counter",
       "cases": [
@@ -63,54 +62,286 @@
       ]
     },
     {
+      "id": "store-book",
+      "x": 6,
+      "y": 3,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        { "effects": [ { "say": "The apothecary's order book lists safe doses for POTIONS, ETHER and ANTIDOTES." } ] }
+      ]
+    },
+    {
+      "id": "store-candle",
+      "x": 10,
+      "y": 3,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        { "effects": [ { "say": "A mixing candle burns under a glass warming dish." } ] }
+      ]
+    },
+    {
       "id": "store-shopkeeper",
-      "x": 4,
+      "x": 8,
       "y": 4,
       "art": "npc",
       "name": "Shopkeeper",
+      "style": "merchant",
+      "motion": { "kind": "working" },
+      "business": {
+        "stock": [
+          { "id": "potion", "price": 12 },
+          { "id": "greater", "price": 32 },
+          { "id": "ether", "price": 24 },
+          { "id": "antidote", "price": 8 },
+          { "id": "leaf", "price": 28 }
+        ]
+      },
       "cases": [
         { "effects": [ { "service": "shop" } ] }
       ]
     },
     {
-      "id": "store-smith",
-      "x": 11,
-      "y": 4,
-      "art": "npc",
-      "name": "Smith",
-      "cases": [
-        { "effects": [ { "service": "smith" } ] }
-      ]
-    },
-    {
-      "id": "store-ore",
-      "x": 13,
-      "y": 2,
-      "art": "rock",
-      "cases": [
-        { "effects": [ { "say": "A basket of dark ore waits beside the forge. The smith says storm-iron hums when lightning is near." } ] }
-      ]
-    },
-    {
       "id": "store-sign",
-      "x": 11,
+      "x": 1,
       "y": 2,
       "art": "sign",
       "cases": [
-        { "effects": [ { "say": "DRIFTWOOD STORE: POTIONS, ETHER, ANTIDOTES AND PHOENIX LEAVES. The shopkeeper is at the front counter and the smith works the stone floor." } ] }
+        { "effects": [ { "say": "DRIFTWOOD APOTHECARY: POTIONS, ETHER, ANTIDOTES AND PHOENIX LEAVES. The shopkeeper is at the front counter. The smith's forge is in its own house now." } ] }
       ]
     },
     {
-      "id": "store-customer",
+      "id": "store-shelf-left",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Tall blue bottles of distilled rain water stand in careful rows." } ] }
+      ]
+    },
+    {
+      "id": "store-bottle-left-a",
+      "x": 3,
+      "y": 1,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        { "effects": [ { "say": "A red tonic bottle glows in the lamplight." } ] }
+      ]
+    },
+    {
+      "id": "store-shelf-mid",
+      "x": 4,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Jars of dried herbs are labeled in a tidy hand." } ] }
+      ]
+    },
+    {
+      "id": "store-bottle-left-b",
+      "x": 5,
+      "y": 1,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        { "effects": [ { "say": "A green bottle smells sharply of mint and tideweed." } ] }
+      ]
+    },
+    {
+      "id": "store-plant-counter",
       "x": 6,
-      "y": 7,
+      "y": 1,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A fresh herb plant is kept close to hand for poultices." } ] }
+      ]
+    },
+    {
+      "id": "store-painting",
+      "x": 11,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        { "effects": [ { "say": "A framed botanical study shows a golden Phoenix Leaf." } ] }
+      ]
+    },
+    {
+      "id": "store-shelf-right",
+      "x": 12,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Rolls of clean bandages are stacked beside clay pots." } ] }
+      ]
+    },
+    {
+      "id": "store-bottle-right-a",
+      "x": 13,
+      "y": 1,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        { "effects": [ { "say": "A purple bottle is labeled for sound sleep." } ] }
+      ]
+    },
+    {
+      "id": "store-shelf-far",
+      "x": 14,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Glass vials sparkle along the top shelf." } ] }
+      ]
+    },
+    {
+      "id": "store-bottle-right-b",
+      "x": 15,
+      "y": 1,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        { "effects": [ { "say": "A squat amber jar holds bitter antidote powder." } ] }
+      ]
+    },
+    {
+      "id": "store-plant-shelf",
+      "x": 16,
+      "y": 1,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A trailing herb hangs over the edge of the shelf." } ] }
+      ]
+    },
+    {
+      "id": "store-table",
+      "x": 14,
+      "y": 8,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        { "effects": [ { "say": "A mortar and pestle sit on the work table beside a bowl of dried flowers." } ] }
+      ]
+    },
+    {
+      "id": "store-chair-a",
+      "x": 13,
+      "y": 8,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A stool is tucked under the work table." } ] }
+      ]
+    },
+    {
+      "id": "store-chair-b",
+      "x": 15,
+      "y": 8,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A spare chair waits for customers who need a moment to rest." } ] }
+      ]
+    },
+    {
+      "id": "store-herbalist",
+      "x": 14,
+      "y": 4,
       "art": "npc",
-      "name": "Customer",
+      "name": "Herbalist",
+      "style": "villager",
+      "motion": { "kind": "working" },
       "cases": [
         {
           "when": { "flag": "crystalRestored" },
           "effects": [
-            { "say": "With the crystal shining again, the smith says the forge feels warmer than it has in years." }
+            { "say": "With the harbor light restored, the evening primrose has opened at last. What a fine omen for the shop." }
+          ]
+        },
+        {
+          "when": { "flag": "crossing" },
+          "effects": [
+            { "say": "The old bridge is mended! Soon we can send fresh remedies north without waiting for the tide." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "I grind herbs for the shopkeeper. A little antidote goes a long way in the Whispering Woods." },
+            { "say": "If you need steel, the smith has a separate forge house now. The apothecary keeps to remedies." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "store-barrel",
+      "x": 1,
+      "y": 10,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        { "effects": [ { "say": "A clean barrel of spring water is ready for mixing." } ] }
+      ]
+    },
+    {
+      "id": "store-sack",
+      "x": 2,
+      "y": 10,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        { "effects": [ { "say": "A sack of dried chamomile gives off a sweet scent." } ] }
+      ]
+    },
+    {
+      "id": "store-plant-floor",
+      "x": 16,
+      "y": 6,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A potted fern lives happily by the shop window." } ] }
+      ]
+    },
+    {
+      "id": "store-remedyCrate",
+      "x": 16,
+      "y": 10,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "when": { "unset": "storeCrateClaimed" },
+          "effects": [
+            { "give": "antidote" },
+            { "gold": 6 },
+            { "set": "storeCrateClaimed" },
+            { "say": "A sample crate of ANTIDOTES was left by the counter with a note: 'For the road.' You take one and 6 loose gold coins." }
+          ]
+        },
+        { "effects": [ { "say": "The sample crate is empty now." } ] }
+      ]
+    },
+    {
+      "id": "store-customer",
+      "x": 5,
+      "y": 7,
+      "art": "npc",
+      "name": "Customer",
+      "style": "villager",
+      "motion": { "kind": "wander", "radius": 2 },
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "With the crystal shining again, the whole town smells of clean rain and fresh herbs." }
           ]
         },
         {
@@ -123,27 +354,6 @@
           "effects": [
             { "say": "Directions? The village gate is north of the square. On the island, the Whispering Woods are west and the Eastern Beach is east." },
             { "say": "The old bridge to the tower is broken. They say calming the woods shrine with an offering will mend it." }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "store-apprentice",
-      "x": 11,
-      "y": 7,
-      "art": "npc",
-      "name": "Apprentice",
-      "cases": [
-        {
-          "when": { "flag": "warden" },
-          "effects": [
-            { "say": "You beat the Iron Warden? The smith will want to hear how lightning cracked its plating." }
-          ]
-        },
-        {
-          "effects": [
-            { "say": "The smith says lightning is the surest answer to machines. Stock up on ether before climbing the tower." },
-            { "say": "Rumors travel fast here: try the tavern inside the inn for the latest." }
           ]
         }
       ]

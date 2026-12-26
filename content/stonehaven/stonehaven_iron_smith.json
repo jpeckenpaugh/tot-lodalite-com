@@ -1,0 +1,335 @@
+{
+  "id": "stonehaven_iron_smith",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "################",
+    "#tttttttttttttt#",
+    "#tttttttttttttt#",
+    "#tttttttttttttt#",
+    "#tttttttttttttt#",
+    "#tttttttttttttt#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#######.########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    "t": {
+      "art": "stone",
+      "walk": true
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 7,
+      "y": 10,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "sh_iron_exit",
+      "x": 7,
+      "y": 11,
+      "art": "door",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven",
+                "spawn": "return-sh_iron_smith"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_forge",
+      "x": 12,
+      "y": 2,
+      "art": "prop",
+      "prop": "forge",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The forge roars behind an iron hood. Red coals breathe heat into the stone room."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_anvil",
+      "x": 10,
+      "y": 4,
+      "art": "prop",
+      "prop": "anvil",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A heavy anvil sits on an oak block, its face polished bright by years of hammer blows."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_bottle",
+      "x": 13,
+      "y": 3,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A clay bottle of tempering oil stands beside the quench trough."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_shelf_a",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Iron ingots and bar stock are stacked on the shelf."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_shelf_b",
+      "x": 3,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Tongs, hammers and files hang in tidy rows."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_shelf_c",
+      "x": 4,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A shelf of rough-forged blades waits for final polishing."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_painting",
+      "x": 8,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The painting shows the first mine cart rolling down from the north shaft."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_book",
+      "x": 5,
+      "y": 6,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "An order book records sturdy commissions for the mine and the town watch."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_table",
+      "x": 5,
+      "y": 7,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A plain worktable is scattered with leather scraps and rivets."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_chair",
+      "x": 4,
+      "y": 7,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A scarred wooden chair waits by the worktable."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_crate_a",
+      "x": 2,
+      "y": 8,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of charcoal billets for the forge."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_crate_b",
+      "x": 3,
+      "y": 8,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of leather straps and buckles for shields and vests."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_barrel",
+      "x": 14,
+      "y": 6,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A barrel of clear water stands ready for quenching hot steel."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_lamp",
+      "x": 14,
+      "y": 9,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A sturdy lamp lights the smith's bench."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_smith_npc",
+      "x": 8,
+      "y": 4,
+      "art": "npc",
+      "style": "smith",
+      "name": "Bryn Ironhand",
+      "cases": [
+        {
+          "effects": [
+            {
+              "service": "smith"
+            }
+          ]
+        }
+      ],
+      "motion": {
+        "kind": "working"
+      },
+      "business": {
+        "stock": [
+          {
+            "id": "iron_sword",
+            "price": 50
+          },
+          {
+            "id": "leather_vest",
+            "price": 38
+          },
+          {
+            "id": "chain_mail",
+            "price": 108
+          },
+          {
+            "id": "copper_ring",
+            "price": 28
+          },
+          {
+            "id": "power_band",
+            "price": 88
+          }
+        ]
+      }
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": []
+  }
+}

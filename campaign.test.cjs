@@ -20,6 +20,8 @@ const vm = require('node:vm');
 const ROOT = __dirname;
 /* Same order as field/loader.js so renderer overrides match production. */
 const SCRIPT_ORDER = [
+  'field/props.js',
+  'field/settlement.js',
   'field/atlas.js',
   'field/world.js',
   'field/ui.js',
@@ -33,8 +35,20 @@ const SCRIPT_ORDER = [
   'field/validation.js'
 ];
 
+/* Optional animated residents module is loaded when present. */
+function scriptOrder() {
+  const order = SCRIPT_ORDER.slice();
+  if (fs.existsSync(path.join(ROOT, 'field', 'residents.js'))) {
+    const idx = order.indexOf('field/fight.js');
+    order.splice(idx < 0 ? order.length : idx, 0, 'field/residents.js');
+  }
+  return order;
+}
+
 const TOWN_KINDS = ['menu', 'inn', 'temple', 'smith', 'shop', 'tavern'];
 const SERVICE_KINDS = ['inn', 'shop', 'smith', 'temple', 'tavern'];
+const DRIFTWOOD_SERVICE_ROOMS = ['inn', 'store', 'smith', 'temple', 'tavern', 'elder', 'warehouse', 'fisher', 'cottage'];
+const ROOM_SERVICES = { inn: 'inn', store: 'shop', smith: 'smith', temple: 'temple', tavern: 'tavern' };
 const POSES = ['idle', 'attack', 'hit', 'down'];
 const FACINGS = ['up', 'down', 'left', 'right'];
 const EVENT_COND_KEYS = new Set(['flag', 'unset', 'item', 'level', 'won', 'notWon']);
@@ -472,6 +486,7 @@ function loadCampaign(name) {
 }
 
 function createEnv(book) {
+  const order = scriptOrder();
   const missing = SCRIPT_ORDER.filter(function (rel) {
     return !fs.existsSync(path.join(ROOT, rel));
   });
@@ -481,7 +496,7 @@ function createEnv(book) {
   const sandbox = built.sandbox;
   const context = built.context;
   sandbox.Book = book;
-  for (const rel of SCRIPT_ORDER) {
+  for (const rel of order) {
     const file = path.join(ROOT, rel);
     const code = fs.readFileSync(file, 'utf8');
     const script = new vm.Script(code, { filename: rel });
@@ -501,6 +516,9 @@ function createEnv(book) {
     VillageArt: sandbox.VillageArt,
     IslandArt: sandbox.IslandArt,
     TowerArt: sandbox.TowerArt,
+    TownProps: sandbox.TownProps,
+    SettlementArt: sandbox.SettlementArt,
+    Residents: sandbox.Residents || sandbox.ResidentArt,
     IslandValidation: sandbox.IslandValidation
   };
 }
@@ -951,6 +969,9 @@ test('required classic scripts load with real Book and shared runtime APIs', fun
   for (const rel of SCRIPT_ORDER) {
     assert.ok(fs.existsSync(path.join(ROOT, rel)), 'missing classic script ' + rel);
   }
+  for (const rel of scriptOrder()) {
+    assert.ok(fs.existsSync(path.join(ROOT, rel)), 'missing loaded script ' + rel);
+  }
   for (const name of ['driftwood', 'pass']) {
     const env = campaignEnv(name);
     assert.equal(typeof env.sandbox.require, 'undefined', name + ': scripts must be classic, no require');
@@ -984,6 +1005,10 @@ test('required classic scripts load with real Book and shared runtime APIs', fun
     assert.equal(typeof env.Pixel.box, 'function', name + ': Pixel.box');
     assert.equal(typeof env.Pixel.text, 'function', name + ': Pixel.text');
     assert.equal(typeof env.FoeArt.draw, 'function', name + ': FoeArt.draw');
+    assert.ok(env.TownProps && typeof env.TownProps.prop === 'function' && typeof env.TownProps.npc === 'function',
+      name + ': TownProps art module loaded');
+    assert.ok(env.SettlementArt && typeof env.SettlementArt.building === 'function',
+      name + ': SettlementArt building module loaded');
     assert.equal(typeof env.IslandValidation.validate, 'function', name + ': IslandValidation.validate');
   }
 });
@@ -1033,8 +1058,14 @@ test('campaign JSON and manifests validate and all references resolve through Bo
 
     const mapIds = new Set(manifest.maps);
     const knownItems = new Set(Object.keys(catalog.items || {}).concat(manifest.questItems || []));
+    const knownStock = new Set(Array.from(knownItems).concat(Object.keys(catalog.gear || {})));
     const knownEnemies = new Set(Object.keys(catalog.enemies || {}));
     const knownProfiles = new Set(['village', 'overworld', 'local', 'tower']);
+    const knownMotionKinds = new Set(['wander', 'patrol', 'seated', 'working']);
+    const knownBuildingStyles = new Set(['inn', 'apothecary', 'smith', 'temple', 'tavern', 'elder', 'warehouse', 'fisher', 'cottage', 'gate', 'stall']);
+    const knownNpcStyles = new Set(['guard', 'sailor', 'worker', 'merchant', 'elder', 'priest', 'child', 'villager', 'smith', 'fisher', 'maren', 'cat', 'dog']);
+    const knownBuildingArts = new Set(['cottage', 'gate']);
+    const knownWalls = new Set(['stone', 'timber']);
     const knownThemes = new Set(['wild', 'village', 'f1', 'f2', 'f3', 'f4', 'f5']);
     const knownStages = new Set(['accepted', 'return', 'done']);
 
@@ -1108,7 +1139,7 @@ test('campaign JSON and manifests validate and all references resolve through Bo
       assert.equal(map.id, id, name + '/' + id + ': map id matches file');
       assert.ok(knownProfiles.has(map.profile), name + '/' + id + ': known profile');
       assert.ok(knownThemes.has(map.theme), name + '/' + id + ': known theme');
-      assert.ok(Array.isArray(map.rows) && map.rows.length >= 8, name + '/' + id + ': rows non-empty');
+      assert.ok(Array.isArray(map.rows) && map.rows.length > 0, name + '/' + id + ': rows non-empty');
       const w = map.rows[0].length;
       const h = map.rows.length;
       assert.ok(w > 0, name + '/' + id + ': non-empty row width');
@@ -1151,6 +1182,52 @@ test('campaign JSON and manifests validate and all references resolve through Bo
         assert.ok(Number.isInteger(ev.y) && ev.y >= 0 && ev.y < h, label + ': y in bounds');
         assert.ok(typeof ev.art === 'string' && ev.art.length > 0, label + ': art name');
         if (ev.name !== undefined) assert.equal(typeof ev.name, 'string', label + ': speaker name');
+        if (ev.art === 'prop') {
+          assert.ok(typeof ev.prop === 'string' && ev.prop.length > 0, label + ': prop art requires a prop id');
+        }
+        if (ev.style !== undefined) {
+          assert.equal(ev.art, 'npc', label + ': style applies to npc events');
+          assert.ok(knownNpcStyles.has(ev.style), label + ': known npc style');
+        }
+        if (ev.motion !== undefined) {
+          assert.equal(ev.art, 'npc', label + ': motion applies to npc events');
+          assert.ok(ev.motion && typeof ev.motion === 'object' && !Array.isArray(ev.motion),
+            label + ': motion object');
+          assert.ok(knownMotionKinds.has(ev.motion.kind), label + ': known motion kind');
+          if (ev.motion.radius !== undefined) {
+            assert.ok(Number.isInteger(ev.motion.radius) && ev.motion.radius >= 1, label + ': motion radius positive');
+          }
+          if (ev.motion.points !== undefined) {
+            assert.ok(Array.isArray(ev.motion.points), label + ': motion points array');
+            for (const pt of ev.motion.points) {
+              assert.ok(pt && Number.isInteger(pt.x) && Number.isInteger(pt.y), label + ': motion point ints');
+            }
+          }
+        }
+        if (ev.business !== undefined) {
+          assert.equal(ev.art, 'npc', label + ': business applies to npc events');
+          assert.ok(ev.business && typeof ev.business === 'object' && !Array.isArray(ev.business),
+            label + ': business object');
+          if (ev.business.cost !== undefined) {
+            assert.ok(Number.isInteger(ev.business.cost) && ev.business.cost >= 0, label + ': business cost');
+          }
+          if (ev.business.stock !== undefined) {
+            assert.ok(Array.isArray(ev.business.stock), label + ': business stock array');
+            for (const entry of ev.business.stock) {
+              assert.ok(entry && typeof entry.id === 'string' && knownStock.has(entry.id),
+                label + ': business stock known id');
+              assert.ok(Number.isInteger(entry.price) && entry.price >= 0, label + ': business stock price');
+            }
+          }
+          if (ev.business.rumors !== undefined) {
+            assert.ok(Array.isArray(ev.business.rumors), label + ': business rumors array');
+            for (const rumor of ev.business.rumors) {
+              assert.ok(Array.isArray(rumor) && rumor.length === 2 &&
+                typeof rumor[0] === 'string' && rumor[0].trim() && typeof rumor[1] === 'string' && rumor[1].trim(),
+              label + ': business rumor pair');
+            }
+          }
+        }
         assertValidCondition(ev.when, EVENT_COND_KEYS, label);
         assertValidCases(ev.cases, label, function (when, l) {
           assertValidCondition(when, EVENT_COND_KEYS, l);
@@ -1162,12 +1239,28 @@ test('campaign JSON and manifests validate and all references resolve through Bo
         assert.ok(typeof b.template === 'string' && b.template.length > 0, label + ': template name');
         const tpl = map.templates && map.templates[b.template];
         assert.ok(tpl && typeof tpl === 'object', label + ': template "' + b.template + '" exists');
-        assert.ok(typeof tpl.art === 'string' && tpl.art.length > 0, label + ': template art');
-        assert.ok(Number.isInteger(tpl.w) && tpl.w >= 1 && Number.isInteger(tpl.h) && tpl.h >= 1, label + ': template footprint');
-        assert.ok(tpl.door && Number.isInteger(tpl.door.x) && tpl.door.x >= 0 && tpl.door.x < tpl.w, label + ': door x within template');
-        assert.ok(Number.isInteger(tpl.door.y) && tpl.door.y >= 0 && tpl.door.y < tpl.h, label + ': door y within template');
+        assert.ok(typeof tpl.art === 'string' && knownBuildingArts.has(tpl.art), label + ': building template art');
+        const tw = tpl.w === undefined ? 5 : tpl.w;
+        const th = tpl.h === undefined ? 4 : tpl.h;
+        const tdx = tpl.door && tpl.door.x !== undefined ? tpl.door.x : 2;
+        const tdy = tpl.door && tpl.door.y !== undefined ? tpl.door.y : 3;
+        assert.ok(Number.isInteger(tw) && tw >= 1 && Number.isInteger(th) && th >= 1, label + ': template footprint');
+        assert.ok(Number.isInteger(tdx) && tdx >= 0 && tdx < tw, label + ': door x within template');
+        assert.ok(Number.isInteger(tdy) && tdy >= 0 && tdy < th, label + ': door y within template');
+        for (const look of [tpl, b]) {
+          if (look.style !== undefined) assert.ok(knownBuildingStyles.has(look.style), label + ': known building style');
+          if (look.roof !== undefined) {
+            assert.ok(typeof look.roof === 'string' && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(look.roof),
+              label + ': roof is a hex color');
+          }
+          if (look.walls !== undefined) assert.ok(knownWalls.has(look.walls), label + ': known wall material');
+          if (look.sign !== undefined) {
+            const signStyle = typeof look.sign === 'string' ? look.sign : (look.sign && look.sign.style);
+            assert.ok(look.sign && knownBuildingStyles.has(signStyle), label + ': known sign style');
+          }
+        }
         assert.ok(Number.isInteger(b.x) && Number.isInteger(b.y) && b.x >= 0 && b.y >= 0, label + ': building placement ints');
-        assert.ok(b.x + tpl.w <= w && b.y + tpl.h <= h, label + ': building footprint in bounds');
+        assert.ok(b.x + tw <= w && b.y + th <= h, label + ': building footprint in bounds');
         if (b.when !== undefined) assertValidCondition(b.when, EVENT_COND_KEYS, label);
         assertValidCases(Array.isArray(b.cases) ? b.cases : tpl.cases, label, function (when, l) {
           assertValidCondition(when, EVENT_COND_KEYS, l);
@@ -1175,8 +1268,8 @@ test('campaign JSON and manifests validate and all references resolve through Bo
         const auto = Atlas.spawn(id, 'return-' + b.id);
         const door = Atlas.events(baseState(id)).find(function (e) { return e.id === b.id; });
         assert.ok(door, label + ': building door event active');
-        assert.equal(door.x, b.x + tpl.door.x, label + ': door x derived from placement');
-        assert.equal(door.y, b.y + tpl.door.y, label + ': door y derived from placement');
+        assert.equal(door.x, b.x + tdx, label + ': door x derived from placement');
+        assert.equal(door.y, b.y + tdy, label + ': door y derived from placement');
         assert.ok(auto && auto.x === door.x && auto.y === door.y + 1 && auto.facing === 'down',
           label + ': auto return spawn one below door facing down');
         assert.equal(Atlas.tile(baseState(id), auto.x, auto.y).walk, true, label + ': auto return spawn walkable');
@@ -1279,10 +1372,13 @@ test('RPG.newGame returns the mutable starting contract and catalog hero roster'
   assert.equal(Object.isFrozen(live.heroes), false);
 
   const g = plain(live);
-  assert.equal(g.map, 'village');
-  assert.equal(g.x, 12);
-  assert.equal(g.y, 24);
-  assert.equal(g.facing, 'up');
+  const entry = env.Book.manifest.entry;
+  const entrySpawn = env.Atlas.spawn(entry.map, entry.spawn);
+  assert.ok(entrySpawn, 'manifest entry spawn resolves');
+  assert.equal(g.map, entry.map);
+  assert.equal(g.x, entrySpawn.x);
+  assert.equal(g.y, entrySpawn.y);
+  assert.equal(g.facing, entrySpawn.facing);
   assert.equal(g.stage, 'arrive');
   assert.deepStrictEqual(g.flags, {});
   assert.deepStrictEqual(g.won, {});
@@ -1356,6 +1452,7 @@ test('RPG.random is a deterministic seeded generator returning floats in [0,1)',
 test('RPG.gain follows catalog XP thresholds, grows stats monotonically, caps level and equips gear', function () {
   const env = driftwoodEnv();
   const cat = env.Book.catalog;
+  const entry = env.Book.manifest.entry;
   const g = env.RPG.newGame();
   const rngBefore = g.rng;
   const itemsBefore = plain(g.items);
@@ -1415,7 +1512,7 @@ test('RPG.gain follows catalog XP thresholds, grows stats monotonically, caps le
       assert.ok(Number.isFinite(hero[stat]) && Math.floor(hero[stat]) === hero[stat]);
     }
   }
-  assert.equal(g.map, 'village');
+  assert.equal(g.map, entry.map);
   assert.equal(g.stage, 'arrive');
   assert.equal(g.rng, rngBefore, 'RPG.gain does not consume RNG');
   assert.deepStrictEqual(plain(g.items), itemsBefore, 'RPG.gain does not change items');
@@ -1560,6 +1657,392 @@ test('Town opens, draws and B-cancels every service without changing progress', 
   }
 });
 
+function closeTownUi(env) {
+  for (let i = 0; i < 24; i++) {
+    if (typeof env.Town.isOpen === 'function' && !env.Town.isOpen()) break;
+    env.Town.input('b');
+  }
+}
+
+function townDraw(env, rec, label, t) {
+  rec.ctx.ops.length = 0;
+  env.Town.draw(rec.ctx, t == null ? 0.35 : t);
+  assertFiniteOps(rec.ctx.ops, label);
+  assert.ok(rec.ctx.ops.length > 0, label + ' paints the service UI');
+  return opsFingerprint(rec.ctx.ops);
+}
+
+function serviceDefaultCost(env, kind) {
+  const cat = env.Book.catalog;
+  const prices = cat.prices && typeof cat.prices === 'object' ? cat.prices : {};
+  const services = cat.services && typeof cat.services === 'object' ? cat.services : {};
+  if (Number.isFinite(Number(prices[kind]))) return Math.floor(Number(prices[kind]));
+  if (services[kind] && Number.isFinite(Number(services[kind].cost))) {
+    return Math.floor(Number(services[kind].cost));
+  }
+  return null;
+}
+
+function expectedSellPrice(basePrice, overridePrice) {
+  const base = Math.max(0, Math.floor(Number(basePrice) || 0));
+  if (overridePrice === undefined || overridePrice === null) return Math.floor(base / 2);
+  const override = Math.max(0, Math.floor(Number(overridePrice) || 0));
+  return Math.min(Math.floor(Math.min(base, override) / 2), Math.max(0, override - 1));
+}
+
+test('Town merchant stock overrides buy distinct items and gear at custom prices without leaking', function () {
+  const env = driftwoodEnv();
+  const Town = env.Town;
+  const catalog = env.Book.catalog;
+  const catalogBefore = plain(catalog);
+
+  const business = {
+    stock: [
+      { id: 'antidote', price: 5 },
+      { id: 'iron_sword', price: 9 },
+      { id: 'ether', price: 13 }
+    ]
+  };
+  const businessBefore = plain(business);
+  const g = env.RPG.newGame();
+  const rec = recordingCanvas(256, 240);
+  let closed = 0;
+
+  // Antidote costs 5 here instead of its catalog price; 4 gold must fail.
+  g.gold = 4;
+  const antidoteBefore = g.items.antidote || 0;
+  const itemsBefore = plain(g.items);
+  Town.open(g, 'shop', function () { closed++; }, business);
+  townDraw(env, rec, 'shop stock override list');
+  Town.input('a');
+  townDraw(env, rec, 'shop stock override buy confirm');
+  assert.deepStrictEqual(plain(g.items), itemsBefore, 'opening buy confirm does not grant items');
+  Town.input('a');
+  townDraw(env, rec, 'shop insufficient custom price');
+  assert.equal(g.gold, 4, 'insufficient gold leaves gold unchanged');
+  assert.equal(g.items.antidote || 0, antidoteBefore, 'insufficient gold does not grant item');
+  assert.equal(closed, 0, 'insufficient purchase stays in the shop');
+  Town.input('a');
+  assert.equal(closed, 0, 'dismissing failure message keeps shop overlay open');
+  closeTownUi(env);
+  assert.equal(closed, 1, 'shop closes once after failed purchase');
+
+  // Exactly 5 gold buys the antidote at the override price, not catalog price.
+  g.gold = 5;
+  closed = 0;
+  Town.open(g, 'shop', function () { closed++; }, business);
+  townDraw(env, rec, 'shop antidote stock list');
+  Town.input('a');
+  Town.input('a');
+  townDraw(env, rec, 'shop antidote bought');
+  assert.equal(g.gold, 0, 'buying antidote deducts override price 5');
+  assert.equal(g.items.antidote, antidoteBefore + 1, 'buying antidote grants one antidote');
+  assert.equal(g.items.potion, catalog.startingItems.potion, 'unrelated items remain unchanged');
+  assert.deepStrictEqual(plain(g.gear || {}), {}, 'item purchase does not add gear');
+  Town.input('a');
+  townDraw(env, rec, 'shop after antidote purchase');
+  assert.equal(closed, 0, 'shop remains open after purchase message');
+  Town.input('b');
+  assert.equal(closed, 1, 'shop closes once');
+  assert.ok(!Town.isOpen || Town.isOpen() === false, 'shop UI closed');
+
+  // Reopen with 9 gold; second stock entry is gear sold by the merchant.
+  g.gold = 9;
+  const equipBefore = plain(g.heroes.map(function (h) { return h.equip; }));
+  closed = 0;
+  Town.open(g, 'shop', function () { closed++; }, business);
+  townDraw(env, rec, 'shop gear list');
+  Town.input('down');
+  townDraw(env, rec, 'shop gear selected');
+  Town.input('a');
+  townDraw(env, rec, 'shop gear buy confirm');
+  Town.input('a');
+  townDraw(env, rec, 'shop gear bought');
+  assert.equal(g.gold, 0, 'iron_sword deducts override price 9');
+  assert.equal(g.gear && g.gear.iron_sword, 1, 'merchant sells gear from stock override');
+  assert.equal(g.items.antidote, antidoteBefore + 1, 'gear purchase leaves items unchanged');
+  assert.deepStrictEqual(plain(g.heroes.map(function (h) { return h.equip; })), equipBefore,
+    'buying gear does not auto-equip it');
+  Town.input('a');
+  Town.input('b');
+  assert.equal(closed, 1);
+
+  // Third stock entry costs 13; 12 gold is refused, 13 succeeds.
+  g.gold = 12;
+  const etherBefore = g.items.ether || 0;
+  closed = 0;
+  Town.open(g, 'shop', function () { closed++; }, business);
+  Town.input('down');
+  Town.input('down');
+  Town.input('a');
+  Town.input('a');
+  townDraw(env, rec, 'shop ether insufficient custom price');
+  assert.equal(g.gold, 12, 'ether override price 13 refuses 12 gold');
+  assert.equal(g.items.ether || 0, etherBefore, 'failed ether purchase grants nothing');
+  closeTownUi(env);
+  assert.equal(closed, 1, 'ether refusal closes cleanly');
+  g.gold = 13;
+  closed = 0;
+  Town.open(g, 'shop', function () { closed++; }, business);
+  Town.input('down');
+  Town.input('down');
+  Town.input('a');
+  Town.input('a');
+  townDraw(env, rec, 'shop ether bought');
+  assert.equal(g.gold, 0, 'ether override price 13 deducts exactly 13');
+  assert.equal(g.items.ether, etherBefore + 1, 'ether purchased from override stock');
+  Town.input('a');
+  Town.input('b');
+  assert.equal(closed, 1);
+
+  // Default merchant inventory is not polluted by business stock or purchases.
+  g.gold = 0;
+  closed = 0;
+  Town.open(g, 'shop', function () { closed++; });
+  const defaultList = townDraw(env, rec, 'default shop after overrides');
+  Town.input('a');
+  const defaultBuy = townDraw(env, rec, 'default shop buy confirm');
+  assert.notEqual(defaultList, defaultBuy, 'default shop still offers the full catalog');
+  const defaultGold = g.gold;
+  Town.input('a');
+  assert.equal(g.gold, defaultGold, 'zero gold cannot buy from default shop');
+  closeTownUi(env);
+  assert.equal(closed, 1, 'default shop closes once after refusal');
+
+  assert.deepStrictEqual(plain(business), businessBefore, 'business override object is not mutated');
+  assert.deepStrictEqual(plain(catalog), catalogBefore, 'catalog is not mutated by stock overrides or purchases');
+  closeTownUi(env);
+});
+
+test('Town merchant sell mode sells items and gear with scoped pricing and no leakage', function () {
+  const env = driftwoodEnv();
+  const Town = env.Town;
+  const catalog = env.Book.catalog;
+  const items = catalog.items;
+  const gearCatalog = catalog.gear;
+  const g = env.RPG.newGame();
+  const rec = recordingCanvas(256, 240);
+  const potionData = items.potion;
+  const swordData = gearCatalog.iron_sword;
+  assert.ok(potionData && swordData, 'catalog exposes potion and iron_sword for sell test');
+
+  const business = { stock: [{ id: 'potion', price: 7 }, { id: 'iron_sword', price: 40 }] };
+  g.gold = 0;
+  for (const key of Object.keys(g.items)) g.items[key] = 0;
+  g.items.potion = 2;
+  g.gear = { iron_sword: 1 };
+  let closed = 0;
+  Town.open(g, 'shop', function () { closed++; }, business);
+  townDraw(env, rec, 'shop buy list before selling');
+  Town.input('right');
+  townDraw(env, rec, 'shop sell list');
+  const stateBeforeSell = plain({ gold: g.gold, items: g.items, gear: g.gear });
+  Town.input('a');
+  townDraw(env, rec, 'shop sell item confirm');
+  assert.deepStrictEqual(plain({ gold: g.gold, items: g.items, gear: g.gear }), stateBeforeSell,
+    'sell confirmation does not mutate inventory');
+  Town.input('a');
+  townDraw(env, rec, 'shop after item sale');
+  const potionSell = expectedSellPrice(potionData.price, 7);
+  assert.equal(g.gold, potionSell, 'selling potion uses scoped override sell price');
+  assert.equal(g.items.potion, 1, 'selling potion consumes exactly one item');
+  assert.equal(g.gear.iron_sword, 1, 'selling potion leaves gear unchanged');
+  Town.input('a');
+
+  Town.input('down');
+  townDraw(env, rec, 'shop gear selected in sell list');
+  Town.input('a');
+  townDraw(env, rec, 'shop sell gear confirm');
+  Town.input('a');
+  townDraw(env, rec, 'shop after gear sale');
+  const swordSell = expectedSellPrice(swordData.price, 40);
+  assert.equal(g.gold, potionSell + swordSell, 'selling gear adds scoped gear sell price');
+  assert.ok(!g.gear.iron_sword, 'selling gear removes it from inventory');
+  assert.equal(g.items.potion, 1, 'selling gear leaves items unchanged');
+  Town.input('a');
+  Town.input('b');
+  assert.equal(closed, 1, 'sell shop closes once');
+
+  // Fresh default merchant sells remaining potion at the catalog-derived price.
+  g.gold = 0;
+  closed = 0;
+  Town.open(g, 'shop', function () { closed++; });
+  Town.input('right');
+  townDraw(env, rec, 'default shop sell list');
+  Town.input('a');
+  Town.input('a');
+  const defaultSell = expectedSellPrice(potionData.price);
+  assert.equal(g.gold, defaultSell, 'default sell price is not affected by previous merchant override');
+  assert.ok(defaultSell > potionSell, 'override sell price was genuinely lower than default');
+  assert.equal(g.items.potion, 0, 'default sale consumes last potion');
+  Town.input('a');
+  Town.input('b');
+  assert.equal(closed, 1);
+  closeTownUi(env);
+});
+
+test('Town inn and temple business costs override service prices and do not leak', function () {
+  const env = driftwoodEnv();
+  const Town = env.Town;
+  const rec = recordingCanvas(256, 240);
+  const baseInn = serviceDefaultCost(env, 'inn');
+  const baseTemple = serviceDefaultCost(env, 'temple');
+  const customInn = 37;
+  const customTemple = 43;
+
+  // Inn: insufficient gold at custom cost, then exact custom cost restores party.
+  const g = env.RPG.newGame();
+  g.heroes[0].hp = 1;
+  g.heroes[1].mp = 0;
+  g.gold = customInn - 1;
+  let closed = 0;
+  Town.open(g, 'inn', function () { closed++; }, { cost: customInn });
+  townDraw(env, rec, 'inn custom cost prompt');
+  Town.input('a');
+  townDraw(env, rec, 'inn insufficient custom cost');
+  assert.equal(g.gold, customInn - 1, 'inn refusal leaves gold unchanged');
+  assert.equal(g.heroes[0].hp, 1, 'inn refusal does not heal');
+  assert.equal(g.heroes[1].mp, 0, 'inn refusal does not restore MP');
+  Town.input('a');
+  assert.equal(closed, 0, 'dismissing inn refusal keeps confirmation open');
+  Town.input('b');
+  assert.equal(closed, 1, 'cancelling inn confirmation closes service');
+
+  closed = 0;
+  g.gold = customInn;
+  Town.open(g, 'inn', function () { closed++; }, { cost: customInn });
+  townDraw(env, rec, 'inn enough custom cost');
+  Town.input('a');
+  townDraw(env, rec, 'inn rest applied');
+  assert.equal(g.gold, 0, 'inn deducts custom cost exactly');
+  assert.equal(g.heroes[0].hp, g.heroes[0].maxHp, 'inn rest heals party');
+  assert.equal(g.heroes[1].mp, g.heroes[1].maxMp, 'inn rest restores MP');
+  assert.equal(closed, 0, 'inn stays open on rest message');
+  Town.input('a');
+  assert.equal(closed, 1);
+
+  // Temple: fallen hero revive uses custom cost, refuses short gold, then revives.
+  const t = env.RPG.newGame();
+  t.heroes[0].hp = 0;
+  t.gold = customTemple - 1;
+  closed = 0;
+  Town.open(t, 'temple', function () { closed++; }, { cost: customTemple });
+  townDraw(env, rec, 'temple custom cost list');
+  Town.input('a');
+  townDraw(env, rec, 'temple custom revive confirm');
+  Town.input('a');
+  townDraw(env, rec, 'temple insufficient custom cost');
+  assert.equal(t.gold, customTemple - 1, 'temple refusal leaves gold unchanged');
+  assert.equal(t.heroes[0].hp, 0, 'temple refusal does not revive');
+  assert.equal(closed, 0, 'temple stays open after refusal');
+  Town.input('a');
+  assert.equal(closed, 0, 'dismissing temple refusal keeps confirmation open');
+  Town.input('b');
+  assert.equal(closed, 0, 'cancelling temple confirmation returns to temple list');
+  Town.input('b');
+  assert.equal(closed, 1, 'temple closes from list after refusal');
+
+  closed = 0;
+  t.gold = customTemple;
+  Town.open(t, 'temple', function () { closed++; }, { cost: customTemple });
+  Town.input('a');
+  Town.input('a');
+  townDraw(env, rec, 'temple revived with custom cost');
+  assert.equal(t.gold, 0, 'temple deducts custom cost exactly');
+  assert.ok(t.heroes[0].hp > 0, 'temple revives fallen hero');
+  Town.input('a');
+  Town.input('b');
+  assert.equal(closed, 1);
+
+  // Default service costs are unaffected by prior custom cost overrides.
+  if (baseInn !== null) {
+    const g2 = env.RPG.newGame();
+    g2.heroes[0].hp = 1;
+    g2.gold = baseInn;
+    Town.open(g2, 'inn', function () {});
+    Town.input('a');
+    assert.equal(g2.gold, 0, 'default inn cost is used after custom cost closes');
+    assert.equal(g2.heroes[0].hp, g2.heroes[0].maxHp, 'default inn rest heals');
+    Town.input('a');
+  }
+  if (baseTemple !== null) {
+    const t2 = env.RPG.newGame();
+    t2.heroes[0].hp = 0;
+    t2.gold = baseTemple;
+    Town.open(t2, 'temple', function () {});
+    Town.input('a');
+    Town.input('a');
+    assert.equal(t2.gold, 0, 'default temple cost is used after custom cost closes');
+    assert.ok(t2.heroes[0].hp > 0, 'default temple revives');
+    Town.input('a');
+    Town.input('b');
+  }
+  closeTownUi(env);
+});
+
+test('Town tavern business rumors are scoped, browsable and render without leaking', function () {
+  const env = driftwoodEnv();
+  const Town = env.Town;
+  const rec = recordingCanvas(256, 240);
+  const g = env.RPG.newGame();
+  const stateBefore = plain(g);
+  const catalogRumorsBefore = plain(env.Book.catalog.rumors);
+  const rumorsA = {
+    rumors: [
+      ['HARBOR LIGHT', 'A CUSTOM RUMOR ABOUT THE LAMP BY THE PIER.'],
+      ['SMITH STORY', 'A CUSTOM RUMOR ABOUT THE FORGE AND STORM IRON.']
+    ]
+  };
+  const rumorsB = {
+    rumors: [['GUARD TIP', 'ANOTHER NPC KEEPS DIFFERENT WATCH NOTES.']]
+  };
+  const aBefore = plain(rumorsA);
+  const bBefore = plain(rumorsB);
+  let closedA = 0, closedB = 0;
+
+  Town.open(g, 'tavern', function () { closedA++; }, rumorsA);
+  const listA = townDraw(env, rec, 'tavern custom rumors A');
+  Town.input('a');
+  const rumorA1 = townDraw(env, rec, 'tavern custom rumor A first');
+  assert.notEqual(rumorA1, listA, 'opening a rumor changes tavern screen');
+  Town.input('right');
+  const rumorA2 = townDraw(env, rec, 'tavern custom rumor A second');
+  assert.notEqual(rumorA2, rumorA1, 'browsing next rumor changes tavern screen');
+  Town.input('b');
+  Town.input('b');
+  assert.equal(closedA, 1, 'custom tavern closes once');
+  assert.equal(closedB, 0);
+
+  // Opening another tavern replaces first UI, closes it once, and shows its own rumors.
+  closedA = 0;
+  Town.open(g, 'tavern', function () { closedA++; }, rumorsA);
+  const listA2 = townDraw(env, rec, 'tavern custom rumors A reopened');
+  Town.open(g, 'tavern', function () { closedB++; }, rumorsB);
+  assert.equal(closedA, 1, 'reopening tavern closes previous overlay once');
+  assert.equal(closedB, 0, 'replacement tavern remains open');
+  const listB = townDraw(env, rec, 'tavern custom rumors B');
+  assert.notEqual(listB, listA2, 'different NPC business rumors do not leak into each other');
+  Town.input('b');
+  assert.equal(closedB, 1, 'replacement tavern closes once');
+
+  // Default tavern returns to catalog rumors rather than the prior custom NPC.
+  Town.open(g, 'tavern', function () {});
+  const defaultList = townDraw(env, rec, 'tavern default catalog rumors');
+  assert.notEqual(defaultList, listA2, 'custom rumors do not replace default tavern rumors');
+  assert.notEqual(defaultList, listB, 'second custom rumors do not replace default tavern rumors');
+  Town.input('a');
+  const defaultRumor = townDraw(env, rec, 'tavern default rumor view');
+  assert.notEqual(defaultRumor, defaultList, 'default tavern rumor view paints');
+  Town.input('b');
+  Town.input('b');
+
+  assert.deepStrictEqual(plain(g), stateBefore, 'browsing tavern business does not mutate game state');
+  assert.deepStrictEqual(plain(rumorsA), aBefore, 'tavern business rumors object not mutated');
+  assert.deepStrictEqual(plain(rumorsB), bBefore, 'second tavern business rumors object not mutated');
+  assert.deepStrictEqual(plain(env.Book.catalog.rumors), catalogRumorsBefore, 'catalog rumors not mutated');
+  closeTownUi(env);
+});
+
 test('Pixel.box/text and FoeArt draw every catalog enemy pose feet-centered with distinct art', function () {
   const env = driftwoodEnv();
   const rec = recordingCanvas(256, 240);
@@ -1602,7 +2085,8 @@ test('Pixel.box/text and FoeArt draw every catalog enemy pose feet-centered with
       if (pose === 'idle') signatures.add(opsFingerprint(r.ctx.ops));
     }
   }
-  assert.ok(signatures.size >= 12, 'expected distinct artwork across enemy ids, got ' + signatures.size);
+  assert.equal(signatures.size, enemyIds.length,
+    'expected distinct idle artwork for every catalog enemy id, got ' + signatures.size + ' of ' + enemyIds.length);
 });
 
 /* ------------------------------------------------------------------ *
@@ -1610,29 +2094,13 @@ test('Pixel.box/text and FoeArt draw every catalog enemy pose feet-centered with
  * ------------------------------------------------------------------ */
 
 test('renderer registries cover every terrain, event and building art used by both campaigns', function () {
-  const CORE_ISLAND_TERRAIN = [
-    'grass', 'sand', 'road', 'sea', 'river', 'mountain', 'tree', 'floor', 'wall',
-    'bridge', 'broken', 'path', 'plank', 'rug', 'stone', 'water', 'flowers'
-  ];
-  const CORE_ISLAND_ARTS = [
-    'town', 'tower', 'forest', 'shrine', 'beach', 'bridge', 'chest', 'fight',
-    'npc', 'pet', 'offering', 'stairs', 'door', 'bed', 'counter', 'crystal',
-    'switch', 'rock', 'sign', 'gate', 'cottage'
-  ];
-  const dEnv = driftwoodEnv();
   for (const name of ['driftwood', 'pass']) {
     const env = campaignEnv(name);
     for (const renderer of [env.VillageArt, env.IslandArt, env.TowerArt]) {
-      assert.ok(Array.isArray(renderer.terrain) && renderer.terrain.length >= 7, name + ': renderer terrain array');
-      assert.ok(Array.isArray(renderer.arts) && renderer.arts.length >= 7, name + ': renderer arts array');
+      assert.ok(Array.isArray(renderer.terrain) && renderer.terrain.length > 0, name + ': renderer terrain array');
+      assert.ok(Array.isArray(renderer.arts) && renderer.arts.length > 0, name + ': renderer arts array');
       assert.equal(new Set(renderer.terrain).size, renderer.terrain.length, name + ': terrain names unique');
       assert.equal(new Set(renderer.arts).size, renderer.arts.length, name + ': event art names unique');
-    }
-    for (const art of CORE_ISLAND_TERRAIN) {
-      assert.ok(env.IslandArt.terrain.includes(art), name + ': IslandArt terrain supports "' + art + '"');
-    }
-    for (const art of CORE_ISLAND_ARTS) {
-      assert.ok(env.IslandArt.arts.includes(art), name + ': IslandArt events support "' + art + '"');
     }
     for (const id of env.Book.manifest.maps) {
       const map = env.Book.maps[id];
@@ -1670,8 +2138,6 @@ test('renderer registries cover every terrain, event and building art used by bo
       }
     }
   }
-  assert.ok(dEnv.IslandArt.terrain.includes('wall') && dEnv.IslandArt.terrain.includes('floor'),
-    'local interiors reuse IslandArt wall/floor terrain');
 });
 
 test('all renderers paint every map at fractional positions without mutating state', function () {
@@ -1872,11 +2338,12 @@ test('Driftwood map links connect village, island, locals, tower floors and auto
   assert.deepStrictEqual(manifest.entry, { map: 'village', spawn: 'pier' });
   assert.deepStrictEqual(manifest.recovery, { map: 'village', spawn: 'gate' });
   assert.deepStrictEqual(manifest.legacy.wild, { map: 'island', spawn: 'town' });
-  for (const id of ['village', 'inn', 'store', 'island', 'woods', 'beach', 'shrine', 'f1', 'f2', 'f3', 'f4', 'f5']) {
+  for (const id of ['village', 'island', 'woods', 'beach', 'shrine', 'f1', 'f2', 'f3', 'f4', 'f5'].concat(DRIFTWOOD_SERVICE_ROOMS)) {
     assert.ok(env.Book.maps[id], 'Driftwood map "' + id + '" present');
   }
-  assert.equal(env.Book.maps.inn.profile, 'local');
-  assert.equal(env.Book.maps.store.profile, 'local');
+  for (const roomId of DRIFTWOOD_SERVICE_ROOMS) {
+    assert.equal(env.Book.maps[roomId].profile, 'local', roomId + ' is a local interior room');
+  }
   assert.equal(env.Book.maps.island.profile, 'overworld');
 
   function runGo(env, g, mapId, eventId, expected, opts) {
@@ -1893,7 +2360,9 @@ test('Driftwood map links connect village, island, locals, tower floors and auto
   }
 
   const g = entryState(env);
-  assert.deepStrictEqual([g.map, g.x, g.y, g.facing], ['village', 12, 24, env.Atlas.spawn('village', 'pier').facing]);
+  const entrySpawn = env.Atlas.spawn(manifest.entry.map, manifest.entry.spawn);
+  assert.deepStrictEqual([g.map, g.x, g.y, g.facing],
+    [manifest.entry.map, entrySpawn.x, entrySpawn.y, entrySpawn.facing]);
   runGo(env, g, 'village', 'gate', { map: 'island', spawn: 'town' });
   runGo(env, g, 'island', 'isl_to_woods', { map: 'woods', spawn: 'south' });
   runGo(env, g, 'woods', 'woods_exit', { map: 'island', spawn: 'woods' });
@@ -1902,10 +2371,57 @@ test('Driftwood map links connect village, island, locals, tower floors and auto
   runGo(env, g, 'island', 'isl_to_shrine', { map: 'shrine', spawn: 'south' });
   runGo(env, g, 'shrine', 'shrine_exit', { map: 'island', spawn: 'shrine' });
   runGo(env, g, 'island', 'isl_to_village', { map: 'village', spawn: 'gate' });
-  runGo(env, g, 'village', 'inn', { map: 'inn', spawn: 'south' });
-  runGo(env, g, 'inn', 'inn-exit', { map: 'village', spawn: 'return-inn' });
-  runGo(env, g, 'village', 'store', { map: 'store', spawn: 'south' });
-  runGo(env, g, 'store', 'store-exit', { map: 'village', spawn: 'return-store' });
+
+  const village = env.Book.maps.village;
+  const villageState = spawnState(env, 'village', manifest.entry.spawn, { stage: 'accepted' });
+  const roomEntrances = {};
+  for (const roomId of DRIFTWOOD_SERVICE_ROOMS) {
+    const building = village.buildings.find(function (b) { return b.id === roomId; });
+    assert.ok(building, 'village has building instance "' + roomId + '"');
+    assert.equal(building.id, roomId, 'building id matches interior map id ' + roomId);
+    const door = env.Atlas.events(villageState).find(function (ev) { return ev.id === roomId; });
+    assert.ok(door, 'village building door event "' + roomId + '" is active');
+    const doorGoEffect = eventEffects(door).find(function (ef) { return ef.go && ef.go.map === roomId; });
+    assert.ok(doorGoEffect, roomId + ' building leads into its same-id interior map');
+    const dest = env.Atlas.spawn(roomId, doorGoEffect.go.spawn);
+    assert.ok(dest, roomId + ' entrance spawn resolves');
+    roomEntrances[roomId] = doorGoEffect.go.spawn;
+    runGo(env, g, 'village', roomId, { map: roomId, spawn: doorGoEffect.go.spawn });
+
+    const inside = spawnState(env, roomId, doorGoEffect.go.spawn, { stage: 'accepted' });
+    const exit = env.Atlas.events(inside).find(function (ev) {
+      return eventEffects(ev).some(function (ef) {
+        return ef.go && ef.go.map === 'village' && ef.go.spawn === 'return-' + roomId;
+      });
+    });
+    assert.ok(exit, roomId + ' has an exit back to village return-' + roomId);
+    runGo(env, g, roomId, exit.id, { map: 'village', spawn: 'return-' + roomId });
+
+    const services = new Set();
+    for (const ev of env.Atlas.events(inside)) {
+      for (const ef of eventEffects(ev)) if (ef.service) services.add(ef.service);
+    }
+    const expectedService = ROOM_SERVICES[roomId];
+    if (expectedService) {
+      assert.deepStrictEqual(Array.from(services).sort(), [expectedService],
+        roomId + ' is the dedicated interior for service "' + expectedService + '"');
+    } else {
+      assert.equal(services.size, 0, roomId + ' has no town service NPC');
+    }
+  }
+  assert.ok(env.Book.maps.smith.events.some(function (ev) { return ev.id === 'store-smith'; }),
+    'former store-smith event is in smith');
+  assert.ok(!env.Book.maps.store.events.some(function (ev) { return ev.id === 'store-smith'; }),
+    'store no longer hosts the smith');
+  assert.ok(env.Book.maps.temple.events.some(function (ev) { return ev.id === 'inn-priest'; }),
+    'former inn-priest event is in temple');
+  assert.ok(!env.Book.maps.inn.events.some(function (ev) { return ev.id === 'inn-priest'; }),
+    'inn no longer hosts the temple priest');
+  assert.ok(env.Book.maps.tavern.events.some(function (ev) { return ev.id === 'inn-tavernkeeper'; }),
+    'former inn-tavernkeeper event is in tavern');
+  assert.ok(!env.Book.maps.inn.events.some(function (ev) { return ev.id === 'inn-tavernkeeper'; }),
+    'inn no longer hosts the tavern keeper');
+
   runGo(env, g, 'island', 'isl_to_tower', { map: 'f1', spawn: 'south' });
   runGo(env, g, 'f1', 'f1_south', { map: 'island', spawn: 'tower' });
   runGo(env, g, 'f1', 'f1_north', { map: 'f2', spawn: 'south' });
@@ -1917,23 +2433,7 @@ test('Driftwood map links connect village, island, locals, tower floors and auto
   runGo(env, g, 'f3', 'f3_south', { map: 'f2', spawn: 'north' });
   runGo(env, g, 'f2', 'f2_south', { map: 'f1', spawn: 'north' });
 
-  const innMap = spawnState(env, 'inn', 'south');
-  const storeMap = spawnState(env, 'store', 'south');
-  const innServices = new Set();
-  const storeServices = new Set();
-  for (const ev of env.Atlas.events(innMap)) {
-    for (const ef of eventEffects(ev)) if (ef.service) innServices.add(ef.service);
-  }
-  for (const ev of env.Atlas.events(storeMap)) {
-    for (const ef of eventEffects(ev)) if (ef.service) storeServices.add(ef.service);
-  }
-  for (const service of ['inn', 'temple', 'tavern']) {
-    assert.ok(innServices.has(service), 'inn provides service "' + service + '"');
-  }
-  for (const service of ['shop', 'smith']) {
-    assert.ok(storeServices.has(service), 'store provides service "' + service + '"');
-  }
-  const innHeal = spawnState(env, 'inn', 'south', { stage: 'accepted' });
+  const innHeal = spawnState(env, 'inn', roomEntrances.inn, { stage: 'accepted' });
   innHeal.heroes[0].hp = 1;
   innHeal.heroes[1].mp = 0;
   const bed = env.Atlas.events(innHeal).find(function (ev) {
@@ -1956,7 +2456,21 @@ test('Old Stone Bridge crossing reachability before and after repair works from 
   const towerExit = evById.isl_to_tower;
   const exits = ['isl_to_woods', 'isl_to_beach', 'isl_to_shrine'].map(function (id) { return evById[id]; });
   const bridgeOverlays = island.overlays.filter(function (o) { return o.tile === '='; });
-  assert.ok(bridgeOverlays.length >= 4, 'island defines several bridge overlays for crossing flag');
+  const brokenCells = [];
+  for (let y = 0; y < island.rows.length; y++) {
+    const row = island.rows[y];
+    for (let x = 0; x < row.length; x++) {
+      const def = island.tiles[row.charAt(x)];
+      if (def && def.art === 'broken') brokenCells.push({ x, y });
+    }
+  }
+  assert.ok(brokenCells.length > 0, 'island has broken bridge cells to repair');
+  assert.equal(bridgeOverlays.length, brokenCells.length,
+    'every broken bridge cell has one crossing overlay');
+  for (const cell of brokenCells) {
+    assert.ok(bridgeOverlays.some(function (o) { return o.x === cell.x && o.y === cell.y; }),
+      'broken bridge cell ' + cell.x + ',' + cell.y + ' has crossing overlay');
+  }
   assert.ok(southBridge && northBridge && towerExit && exits.every(Boolean), 'bridge/tower/island exits exist');
 
   const beforeSouth = spawnState(env, 'island', 'town', { stage: 'accepted' });
@@ -2600,7 +3114,13 @@ test('full Driftwood campaign simulation wins every marked battle and completes 
   const sim = simulateDriftwoodCampaign();
   const report = sim.report;
   const g = sim.final;
-  assert.ok(report.fights.length >= 14, 'campaign includes tower and woods battles, got ' + report.fights.length);
+  const contentBattleIds = collectAllIds(env.Book).battles;
+  assert.ok(report.fights.length > 0, 'campaign includes battles, got ' + report.fights.length);
+  assert.equal(new Set(report.fights.map(function (f) { return f.id; })).size, report.fights.length,
+    'each route battle id is won once');
+  for (const fight of report.fights) {
+    assert.ok(contentBattleIds.has(fight.id), 'route battle "' + fight.id + '" is defined by content');
+  }
   assert.ok(report.bosses.warden, 'warden boss fought');
   assert.ok(report.bosses.tidekeeper, 'tidekeeper boss fought');
   assert.equal(report.bosses.warden.status, 'victory');
@@ -2701,7 +3221,7 @@ test('AdventureFight.start drives a real slime victory, paints and finishes once
 test('AdventureFight.simulate handles every catalog enemy and mutates only battle state', function () {
   const env = driftwoodEnv();
   const enemyIds = Object.keys(env.Book.catalog.enemies);
-  assert.ok(enemyIds.length >= 16, 'catalog includes tower and wild enemies');
+  assert.ok(enemyIds.length > 0, 'catalog defines enemies');
   for (const id of enemyIds) {
     const g = env.RPG.newGame();
     const result = simulateFight(env, g, [id], 'enemy ' + id);

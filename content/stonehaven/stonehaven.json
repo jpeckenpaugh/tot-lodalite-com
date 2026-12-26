@@ -1,0 +1,1695 @@
+{
+  "id": "stonehaven",
+  "profile": "village",
+  "theme": "village",
+  "rows": [
+    "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+    "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+    "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+    "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+    "MMMMMMMMMMMMMMdddpdddMMMMMMMMMMMMMMM",
+    "MMMMMMMddddddddddpdddddddddddMMMMMMM",
+    "MMMMMMdddddddddddpddddddddddddMMMMMM",
+    "MMMMggggggggggccccccccggggggggggMMMM",
+    "MMgggggffgggggccccccccggggggggggggMM",
+    "MMgggggffgggggccccccccggggggggggggMM",
+    "MMgggggffgggggggggggggggggggggggggMM",
+    "MggggggggggggggggggggggggggggggggggM",
+    "MppppppppppppppppppppppppppppppppppM",
+    "MMggfffgggggggccccccccggggggfffgggMM",
+    "MgggggggggggggccccccccgggggggggggggM",
+    "MgggggggggggggccccccccgggggffggggggM",
+    "MgggggggggggggccccccccgggggffggggggM",
+    "MgggggggggggggccccccccgggggggggggggM",
+    "MppppppppppppppppppppppppppppppppppM",
+    "MMggggggggggccccccccccccggggggggggMM",
+    "MMgffgggggggccccccccccccggggggggggMM",
+    "MMggggggggggccccccccccccggggggggggMM",
+    "MMggggggggggccccccccccccggggggggggMM",
+    "MMggggggggggccccccccccccggggggggggMM",
+    "MMggggggggggccccccccccccggggggggggMM",
+    "MppppppppppppppppppppppppppppppppppM",
+    "MMggffffggggggggrrrggggggggggggffgMM",
+    "MMMMggggggggggggrrrggffffggggggMMMMM",
+    "MMMMMMggffffggggrrrgggggggggggMMMMMM",
+    "MMMMMMMMMMMgfffgrrrggggggMMMMMMMMMMM"
+  ],
+  "tiles": {
+    "M": {
+      "art": "mountain",
+      "walk": false
+    },
+    "g": {
+      "art": "grass",
+      "walk": true
+    },
+    "f": {
+      "art": "flowers",
+      "walk": true
+    },
+    "p": {
+      "art": "path",
+      "walk": true
+    },
+    "c": {
+      "art": "cobble",
+      "walk": true
+    },
+    "d": {
+      "art": "dirt",
+      "walk": true
+    },
+    "r": {
+      "art": "road",
+      "walk": true
+    }
+  },
+  "spawns": {
+    "south_gate": {
+      "x": 17,
+      "y": 28,
+      "facing": "up"
+    },
+    "square": {
+      "x": 17,
+      "y": 18,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "sh_mine_sign",
+      "x": 15,
+      "y": 6,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "STONEHAVEN MINE — NORTH SHAFT. All visitors report to the guard before entering. Hard hats and trimmed lamps required beyond the gate."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine_cart",
+      "x": 13,
+      "y": 6,
+      "art": "prop",
+      "prop": "cart",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A dented ore cart waits on the rails. Flecks of bright iron glint in the mountain dust."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine_rock_a",
+      "x": 8,
+      "y": 5,
+      "art": "prop",
+      "prop": "rock",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Dark ore veins thread through the pale mountain stone."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine_crate_a",
+      "x": 9,
+      "y": 5,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of pick heads and spare lamp wicks sits beside the mine road."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine_crate_b",
+      "x": 11,
+      "y": 5,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Coil upon coil of sturdy hemp rope fills this weatherproof crate."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine_barrel_a",
+      "x": 10,
+      "y": 5,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The barrel holds lamp oil and smells sharply of resin."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine_barrel_b",
+      "x": 6,
+      "y": 6,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A barrel of iron nails and rail spikes, freshly brought up from the valley."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine_sack_a",
+      "x": 12,
+      "y": 6,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A sack of pale blasting powder is tied tight with red cord."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine_rock_b",
+      "x": 28,
+      "y": 5,
+      "art": "prop",
+      "prop": "rock",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A pale slab of ore-bearing rock leans against the mountain wall."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine_crate_c",
+      "x": 29,
+      "y": 6,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Spare timber props for the deep gallery are stacked in this crate."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine_barrel_c",
+      "x": 27,
+      "y": 5,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Cold, clean water for the night shift fills this barrel."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine_sack_b",
+      "x": 27,
+      "y": 6,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The sack crinkles with coarse rock salt from the lower vein."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine_post_a",
+      "x": 21,
+      "y": 6,
+      "art": "prop",
+      "prop": "post",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A stout timber post marks the edge of the mine yard."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine_guard",
+      "x": 22,
+      "y": 5,
+      "art": "npc",
+      "style": "guard",
+      "name": "Guard Hale",
+      "cases": [
+        {
+          "when": {
+            "flag": "shMineExplored"
+          },
+          "effects": [
+            {
+              "say": "You came back up from the north gallery in one piece. Good. The whole town sleeps easier when the shift is safe."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "This is the north shaft of Stonehaven Mine. The ore carts run down to the smiths below the square."
+            },
+            {
+              "say": "Shift Boss Garrick is inside if you want a look at the workings. Keep to the lamps and watch your step."
+            }
+          ]
+        }
+      ],
+      "motion": {
+        "kind": "patrol",
+        "points": [
+          {
+            "x": 22,
+            "y": 5
+          },
+          {
+            "x": 26,
+            "y": 5
+          },
+          {
+            "x": 26,
+            "y": 6
+          },
+          {
+            "x": 22,
+            "y": 6
+          }
+        ]
+      }
+    },
+    {
+      "id": "sh_garden_lamp_a",
+      "x": 15,
+      "y": 7,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A lamp burns steadily beside the path from the mine yard."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_garden_lamp_b",
+      "x": 19,
+      "y": 7,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A lamp burns steadily beside the path from the mine yard."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_garden_flower_a",
+      "x": 14,
+      "y": 8,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Mountain bellflowers nod along the edge of the garden walk."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_garden_flower_b",
+      "x": 21,
+      "y": 8,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Mountain bellflowers nod along the edge of the garden walk."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_garden_flower_c",
+      "x": 14,
+      "y": 9,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A bed of hardy blue blooms brightens the stone walk."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_garden_flower_d",
+      "x": 21,
+      "y": 9,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A bed of hardy blue blooms brightens the stone walk."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_garden_tree_a",
+      "x": 14,
+      "y": 10,
+      "art": "prop",
+      "prop": "tree",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A wind-shaped pine spreads its boughs over the garden wall."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_garden_tree_b",
+      "x": 21,
+      "y": 10,
+      "art": "prop",
+      "prop": "tree",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A wind-shaped pine spreads its boughs over the garden wall."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_garden_plant_a",
+      "x": 14,
+      "y": 11,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A stone planter of mountain herbs scents the air."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_garden_plant_b",
+      "x": 21,
+      "y": 11,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A stone planter of mountain herbs scents the air."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine_wanderer",
+      "x": 17,
+      "y": 10,
+      "art": "npc",
+      "style": "villager",
+      "name": "Tomas",
+      "cases": [
+        {
+          "when": {
+            "flag": "shMineExplored"
+          },
+          "effects": [
+            {
+              "say": "So you walked the north gallery! The old timbers there are older than the temple bell."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "The mine gate is just north of here. Guard Hale keeps the yard in order and the shift boss keeps the lamps lit."
+            }
+          ]
+        }
+      ],
+      "motion": {
+        "kind": "wander",
+        "radius": 2
+      }
+    },
+    {
+      "id": "sh_gap_tree_a",
+      "x": 4,
+      "y": 13,
+      "art": "prop",
+      "prop": "tree",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tall pine shades the lane between the houses."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_gap_tree_b",
+      "x": 11,
+      "y": 13,
+      "art": "prop",
+      "prop": "tree",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tall pine shades the lane between the houses."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_gap_tree_c",
+      "x": 24,
+      "y": 13,
+      "art": "prop",
+      "prop": "tree",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tall pine shades the lane between the houses."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_gap_tree_d",
+      "x": 31,
+      "y": 13,
+      "art": "prop",
+      "prop": "tree",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tall pine shades the lane between the houses."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_well",
+      "x": 18,
+      "y": 15,
+      "art": "prop",
+      "prop": "well",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The town well is roofed with slate and ringed by worn stone. The water is cold, clean, and tastes faintly of the mountain."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_plaza_lamp_a",
+      "x": 14,
+      "y": 14,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tall lamp lights the north-west corner of the square."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_plaza_lamp_b",
+      "x": 21,
+      "y": 14,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tall lamp lights the north-east corner of the square."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_plaza_flower_a",
+      "x": 14,
+      "y": 15,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A barrel of mountain daisies brightens the square."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_plaza_flower_b",
+      "x": 21,
+      "y": 15,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A barrel of mountain daisies brightens the square."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_plaza_plant_a",
+      "x": 14,
+      "y": 17,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A clipped evergreen shrub in a stone tub stands beside the square."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_plaza_plant_b",
+      "x": 21,
+      "y": 17,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A clipped evergreen shrub in a stone tub stands beside the square."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_yard_tree",
+      "x": 9,
+      "y": 19,
+      "art": "prop",
+      "prop": "tree",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "An old apple tree leans over the garden fence."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_yard_fence_a",
+      "x": 5,
+      "y": 20,
+      "art": "prop",
+      "prop": "fence",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A split-rail fence borders the little garden."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_yard_fence_b",
+      "x": 6,
+      "y": 20,
+      "art": "prop",
+      "prop": "fence",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A split-rail fence borders the little garden."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_yard_fence_c",
+      "x": 7,
+      "y": 20,
+      "art": "prop",
+      "prop": "fence",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A split-rail fence borders the little garden."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_yard_flower_a",
+      "x": 4,
+      "y": 21,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Sweet peas climb the garden fence in a tumble of color."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_yard_flower_b",
+      "x": 10,
+      "y": 21,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Sweet peas climb the garden fence in a tumble of color."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_yard_laundry",
+      "x": 3,
+      "y": 22,
+      "art": "prop",
+      "prop": "laundry",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Clean linen snaps on the line in the mountain breeze."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_yard_garden_a",
+      "x": 5,
+      "y": 22,
+      "art": "prop",
+      "prop": "garden",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Neat rows of cabbages and hardy greens thrive in the mountain soil."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_yard_garden_b",
+      "x": 7,
+      "y": 22,
+      "art": "prop",
+      "prop": "garden",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Neat rows of cabbages and hardy greens thrive in the mountain soil."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_yard_sack",
+      "x": 8,
+      "y": 23,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A bulging sack of seed potatoes rests at the edge of the garden."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_yard_barrel",
+      "x": 4,
+      "y": 24,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A rain barrel sits under the gutter of the garden wall."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_yard_crate",
+      "x": 8,
+      "y": 24,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of hand tools waits beside the garden gate."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_yard_gardener",
+      "x": 6,
+      "y": 22,
+      "art": "npc",
+      "style": "worker",
+      "name": "Marta",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The soil up here is thin, but the mountain sun warms it by noon. These greens keep the miners fed through the cold months."
+            }
+          ]
+        }
+      ],
+      "motion": {
+        "kind": "working"
+      }
+    },
+    {
+      "id": "sh_market_plant",
+      "x": 12,
+      "y": 20,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A potted fern softens the corner of the market square."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_market_cart",
+      "x": 20,
+      "y": 20,
+      "art": "prop",
+      "prop": "cart",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Peddler Joss keeps a bright-painted cart of bottles, packets and travel gear."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_market_stall",
+      "x": 21,
+      "y": 20,
+      "art": "prop",
+      "prop": "stall",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A striped awning shades the peddler's cart from mountain rain."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_market_crate_a",
+      "x": 22,
+      "y": 21,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of empty tonic bottles is stacked behind the stall."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_market_crate_b",
+      "x": 23,
+      "y": 21,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Spare canvas and rope are bundled in this crate."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_market_barrel",
+      "x": 22,
+      "y": 22,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A barrel of fresh spring water sits behind the stall."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_market_lamp_a",
+      "x": 12,
+      "y": 23,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A lamp marks the west edge of the market square."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_market_lamp_b",
+      "x": 23,
+      "y": 23,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A lamp marks the east edge of the market square."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_cart_merchant",
+      "x": 19,
+      "y": 20,
+      "art": "npc",
+      "style": "merchant",
+      "name": "Peddler Joss",
+      "cases": [
+        {
+          "effects": [
+            {
+              "service": "shop"
+            }
+          ]
+        }
+      ],
+      "motion": {
+        "kind": "working"
+      },
+      "business": {
+        "stock": [
+          {
+            "id": "potion",
+            "price": 13
+          },
+          {
+            "id": "antidote",
+            "price": 9
+          },
+          {
+            "id": "ether",
+            "price": 26
+          },
+          {
+            "id": "leaf",
+            "price": 30
+          }
+        ]
+      }
+    },
+    {
+      "id": "sh_market_child",
+      "x": 16,
+      "y": 22,
+      "art": "npc",
+      "style": "child",
+      "name": "Tilly",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "I like watching the peddler tie little bows on the tonic bottles. One day I will climb all the way to the mine lamps!"
+            }
+          ]
+        }
+      ],
+      "motion": {
+        "kind": "wander",
+        "radius": 2
+      }
+    },
+    {
+      "id": "sh_market_dog",
+      "x": 15,
+      "y": 20,
+      "art": "npc",
+      "style": "dog",
+      "name": "Biscuit",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Biscuit wags her tail and sniffs hopefully for a dropped biscuit."
+            }
+          ]
+        }
+      ],
+      "motion": {
+        "kind": "wander",
+        "radius": 2
+      }
+    },
+    {
+      "id": "sh_cottage_tree",
+      "x": 31,
+      "y": 20,
+      "art": "prop",
+      "prop": "tree",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A rowan tree shades the miner's cottage garden."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_cottage_laundry",
+      "x": 31,
+      "y": 22,
+      "art": "prop",
+      "prop": "laundry",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A miner's work shirts dry on the line beside the cottage."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_cottage_flower_a",
+      "x": 30,
+      "y": 20,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Golden marigolds edge the cottage path."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_cottage_flower_b",
+      "x": 32,
+      "y": 23,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Golden marigolds edge the cottage path."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_cottage_fence_a",
+      "x": 30,
+      "y": 23,
+      "art": "prop",
+      "prop": "fence",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A low rail fence keeps the chickens out of the flower bed."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_cottage_fence_b",
+      "x": 31,
+      "y": 23,
+      "art": "prop",
+      "prop": "fence",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A low rail fence keeps the chickens out of the flower bed."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_road_lamp_a",
+      "x": 15,
+      "y": 26,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A lamp lights the southern approach to Stonehaven."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_road_lamp_b",
+      "x": 19,
+      "y": 26,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A lamp lights the southern approach to Stonehaven."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_town_sign",
+      "x": 15,
+      "y": 28,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "STONEHAVEN — Inland mining town. The square ahead keeps the well, inn, apothecary, tavern and temple. Smiths flank the north square; the mine lies north."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_road_tree_a",
+      "x": 7,
+      "y": 27,
+      "art": "prop",
+      "prop": "tree",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A hardy mountain pine stands beside the south road."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_road_bush_a",
+      "x": 5,
+      "y": 27,
+      "art": "prop",
+      "prop": "bush",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Low juniper bushes cling to the rocky slope."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_road_tree_b",
+      "x": 27,
+      "y": 27,
+      "art": "prop",
+      "prop": "tree",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A hardy mountain pine stands beside the south road."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_road_rock_a",
+      "x": 22,
+      "y": 27,
+      "art": "prop",
+      "prop": "rock",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A mossy boulder rests among the wildflowers."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_road_bush_b",
+      "x": 24,
+      "y": 28,
+      "art": "prop",
+      "prop": "bush",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Low juniper bushes cling to the rocky slope."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_road_flower_a",
+      "x": 10,
+      "y": 28,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Wild mountain asters dot the meadow beside the road."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_road_flower_b",
+      "x": 12,
+      "y": 29,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Wild mountain asters dot the meadow beside the road."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_road_laundry",
+      "x": 8,
+      "y": 26,
+      "art": "prop",
+      "prop": "laundry",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A farmhouse washing line dries in the sun near the meadow."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_road_fence",
+      "x": 9,
+      "y": 28,
+      "art": "prop",
+      "prop": "fence",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A weathered fence follows the edge of the lower meadow."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_road_post_a",
+      "x": 15,
+      "y": 29,
+      "art": "prop",
+      "prop": "post",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A carved waypost marks the southern road into Stonehaven."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_road_post_b",
+      "x": 19,
+      "y": 29,
+      "art": "prop",
+      "prop": "post",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A carved waypost marks the southern road into Stonehaven."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [
+    {
+      "id": "sh_inn",
+      "template": "cottage",
+      "x": 2,
+      "y": 8,
+      "style": "inn",
+      "roof": "#b5533c",
+      "walls": "timber",
+      "sign": "inn",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven_inn",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apothecary",
+      "template": "cottage",
+      "x": 9,
+      "y": 8,
+      "style": "apothecary",
+      "roof": "#3f8f7a",
+      "walls": "stone",
+      "sign": "apothecary",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven_apothecary",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_iron_smith",
+      "template": "cottage",
+      "x": 22,
+      "y": 8,
+      "style": "smith",
+      "roof": "#4b5a70",
+      "walls": "stone",
+      "sign": "smith",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven_iron_smith",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_smith",
+      "template": "cottage",
+      "x": 29,
+      "y": 8,
+      "style": "smith",
+      "roof": "#9a4a2d",
+      "walls": "timber",
+      "sign": "smith",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven_steel_smith",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elderhouse",
+      "template": "cottage",
+      "x": 2,
+      "y": 14,
+      "style": "elder",
+      "roof": "#c28a3a",
+      "walls": "timber",
+      "sign": "elder",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven_elderhouse",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern",
+      "template": "cottage",
+      "x": 9,
+      "y": 14,
+      "style": "tavern",
+      "roof": "#4e7a45",
+      "walls": "timber",
+      "sign": "tavern",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven_tavern",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple",
+      "template": "cottage",
+      "x": 22,
+      "y": 14,
+      "style": "temple",
+      "roof": "#6f5aa8",
+      "walls": "stone",
+      "sign": "temple",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven_temple",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse",
+      "template": "cottage",
+      "x": 29,
+      "y": 14,
+      "style": "warehouse",
+      "roof": "#7a5c42",
+      "walls": "stone",
+      "sign": "warehouse",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven_warehouse",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_miner_cottage",
+      "template": "cottage",
+      "x": 25,
+      "y": 21,
+      "style": "cottage",
+      "roof": "#3f7f9e",
+      "walls": "timber",
+      "sign": "cottage",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven_miner_cottage",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_mine",
+      "template": "gate",
+      "x": 15,
+      "y": 1,
+      "style": "gate",
+      "roof": "#3d3732",
+      "walls": "stone",
+      "sign": "gate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven_mine",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "templates": {
+    "cottage": {
+      "art": "cottage",
+      "w": 5,
+      "h": 4,
+      "door": {
+        "x": 2,
+        "y": 3
+      }
+    },
+    "gate": {
+      "art": "gate",
+      "w": 5,
+      "h": 4,
+      "door": {
+        "x": 2,
+        "y": 3,
+        "art": "gate"
+      }
+    }
+  },
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": []
+  }
+}

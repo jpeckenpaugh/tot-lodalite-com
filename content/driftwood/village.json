@@ -3,57 +3,112 @@
   "profile": "village",
   "theme": "village",
   "rows": [
-    "gggggggggggggggggggggggggggggggg",
-    "gggggggggggggggggggggggggggggggg",
-    "gggggggggggggggggggggggggggggggg",
-    "gggggggggggggggggggggggggggggggg",
-    "gggggggggggggggggggggggggggggggg",
-    "gggggggggggggggggggggggggggggggg",
-    "gggggggggpppppppgggggggggggggggg",
-    "ggggggggg..rrr..gggggggggggggggg",
-    "ggggggggg..rrr..gggggggggggggggg",
-    "ggggggggg..rrr..gggggggggggggggg",
-    "gggggggggggrrrgggggggggggggggggg",
-    "gggggggggggrrrgggggggggggggggggg",
-    "gggggggggggrrrgggggggggggggggggg",
-    "gggggggggggpppgggggggggggggggggg",
-    "ggggg.ppppppPpppppp.gggggggggggg",
-    "ggggg.ppppppppppppp.gggggggggggg",
-    "ggggg.PpppppppppPpp.gggggggggggg",
-    "ggggg.ppppppppppppp.gggggggggggg",
-    "ggggggpppppppppppppggggggggggggg",
-    "gggg......sssss......ggggggggggg",
-    "SSSSssssssdddddssssssSSSSSSSSSSS",
-    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~",
-    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~",
-    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~",
-    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~",
-    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~",
-    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~",
-    "~~~~~~~~~ddddddd~~~~~~~~~~~~~~~~",
-    "~~~~~~~~~Ddddddd~~~~~~~~~~~~~~~~",
-    "~~~~~~~~~ddddddD~~~~~~~~~~~~~~~~",
-    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
+    "tt...t..t........t.t.......t.......t..t.......t.",
+    "t..t..t........t..t.......t.t.......t........t.t",
+    ".......F.t......F.t........FtF......t.F.....F.t.",
+    "......FF.......F.F.t......F..t.....F.t.......F.t",
+    "........Ft.....tF...F.....t.F......tF.F.....t.F.",
+    "......F.........................................",
+    "...r.......rrr........rr.......rr.......rrF..F..",
+    "..rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr.F....",
+    "..rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr...FF.",
+    "t..rr......rrr........rr.......rr.......rr.F....",
+    ".tFrr.....FrrrF.......rr.....t.rr.....t.rrF..F..",
+    "tF.rr......rrrF.......rr.....Ftrr.....F.rrFF....",
+    ".tFrr.....FrrrF.......rr......Frr......trr..F...",
+    "...rr......rrrF.......rr.....F.rr......Frrt.....",
+    "FFFrrppppppppppppppppccccccccccccccccrrrrrrrr.F.",
+    "F.F.pppppppppppppppppcccccccccccccccc..rr.......",
+    ".F..pppppppppppppppppcccccccccccccccc..rr.......",
+    "F..Fpppppppppppppppppcccccccccccccccc..rr.......",
+    ".FF.pppppppppppppppppcccccccccccccccc..rr.......",
+    "....pppppppppppppppppccccccccccccccccccccccccccc",
+    "SSSSssssssdddddssssssccccccccccccccccsssssssssss",
+    "~~~~~~~~~~~ddd~~~~~~~~ssssssssssss~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~ddd~~~~~~~~~~~sssssss~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~ddd~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~ddddddd~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~Ddddddd~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~ddddddD~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
   ],
   "tiles": {
-    ".": { "art": "grass", "walk": true },
-    "g": { "art": "grass", "walk": false },
-    "s": { "art": "sand", "walk": true },
-    "S": { "art": "sand", "walk": false },
-    "r": { "art": "road", "walk": true },
-    "R": { "art": "road", "walk": false },
-    "p": { "art": "plaza", "walk": true },
-    "P": { "art": "plaza", "walk": false },
-    "d": { "art": "dock", "walk": true },
-    "D": { "art": "dock", "walk": false },
-    "~": { "art": "water", "walk": false }
+    ".": {
+      "art": "grass",
+      "walk": true
+    },
+    "g": {
+      "art": "grass",
+      "walk": false
+    },
+    "s": {
+      "art": "sand",
+      "walk": true
+    },
+    "S": {
+      "art": "sand",
+      "walk": false
+    },
+    "r": {
+      "art": "road",
+      "walk": true
+    },
+    "R": {
+      "art": "road",
+      "walk": false
+    },
+    "p": {
+      "art": "plaza",
+      "walk": true
+    },
+    "P": {
+      "art": "plaza",
+      "walk": false
+    },
+    "d": {
+      "art": "dock",
+      "walk": true
+    },
+    "D": {
+      "art": "dock",
+      "walk": false
+    },
+    "~": {
+      "art": "water",
+      "walk": false
+    },
+    "t": {
+      "art": "tree",
+      "walk": false
+    },
+    "F": {
+      "art": "flowers",
+      "walk": true
+    },
+    "c": {
+      "art": "cobble",
+      "walk": true
+    }
   },
   "spawns": {
-    "pier": { "x": 12, "y": 24, "facing": "up" },
-    "gate": { "x": 12, "y": 6, "facing": "down" }
+    "pier": {
+      "x": 12,
+      "y": 24,
+      "facing": "up"
+    },
+    "gate": {
+      "x": 12,
+      "y": 6,
+      "facing": "down"
+    }
   },
   "events": [
     {
@@ -64,55 +119,99 @@
       "name": "Maren",
       "cases": [
         {
-          "when": { "flag": "marenDone" },
+          "when": {
+            "flag": "marenDone"
+          },
           "effects": [
-            { "say": "The lamp in every window burns bright tonight. Rest awhile, heroes. The roads are safe and the sea is calm." }
+            {
+              "say": "The lamp in every window burns bright tonight. Rest awhile, heroes. The roads are safe and the sea is calm."
+            }
           ]
         },
         {
-          "when": { "flag": "crystalRestored", "unset": "marenDone" },
+          "when": {
+            "flag": "crystalRestored",
+            "unset": "marenDone"
+          },
           "effects": [
-            { "say": "You carry the light! We saw the golden beam reach all the way to the harbor." },
-            { "say": "I had nearly given up hope. Rest now. Driftwood is safe, and the tide is turning." },
-            { "set": "marenDone" },
-            { "stage": "done" }
+            {
+              "say": "You carry the light! We saw the golden beam reach all the way to the harbor."
+            },
+            {
+              "say": "I had nearly given up hope. Rest now. Driftwood is safe, and the tide is turning."
+            },
+            {
+              "set": "marenDone"
+            },
+            {
+              "stage": "done"
+            }
           ]
         },
         {
-          "when": { "flag": "tidekeeper" },
+          "when": {
+            "flag": "tidekeeper"
+          },
           "effects": [
-            { "say": "The Tidekeeper has fallen. Touch the crystal atop the tower and wake it before the next high tide." }
+            {
+              "say": "The Tidekeeper has fallen. Touch the crystal atop the tower and wake it before the next high tide."
+            }
           ]
         },
         {
-          "when": { "flag": "warden" },
+          "when": {
+            "flag": "warden"
+          },
           "effects": [
-            { "say": "The Iron Warden is beaten. Climb the stairs to the crystal and wake it before high tide." }
+            {
+              "say": "The Iron Warden is beaten. Climb the stairs to the crystal and wake it before high tide."
+            }
           ]
         },
         {
-          "when": { "flag": "drain" },
+          "when": {
+            "flag": "drain"
+          },
           "effects": [
-            { "say": "The tower drains are open. Climb higher, face the Iron Warden, and keep lightning close." }
+            {
+              "say": "The tower drains are open. Climb higher, face the Iron Warden, and keep lightning close."
+            }
           ]
         },
         {
-          "when": { "flag": "questAccepted" },
+          "when": {
+            "flag": "questAccepted"
+          },
           "effects": [
-            { "say": "Take the north gate to the island. West the Whispering Woods hide a shrine; east the beach waits. The old stone bridge is broken until the shrine is calmed." },
-            { "say": "Clear fights to grow strong. The tower door lies beyond the bridge, and machines fear lightning." }
+            {
+              "say": "Take the north gate to the island. West the Whispering Woods hide a shrine; east the beach waits. The old stone bridge is broken until the shrine is calmed."
+            },
+            {
+              "say": "Clear fights to grow strong. The tower door lies beyond the bridge, and machines fear lightning."
+            }
           ]
         },
         {
           "effects": [
-            { "say": "Three nights ago, the light went out. Each morning the sea comes a little closer." },
-            { "say": "Take the north road through the town gate. Across the water the old bridge is broken; the west woods hide a shrine." },
-            { "say": "Wake the crystal atop the tower before the next high tide. Clear fights to grow strong; machines fear lightning." },
-            { "set": "questAccepted" },
-            { "stage": "accepted" }
+            {
+              "say": "Three nights ago, the light went out. Each morning the sea comes a little closer."
+            },
+            {
+              "say": "Take the north road through the town gate. Across the water the old bridge is broken; the west woods hide a shrine."
+            },
+            {
+              "say": "Wake the crystal atop the tower before the next high tide. Clear fights to grow strong; machines fear lightning."
+            },
+            {
+              "set": "questAccepted"
+            },
+            {
+              "stage": "accepted"
+            }
           ]
         }
-      ]
+      ],
+      "style": "maren"
     },
     {
       "id": "village-fisher",
@@ -122,51 +221,84 @@
       "name": "Fisher",
       "cases": [
         {
-          "when": { "flag": "petReturned" },
+          "when": {
+            "flag": "petReturned"
+          },
           "effects": [
-            { "say": "The harbor cat naps by my nets. The sea is calm. What a fine day to mend nets and watch the gulls." }
+            {
+              "say": "The harbor cat naps by my nets. The sea is calm. What a fine day to mend nets and watch the gulls."
+            }
           ]
         },
         {
-          "when": { "flag": "pet", "unset": "petReturned" },
+          "when": {
+            "flag": "pet",
+            "unset": "petReturned"
+          },
           "effects": [
-            { "set": "petReturned" },
-            { "give": "greater" },
-            { "gold": 30 },
-            { "xp": 10 },
-            { "say": "You found my little cat! Thank you. Take this GREATER POTION and 30 gold." }
+            {
+              "set": "petReturned"
+            },
+            {
+              "give": "greater"
+            },
+            {
+              "gold": 30
+            },
+            {
+              "xp": 10
+            },
+            {
+              "say": "You found my little cat! Thank you. Take this GREATER POTION and 30 gold."
+            }
           ]
         },
         {
           "effects": [
-            { "say": "My little cat ran off to the Eastern Beach, east of the island gate. If you find her, please send her home." }
+            {
+              "say": "My little cat ran off to the Eastern Beach, east of the island gate. If you find her, please send her home."
+            }
           ]
         }
-      ]
+      ],
+      "style": "fisher"
     },
     {
       "id": "village-scholar",
-      "x": 13,
-      "y": 11,
+      "x": 14,
+      "y": 12,
       "art": "npc",
+      "style": "elder",
       "name": "Scholar",
       "cases": [
         {
-          "when": { "flag": "crystalRestored" },
+          "when": {
+            "flag": "crystalRestored"
+          },
           "effects": [
-            { "say": "The crystal light reaches even the harbor. A hundred years of peace begin again." }
+            {
+              "say": "The crystal light reaches even the harbor. A hundred years of peace begin again."
+            }
           ]
         },
         {
-          "when": { "flag": "crossing" },
+          "when": {
+            "flag": "crossing"
+          },
           "effects": [
-            { "say": "The Old Stone Bridge shines again. The northern road and the tower are open." }
+            {
+              "say": "The Old Stone Bridge shines again. The northern road and the tower are open."
+            }
           ]
         },
         {
           "effects": [
-            { "say": "Beyond the north gate lies the island. West, the Whispering Woods and an old shrine; east, the Eastern Beach. The broken bridge blocks the tower road." },
-            { "say": "Clear fights in the woods to grow strong. Machines and wardens fear lightning." }
+            {
+              "say": "Beyond the north gate lies the island. West, the Whispering Woods and an old shrine; east, the Eastern Beach. The broken bridge blocks the tower road."
+            },
+            {
+              "say": "Clear fights in the woods to grow strong. Machines and wardens fear lightning."
+            }
           ]
         }
       ]
@@ -176,39 +308,57 @@
       "x": 8,
       "y": 16,
       "art": "npc",
+      "style": "villager",
       "name": "Traveler",
       "cases": [
         {
-          "when": { "flag": "crystalRestored" },
+          "when": {
+            "flag": "crystalRestored"
+          },
           "effects": [
-            { "say": "Every lantern in Driftwood is lit. Even the gulls have come back to the harbor." }
+            {
+              "say": "Every lantern in Driftwood is lit. Even the gulls have come back to the harbor."
+            }
           ]
         },
         {
           "effects": [
-            { "say": "The inn is the west house and the store is the east house. The inn keeps beds, a temple and a tavern; the store has the shop and smith." },
-            { "say": "A woods shrine needs a gift. Bring it the herb offering from deeper in the trees." }
+            {
+              "say": "Driftwood grew around its harbor: the inn and tavern lie north-west, the temple and elder hall north-east, and the smith and market east of the square."
+            },
+            {
+              "say": "A woods shrine needs a gift. Bring it the herb offering from deeper in the trees."
+            }
           ]
         }
       ]
     },
     {
       "id": "village-tavern",
-      "x": 15,
-      "y": 17,
+      "x": 4,
+      "y": 6,
       "art": "npc",
+      "style": "villager",
       "name": "Tavern Keeper",
       "cases": [
         {
-          "when": { "flag": "crystalRestored" },
+          "when": {
+            "flag": "crystalRestored"
+          },
           "effects": [
-            { "say": "Best night Driftwood has seen in years! The harbor lamps are lit and the drinks are on the house." }
+            {
+              "say": "Best night Driftwood has seen in years! The harbor lamps are lit and the drinks are on the house."
+            }
           ]
         },
         {
           "effects": [
-            { "say": "Rumors? The Iron Warden fears lightning. The old bridge mends when the woods shrine is calmed. And the fisher's cat is somewhere on the eastern beach." },
-            { "say": "Our walk-in tavern is inside the inn now. Hot stew, warm beds and a temple blessing all under one roof." }
+            {
+              "say": "Welcome to the tavern, just north-west of the square. Hot stew, warm cups and a rumor or two."
+            },
+            {
+              "say": "Rumors? The Iron Warden fears lightning. The old bridge mends when the woods shrine is calmed. And the fisher's cat is somewhere on the eastern beach."
+            }
           ]
         }
       ]
@@ -221,7 +371,852 @@
       "cases": [
         {
           "effects": [
-            { "say": "DRIFTWOOD: NORTH GATE to the island. WEST HOUSE: inn, temple and tavern. EAST HOUSE: shop and smith. The old stone bridge stays broken until the island shrine is calmed." }
+            {
+              "say": "DRIFTWOOD SQUARE. NORTH GATE: island road. WEST: inn and tavern. NORTH: apothecary store. NORTH-EAST: temple, elder hall and cottage. EAST: smith, warehouse and market. SOUTH: harbor pier and fisher."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-sign-gate",
+      "x": 10,
+      "y": 6,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "NORTH GATE: island road. Town square south. Temple and elder hall along the north lane to the east."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-sign-west",
+      "x": 2,
+      "y": 13,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "TAVERN north: hot stew and rumors. INN south-east: beds and rest. SQUARE east."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-sign-shops",
+      "x": 27,
+      "y": 6,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "TEMPLE west, ELDER HALL east, COTTAGE farther east. SMITH and WAREHOUSE south. TAVERN and GATE west."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-sign-market",
+      "x": 21,
+      "y": 13,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "MARKET SQUARE: stalls and fountain to the south-east. SMITH east across the lane; WAREHOUSE north-east; FISHER along the east shore; APOTHECARY store north-west."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-sign-harbor",
+      "x": 9,
+      "y": 20,
+      "art": "sign",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "SOUTH HARBOR: pier and boats. Town square north; market promenade east."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-guard",
+      "x": 14,
+      "y": 6,
+      "art": "npc",
+      "style": "guard",
+      "name": "Gate Guard",
+      "cases": [
+        {
+          "when": {
+            "flag": "crystalRestored"
+          },
+          "effects": [
+            {
+              "say": "The gate lamps burn bright tonight. Driftwood is safe, and the island road is quiet."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "The north gate opens onto the island road. On the island: Whispering Woods west, Eastern Beach east, and the old bridge north."
+            },
+            {
+              "say": "Town square is south. Tavern west, temple east along this lane."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-sailor",
+      "x": 7,
+      "y": 20,
+      "art": "npc",
+      "style": "sailor",
+      "name": "Harbor Sailor",
+      "motion": {
+        "kind": "working"
+      },
+      "cases": [
+        {
+          "when": {
+            "flag": "petReturned"
+          },
+          "effects": [
+            {
+              "say": "The fisher's cat is back by the nets! Calm seas and a bright sky."
+            }
+          ]
+        },
+        {
+          "when": {
+            "flag": "crystalRestored"
+          },
+          "effects": [
+            {
+              "say": "The beacon is lit! Every boat in the harbor can find its way home tonight."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "The pier runs south to the fishing boats. The market and smith are east through the square."
+            },
+            {
+              "say": "The fisher down the dock lost a cat somewhere along the Eastern Beach."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-worker",
+      "x": 34,
+      "y": 15,
+      "art": "npc",
+      "style": "worker",
+      "name": "Warehouse Worker",
+      "motion": {
+        "kind": "working"
+      },
+      "cases": [
+        {
+          "when": {
+            "flag": "crystalRestored"
+          },
+          "effects": [
+            {
+              "say": "With the crystal lit, lamp oil and rope are shipping north again. The warehouse is open."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "Crates come up from the dock and go north to the tower road. The warehouse door is just north of me."
+            },
+            {
+              "say": "The market fountain is west, and the fisher's cottage is south-east along the shore."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-merchant",
+      "x": 30,
+      "y": 19,
+      "art": "npc",
+      "style": "merchant",
+      "name": "Market Merchant",
+      "motion": {
+        "kind": "working"
+      },
+      "business": {
+        "stock": [
+          {
+            "id": "potion",
+            "price": 12
+          },
+          {
+            "id": "antidote",
+            "price": 8
+          },
+          {
+            "id": "ether",
+            "price": 24
+          },
+          {
+            "id": "leaf",
+            "price": 28
+          }
+        ],
+        "cost": 5,
+        "rumors": [
+          [
+            "MARKET GOSSIP",
+            "THE TAVERN NORTH-WEST OF THE SQUARE KEEPS HOT STEW AND FRESH RUMORS."
+          ],
+          [
+            "HARBOR WATCH",
+            "THE FISHER'S CAT WAS LAST SEEN ON THE EASTERN BEACH."
+          ]
+        ]
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "service": "shop"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-elder",
+      "x": 34,
+      "y": 6,
+      "art": "npc",
+      "style": "elder",
+      "name": "Village Elder",
+      "cases": [
+        {
+          "when": {
+            "flag": "crystalRestored"
+          },
+          "effects": [
+            {
+              "say": "You restored the light! Driftwood's old records praise the heroes of the tide."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "Maren speaks for the tide in the square. My hall keeps the town's old records."
+            },
+            {
+              "say": "The temple lies just west of here, and the cottage garden east."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-priest",
+      "x": 24,
+      "y": 6,
+      "art": "npc",
+      "style": "priest",
+      "name": "Temple Priest",
+      "motion": {
+        "kind": "working"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "service": "temple"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-child",
+      "x": 2,
+      "y": 16,
+      "art": "npc",
+      "style": "child",
+      "name": "Child",
+      "motion": {
+        "kind": "wander",
+        "radius": 2,
+        "points": [
+          {
+            "x": 2,
+            "y": 16
+          }
+        ]
+      },
+      "cases": [
+        {
+          "when": {
+            "flag": "crystalRestored"
+          },
+          "effects": [
+            {
+              "say": "The lanterns are so bright! I can see the boats from the square!"
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "I'm playing hide-and-seek in the garden! The inn is east, the tavern north, and the fountain is way over in the market."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-villager",
+      "x": 44,
+      "y": 8,
+      "art": "npc",
+      "style": "villager",
+      "name": "Villager",
+      "motion": {
+        "kind": "patrol",
+        "radius": 2,
+        "points": [
+          {
+            "x": 43,
+            "y": 8
+          },
+          {
+            "x": 45,
+            "y": 8
+          }
+        ]
+      },
+      "cases": [
+        {
+          "when": {
+            "flag": "crystalRestored"
+          },
+          "effects": [
+            {
+              "say": "What a night! The whole east shore is lit up."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "The fisher's cottage is south by the shore, and the market is west. This quiet lawn is my favorite spot."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-smith",
+      "x": 29,
+      "y": 14,
+      "art": "npc",
+      "style": "smith",
+      "name": "Blacksmith",
+      "motion": {
+        "kind": "working"
+      },
+      "cases": [
+        {
+          "when": {
+            "flag": "crystalRestored"
+          },
+          "effects": [
+            {
+              "say": "The forge feels warmer than it has in years. The crystal shines all the way to the harbor!"
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "My forge is right beside the market. Machines and wardens fear lightning; keep ether handy for the tower."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-cat",
+      "x": 13,
+      "y": 20,
+      "art": "npc",
+      "style": "cat",
+      "name": "Harbor Cat",
+      "motion": {
+        "kind": "seated"
+      },
+      "cases": [
+        {
+          "when": {
+            "flag": "petReturned"
+          },
+          "effects": [
+            {
+              "say": "The harbor cat purrs by the fisher's nets."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "A harbor cat watches the gulls from the dock. The fisher's lost pet is somewhere on the Eastern Beach."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-dog",
+      "x": 9,
+      "y": 15,
+      "art": "npc",
+      "style": "dog",
+      "name": "Harbor Dog",
+      "motion": {
+        "kind": "seated"
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The harbor dog thumps its tail against the warm flagstones."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-well",
+      "x": 18,
+      "y": 18,
+      "art": "prop",
+      "prop": "well",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A mossy stone well. The water is cool and sweet."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-fountain",
+      "x": 33,
+      "y": 16,
+      "art": "prop",
+      "prop": "fountain",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The market fountain sparkles; coins glint beneath the water."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-stall",
+      "x": 31,
+      "y": 19,
+      "art": "prop",
+      "prop": "stall",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A little market stall sells smoked fish and crab claws. The merchant and covered stall are right beside this one."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-cart",
+      "x": 36,
+      "y": 16,
+      "art": "prop",
+      "prop": "cart",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A handcart waits by the market edge, stacked with empty baskets."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-boat",
+      "x": 14,
+      "y": 25,
+      "art": "prop",
+      "prop": "boat",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A weathered fishing boat knocks gently against the pier."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-skiff",
+      "x": 10,
+      "y": 23,
+      "art": "skiff",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A small skiff bobs on the west side of the pier, oars stowed."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-net",
+      "x": 9,
+      "y": 27,
+      "art": "prop",
+      "prop": "net",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Fishing nets dry in the sun along the pier."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-post",
+      "x": 15,
+      "y": 27,
+      "art": "prop",
+      "prop": "post",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A stout mooring post wrapped with salt-bleached rope."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-barrel",
+      "x": 16,
+      "y": 20,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Rainwater fills an old oak barrel."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-crate",
+      "x": 15,
+      "y": 20,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate stamped DRIFTWOOD FISH waits for the morning catch."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-sack",
+      "x": 38,
+      "y": 15,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Plump grain sacks wait beside the warehouse."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-laundry",
+      "x": 45,
+      "y": 12,
+      "art": "prop",
+      "prop": "laundry",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Washed linens snap in the salt breeze."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-garden",
+      "x": 1,
+      "y": 13,
+      "art": "prop",
+      "prop": "garden",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Kitchen herbs and cabbages grow in neat rows."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-fence",
+      "x": 0,
+      "y": 13,
+      "art": "prop",
+      "prop": "fence",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A low fence keeps the vegetable garden tidy."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-lamp-plaza",
+      "x": 5,
+      "y": 14,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "when": {
+            "flag": "crystalRestored"
+          },
+          "effects": [
+            {
+              "say": "The lantern burns bright with the restored crystal light."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "A brass harbor lantern waits for nightfall."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-lamp-market",
+      "x": 36,
+      "y": 20,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "when": {
+            "flag": "crystalRestored"
+          },
+          "effects": [
+            {
+              "say": "The lantern burns bright with the restored crystal light."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "A brass harbor lantern waits for nightfall."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-flower",
+      "x": 32,
+      "y": 15,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A planter of bright market flowers."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-tree",
+      "x": 47,
+      "y": 11,
+      "art": "prop",
+      "prop": "tree",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "An old shade tree rustles in the sea wind."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-bush",
+      "x": 47,
+      "y": 13,
+      "art": "prop",
+      "prop": "bush",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tidy rosemary bush smells sharp in the sun."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-rock",
+      "x": 32,
+      "y": 21,
+      "art": "prop",
+      "prop": "rock",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tide-worn boulder sits on the quiet end of the beach."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-plant",
+      "x": 10,
+      "y": 13,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A terracotta pot of herbs sits by the inn wall."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-table",
+      "x": 7,
+      "y": 6,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tavern table stands in the sun."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-chair",
+      "x": 8,
+      "y": 6,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A wooden chair waits beside the tavern table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "village-prop-bottle",
+      "x": 7,
+      "y": 5,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A bottle of cool ginger beer sweats on the table."
+            }
           ]
         }
       ]
@@ -233,8 +1228,21 @@
       "template": "inn",
       "x": 5,
       "y": 10,
+      "style": "inn",
+      "roof": "#b5533c",
+      "walls": "timber",
+      "sign": "inn",
       "cases": [
-        { "effects": [ { "go": { "map": "inn", "spawn": "south" } } ] }
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "inn",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
       ]
     },
     {
@@ -242,8 +1250,21 @@
       "template": "store",
       "x": 15,
       "y": 10,
+      "style": "apothecary",
+      "roof": "#4e8f6a",
+      "walls": "timber",
+      "sign": "apothecary",
       "cases": [
-        { "effects": [ { "go": { "map": "store", "spawn": "south" } } ] }
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "store",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
       ]
     },
     {
@@ -251,16 +1272,238 @@
       "template": "gate",
       "x": 10,
       "y": 2,
+      "style": "gate",
+      "roof": "#5e6f7d",
+      "walls": "stone",
+      "sign": "gate",
       "cases": [
-        { "effects": [ { "go": { "map": "island", "spawn": "town" } } ] }
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "island",
+                "spawn": "town"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tavern",
+      "template": "cottage",
+      "x": 1,
+      "y": 2,
+      "style": "tavern",
+      "roof": "#8e4b3a",
+      "walls": "timber",
+      "sign": "tavern",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "tavern",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "temple",
+      "template": "cottage",
+      "x": 21,
+      "y": 2,
+      "style": "temple",
+      "roof": "#6b7fb5",
+      "walls": "stone",
+      "sign": "temple",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "temple",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "elder",
+      "template": "cottage",
+      "x": 30,
+      "y": 2,
+      "style": "elder",
+      "roof": "#7c5c8f",
+      "walls": "stone",
+      "sign": "elder",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "elder",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cottage",
+      "template": "cottage",
+      "x": 39,
+      "y": 2,
+      "style": "cottage",
+      "roof": "#b06a3b",
+      "walls": "timber",
+      "sign": "cottage",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "cottage",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "smith",
+      "template": "cottage",
+      "x": 24,
+      "y": 10,
+      "style": "smith",
+      "roof": "#6f4a3a",
+      "walls": "stone",
+      "sign": "smith",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "smith",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "warehouse",
+      "template": "cottage",
+      "x": 33,
+      "y": 10,
+      "style": "warehouse",
+      "roof": "#7d6b4f",
+      "walls": "timber",
+      "sign": "warehouse",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "warehouse",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fisher",
+      "template": "cottage",
+      "x": 41,
+      "y": 15,
+      "style": "fisher",
+      "roof": "#3e7d8c",
+      "walls": "timber",
+      "sign": "fisher",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "fisher",
+                "spawn": "south"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "market_stall",
+      "template": "cottage",
+      "x": 25,
+      "y": 17,
+      "style": "stall",
+      "roof": "#c47a3a",
+      "walls": "timber",
+      "sign": "stall",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The covered market stall opens at dawn: fresh bread, smoked fish and hot cider. Speak to the merchant beside the counter."
+            }
+          ]
+        }
       ]
     }
   ],
   "templates": {
-    "inn": { "art": "cottage", "w": 5, "h": 4, "door": { "x": 2, "y": 3 } },
-    "store": { "art": "cottage", "w": 5, "h": 4, "door": { "x": 2, "y": 3 } },
-    "gate": { "art": "gate", "w": 5, "h": 4, "door": { "x": 2, "y": 3 } }
+    "inn": {
+      "art": "cottage",
+      "w": 5,
+      "h": 4,
+      "door": {
+        "x": 2,
+        "y": 3
+      }
+    },
+    "store": {
+      "art": "cottage",
+      "w": 5,
+      "h": 4,
+      "door": {
+        "x": 2,
+        "y": 3
+      }
+    },
+    "gate": {
+      "art": "gate",
+      "w": 5,
+      "h": 4,
+      "door": {
+        "x": 2,
+        "y": 3
+      }
+    },
+    "cottage": {
+      "art": "cottage",
+      "w": 5,
+      "h": 4,
+      "door": {
+        "x": 2,
+        "y": 3
+      }
+    }
   },
   "overlays": [],
-  "encounters": { "chance": 0, "groups": [] }
+  "encounters": {
+    "chance": 0,
+    "groups": []
+  }
 }

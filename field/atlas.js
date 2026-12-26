@@ -43,6 +43,91 @@
     won: true, notWon: true, stage: true, map: true
   };
 
+  var DEFAULT_W = 5;
+  var DEFAULT_H = 4;
+  var DEFAULT_DOOR = { x: 2, y: 3 };
+  var FACING_SET = { up: true, down: true, left: true, right: true };
+  var NPC_ARTS = {
+    npc: true, pet: true, maren: true, elder: true, scholar: true,
+    fisher: true, innkeeper: true, smith: true, merchant: true, shop: true,
+    shopkeeper: true, priest: true, temple: true, shrine: true, tavern: true,
+    bard: true, traveler: true, villager: true, guard: true, sailor: true,
+    worker: true, child: true, cat: true, dog: true
+  };
+
+  /* Runtime-only active NPC positions. Keyed by map id, this overlay is
+     shared by Atlas.events, Atlas.tile and renderers without touching the
+     immutable Book maps or the save object. */
+  var residentOverlay = {};
+
+  function mapIdOf(g) {
+    var book = root.Book;
+    var id = null;
+    if (g && typeof g.map === 'string') id = g.map;
+    else if (book && book.manifest && book.manifest.entry && typeof book.manifest.entry.map === 'string') {
+      id = book.manifest.entry.map;
+    }
+    return id;
+  }
+
+  function eventKey(e, idx) {
+    if (e && typeof e.id === 'string' && e.id) return e.id;
+    return '#' + idx;
+  }
+
+  function isNpcEvent(e) {
+    if (!e || typeof e !== 'object') return false;
+    var art = String(e.art || '').toLowerCase();
+    if (art && Object.prototype.hasOwnProperty.call(NPC_ARTS, art)) return true;
+    return !!e.motion;
+  }
+
+  function setNpcPositions(mapId, positions) {
+    residentOverlay = {};
+    if (typeof mapId !== 'string' || !mapId || !isObject(positions)) return;
+    var copy = {};
+    for (var key in positions) {
+      if (!Object.prototype.hasOwnProperty.call(positions, key)) continue;
+      var p = positions[key];
+      if (!isObject(p)) continue;
+      var x = Number(p.x);
+      var y = Number(p.y);
+      if (!isFinite(x) || !isFinite(y)) continue;
+      var rec = { x: Math.floor(x), y: Math.floor(y) };
+      if (typeof p.facing === 'string' && FACING_SET[p.facing]) rec.facing = p.facing;
+      copy[key] = rec;
+    }
+    residentOverlay[mapId] = copy;
+  }
+
+  function clearNpcPositions() {
+    residentOverlay = {};
+  }
+
+  function overlayFor(g) {
+    var id = mapIdOf(g);
+    return (id && residentOverlay[id]) ? residentOverlay[id] : null;
+  }
+
+  function activeEventPos(overlay, e, idx) {
+    var x = Number(e && e.x);
+    var y = Number(e && e.y);
+    if (!isFinite(x)) x = 0;
+    if (!isFinite(y)) y = 0;
+    x = Math.floor(x);
+    y = Math.floor(y);
+    var facing = (e && typeof e.facing === 'string' && FACING_SET[e.facing]) ? e.facing : null;
+    if (overlay) {
+      var p = overlay[eventKey(e, idx)];
+      if (p) {
+        x = p.x;
+        y = p.y;
+        if (p.facing) facing = p.facing;
+      }
+    }
+    return { x: x, y: y, facing: facing };
+  }
+
   function test(g, when) {
     if (when === undefined || when === null) return true;
     if (!isObject(when)) return true;
@@ -110,30 +195,45 @@
     return test(g, building.when);
   }
 
+  function doorOffset(tpl) {
+    var door = isObject(tpl && tpl.door) ? tpl.door : {};
+    var hasX = door.x !== undefined && door.x !== null && door.x !== '';
+    var hasY = door.y !== undefined && door.y !== null && door.y !== '';
+    var dx = hasX ? Number(door.x) : DEFAULT_DOOR.x;
+    var dy = hasY ? Number(door.y) : DEFAULT_DOOR.y;
+    if (!isFinite(dx)) dx = DEFAULT_DOOR.x;
+    if (!isFinite(dy)) dy = DEFAULT_DOOR.y;
+    return { x: Math.floor(dx), y: Math.floor(dy) };
+  }
+
   function doorPos(map, building) {
+    if (!building) return null;
     var tpl = templateFor(map, building);
-    if (!tpl || !isObject(tpl.door)) return null;
+    var off = doorOffset(tpl);
     var bx = Number(building.x);
     var by = Number(building.y);
-    var dx = Number(tpl.door.x);
-    var dy = Number(tpl.door.y);
-    if (!isFinite(bx) || !isFinite(by) || !isFinite(dx) || !isFinite(dy)) return null;
-    return { x: Math.floor(bx) + Math.floor(dx), y: Math.floor(by) + Math.floor(dy) };
+    if (!isFinite(bx) || !isFinite(by)) return null;
+    return { x: Math.floor(bx) + off.x, y: Math.floor(by) + off.y };
   }
 
   function inBuildingFootprint(map, g, building, x, y) {
     if (!buildingActive(g, building)) return false;
-    var tpl = templateFor(map, building);
-    if (!tpl) return false;
+    var tpl = templateFor(map, building) || {};
     var w = Number(tpl.w);
     var h = Number(tpl.h);
     var bx = Number(building.x);
     var by = Number(building.y);
-    if (!isFinite(bx) || !isFinite(by) || !isFinite(w) || !isFinite(h)) return false;
+    if (!isFinite(bx) || !isFinite(by)) return false;
+    if (!isFinite(w) || w < 1) w = DEFAULT_W;
+    if (!isFinite(h) || h < 1) h = DEFAULT_H;
+    w = Math.floor(w);
+    h = Math.floor(h);
+    bx = Math.floor(bx);
+    by = Math.floor(by);
     return x >= bx && x < bx + w && y >= by && y < by + h;
   }
 
-  function tile(g, x, y) {
+  function tile(g, x, y, opts) {
     var map = mapFor(g);
     if (!map || !isInt(x) || !isInt(y)) return { art: 'void', walk: false };
     var sym = symbol(g, x, y);
@@ -150,6 +250,7 @@
     if (out.art === undefined) out.art = 'void';
     out.symbol = sym;
     out.walk = !!def.walk;
+    var ignoreNpc = !!(opts && opts.ignoreNpc);
 
     if (out.walk) {
       var buildings = Array.isArray(map.buildings) ? map.buildings : [];
@@ -162,10 +263,14 @@
     }
 
     if (out.walk) {
+      var overlay = overlayFor(g);
       var events = Array.isArray(map.events) ? map.events : [];
       for (var j = 0; j < events.length; j++) {
         var e = events[j];
-        if (e && e.x === x && e.y === y && test(g, e.when)) {
+        if (!e || !test(g, e.when)) continue;
+        var pos = activeEventPos(overlay, e, j);
+        if (pos.x === x && pos.y === y) {
+          if (ignoreNpc && isNpcEvent(e)) continue;
           out.walk = false;
           break;
         }
@@ -188,6 +293,22 @@
     return out;
   }
 
+  function pickText(b, tpl, key) {
+    if (b && typeof b[key] === 'string' && b[key]) return b[key];
+    if (tpl && typeof tpl[key] === 'string' && tpl[key]) return tpl[key];
+    return '';
+  }
+
+  function pickValue(b, tpl, key) {
+    if (b && Object.prototype.hasOwnProperty.call(b, key) && b[key] !== undefined && b[key] !== null) {
+      return b[key];
+    }
+    if (tpl && Object.prototype.hasOwnProperty.call(tpl, key) && tpl[key] !== undefined && tpl[key] !== null) {
+      return tpl[key];
+    }
+    return undefined;
+  }
+
   function buildings(g) {
     var map = mapFor(g);
     if (!map) return [];
@@ -197,23 +318,22 @@
       var b = list[i];
       if (!isObject(b)) continue;
       var tpl = templateFor(map, b) || {};
-      var door = isObject(tpl.door) ? tpl.door : { x: 0, y: 0 };
+      var door = doorOffset(tpl);
       var bx = Number(b.x);
       var by = Number(b.y);
       if (!isFinite(bx)) bx = 0;
       if (!isFinite(by)) by = 0;
       bx = Math.floor(bx);
       by = Math.floor(by);
-      var dx = Number(door.x);
-      var dy = Number(door.y);
-      if (!isFinite(dx)) dx = 0;
-      if (!isFinite(dy)) dy = 0;
-      dx = Math.floor(dx);
-      dy = Math.floor(dy);
       var w = Number(tpl.w);
       var h = Number(tpl.h);
-      if (!isFinite(w) || w < 1) w = 1;
-      if (!isFinite(h) || h < 1) h = 1;
+      if (!isFinite(w) || w < 1) w = DEFAULT_W;
+      if (!isFinite(h) || h < 1) h = DEFAULT_H;
+      var art = pickText(b, tpl, 'art') || 'cottage';
+      var style = pickText(b, tpl, 'style');
+      var roof = pickText(b, tpl, 'roof');
+      var walls = pickText(b, tpl, 'walls');
+      var sign = pickValue(b, tpl, 'sign');
       var cases = Array.isArray(b.cases) ? b.cases : (Array.isArray(tpl.cases) ? tpl.cases : []);
       out.push({
         id: b.id,
@@ -221,11 +341,15 @@
         y: by,
         w: Math.floor(w),
         h: Math.floor(h),
-        art: b.art || tpl.art || 'cottage',
+        art: art,
+        style: style,
+        roof: roof,
+        walls: walls,
+        sign: sign,
         template: typeof b.template === 'string' ? b.template : '',
-        door: { x: dx, y: dy },
-        doorX: bx + dx,
-        doorY: by + dy,
+        door: door,
+        doorX: bx + door.x,
+        doorY: by + door.y,
         cases: cases,
         active: buildingActive(g, b)
       });
@@ -237,18 +361,32 @@
     var map = mapFor(g);
     if (!map) return [];
     var out = [];
+    var overlay = overlayFor(g);
     var list = Array.isArray(map.events) ? map.events : [];
     var i;
     for (i = 0; i < list.length; i++) {
       var e = list[i];
-      if (e && test(g, e.when)) out.push(e);
+      if (!e || !test(g, e.when)) continue;
+      if (isNpcEvent(e) && overlay && overlay[eventKey(e, i)]) {
+        var copy = {};
+        for (var key in e) {
+          if (Object.prototype.hasOwnProperty.call(e, key)) copy[key] = e[key];
+        }
+        var pos = activeEventPos(overlay, e, i);
+        copy.x = pos.x;
+        copy.y = pos.y;
+        copy.facing = pos.facing || (typeof copy.facing === 'string' && FACING_SET[copy.facing] ? copy.facing : 'down');
+        out.push(copy);
+      } else {
+        out.push(e);
+      }
     }
     var builds = Array.isArray(map.buildings) ? map.buildings : [];
     for (i = 0; i < builds.length; i++) {
       var b = builds[i];
       if (!isObject(b) || !buildingActive(g, b)) continue;
       var tpl = templateFor(map, b);
-      if (!tpl) continue;
+      if (!tpl) tpl = {};
       var dp = doorPos(map, b);
       if (!dp) continue;
       var door = isObject(tpl.door) ? tpl.door : {};
@@ -324,7 +462,9 @@
     events: events,
     buildings: buildings,
     spawn: spawn,
-    objective: objective
+    objective: objective,
+    setNpcPositions: setNpcPositions,
+    clearNpcPositions: clearNpcPositions
   };
 
   root.Atlas = Atlas;

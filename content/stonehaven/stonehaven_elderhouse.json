@@ -1,0 +1,342 @@
+{
+  "id": "stonehaven_elderhouse",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "################",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#....rrrrrr....#",
+    "#....rrrrrr....#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#######.########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    "r": {
+      "art": "rug",
+      "walk": true
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 7,
+      "y": 10,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "sh_elder_exit",
+      "x": 7,
+      "y": 11,
+      "art": "door",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven",
+                "spawn": "return-sh_elderhouse"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_shelf",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Leather-bound ledgers and town records fill the shelf."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_book",
+      "x": 3,
+      "y": 1,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A history of Stonehaven's founding lies open, its margins crowded with notes."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_painting",
+      "x": 8,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The painting shows the town square on the first day the well was struck."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_lamp",
+      "x": 10,
+      "y": 1,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A reading lamp burns on the side table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_fireplace",
+      "x": 12,
+      "y": 1,
+      "art": "prop",
+      "prop": "fireplace",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A small hearth glows warmly, throwing soft shadows across the rugs."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_table",
+      "x": 4,
+      "y": 4,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A round table is spread with a map of the mountain paths."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_chair_a",
+      "x": 3,
+      "y": 4,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A cushioned chair sits drawn up to the table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_chair_b",
+      "x": 5,
+      "y": 3,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A cushioned chair sits drawn up to the table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_candle",
+      "x": 4,
+      "y": 3,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A candle burns beside a cup of cooling tea."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_npc",
+      "x": 4,
+      "y": 5,
+      "art": "npc",
+      "style": "elder",
+      "name": "Elder Marrow",
+      "motion": {
+        "kind": "seated"
+      },
+      "cases": [
+        {
+          "when": {
+            "flag": "shAdvised"
+          },
+          "effects": [
+            {
+              "say": "The mine is the heart of Stonehaven. Mind Guard Hale's warnings, and compare Bryn's sturdy iron with Dara's fine steel before you leave."
+            }
+          ]
+        },
+        {
+          "effects": [
+            {
+              "say": "Welcome to Stonehaven, our inland mining town. The north shaft runs under the mountain, and Guard Hale keeps watch at its gate."
+            },
+            {
+              "say": "Rest at the inn, visit the temple, and compare the two smiths on the north square. The peddler's cart is down by the market."
+            },
+            {
+              "set": "shAdvised"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_bed",
+      "x": 12,
+      "y": 3,
+      "art": "bed",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A neat bed with a patchwork quilt woven from mountain wool."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_wardrobe",
+      "x": 13,
+      "y": 5,
+      "art": "prop",
+      "prop": "wardrobe",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A carved wardrobe holds warm cloaks and a fur-lined winter coat."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_book_b",
+      "x": 11,
+      "y": 8,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A slim book of mountain folk songs lies on the side table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_plant_a",
+      "x": 1,
+      "y": 9,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A potted herb garden grows on the windowsill."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_barrel",
+      "x": 2,
+      "y": 9,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A small barrel of apples keeps cool in the corner."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_elder_plant_b",
+      "x": 14,
+      "y": 8,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A trailing ivy softens the stone wall beside the bed."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": []
+  }
+}

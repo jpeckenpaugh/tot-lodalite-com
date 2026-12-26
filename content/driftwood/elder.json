@@ -1,0 +1,330 @@
+{
+  "id": "elder",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "##################",
+    "#................#",
+    "#................#",
+    "#................#",
+    "#................#",
+    "#.....rrrrrr.....#",
+    "#.....rrrrrr.....#",
+    "#.....rrrrrr.....#",
+    "#.....rrrrrr.....#",
+    "#................#",
+    "#................#",
+    "########.#########"
+  ],
+  "tiles": {
+    "#": { "art": "wall", "walk": false },
+    ".": { "art": "floor", "walk": true },
+    "r": { "art": "rug", "walk": true }
+  },
+  "spawns": {
+    "south": { "x": 8, "y": 10, "facing": "up" }
+  },
+  "events": [
+    {
+      "id": "elder-exit",
+      "x": 8,
+      "y": 11,
+      "art": "door",
+      "cases": [
+        { "effects": [ { "go": { "map": "village", "spawn": "return-elder" } } ] }
+      ]
+    },
+    {
+      "id": "elder-shelf-a",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Bound town records fill the shelves from floor to ceiling." } ] }
+      ]
+    },
+    {
+      "id": "elder-book-a",
+      "x": 3,
+      "y": 1,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        { "effects": [ { "say": "A book of tide charts lies open to the week the harbor light first shone." } ] }
+      ]
+    },
+    {
+      "id": "elder-shelf-b",
+      "x": 4,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "A folded map of the island rests on the shelf." } ] }
+      ]
+    },
+    {
+      "id": "elder-book-b",
+      "x": 5,
+      "y": 1,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        { "effects": [ { "say": "This history tells of the tower's five floors and the crystal at the top." } ] }
+      ]
+    },
+    {
+      "id": "elder-painting",
+      "x": 8,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        { "effects": [ { "say": "The painting shows the old stone bridge whole, with the tower rising beyond it." } ] }
+      ]
+    },
+    {
+      "id": "elder-shelf-c",
+      "x": 11,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Small carved ships line the shelf, each with a tiny paper sail." } ] }
+      ]
+    },
+    {
+      "id": "elder-book-c",
+      "x": 12,
+      "y": 1,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        { "effects": [ { "say": "A worn journal contains sketches of forest plants and a page about the woods shrine." } ] }
+      ]
+    },
+    {
+      "id": "elder-shelf-d",
+      "x": 13,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Glass jars of seeds and dried herbs are neatly labeled." } ] }
+      ]
+    },
+    {
+      "id": "elder-book-d",
+      "x": 14,
+      "y": 1,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        { "effects": [ { "say": "A travel guide describes the Eastern Beach and its quiet tide pools." } ] }
+      ]
+    },
+    {
+      "id": "elder-shelf-e",
+      "x": 15,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Rolled charts are stacked in a wooden rack." } ] }
+      ]
+    },
+    {
+      "id": "elder-lamp",
+      "x": 1,
+      "y": 2,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        { "effects": [ { "say": "A green-shaded reading lamp glows over the shelf." } ] }
+      ]
+    },
+    {
+      "id": "elder-plant-top",
+      "x": 16,
+      "y": 2,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A small fern sits in a painted ceramic pot." } ] }
+      ]
+    },
+    {
+      "id": "elder-wardrobe",
+      "x": 16,
+      "y": 4,
+      "art": "prop",
+      "prop": "wardrobe",
+      "cases": [
+        { "effects": [ { "say": "The wardrobe holds musty ceremonial robes and a moth-eaten sea cloak." } ] }
+      ]
+    },
+    {
+      "id": "elder-elder",
+      "x": 9,
+      "y": 4,
+      "art": "npc",
+      "name": "Village Elder",
+      "style": "elder",
+      "motion": { "kind": "seated" },
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "The beacon burns! I have copied every star chart from tonight's sky into the town record." }
+          ]
+        },
+        {
+          "when": { "flag": "crossing" },
+          "effects": [
+            { "say": "The old bridge is whole again. The northern road calls, and the tower waits beyond it." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "Take the north gate to the island. West, the Whispering Woods hide a shrine; east, the beach is open." },
+            { "say": "The tower road is blocked by the broken bridge until the shrine is calmed. Wake the crystal before high tide." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "elder-table",
+      "x": 9,
+      "y": 5,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        { "effects": [ { "say": "The broad desk is covered with maps of the island and notes about the tide." } ] }
+      ]
+    },
+    {
+      "id": "elder-chair",
+      "x": 8,
+      "y": 5,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A tall reading chair is angled toward the desk." } ] }
+      ]
+    },
+    {
+      "id": "elder-book-desk",
+      "x": 10,
+      "y": 5,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        { "effects": [ { "say": "An open ledger has one line underlined twice: 'Lightning cracks the tower's iron wards.'" } ] }
+      ]
+    },
+    {
+      "id": "elder-candle",
+      "x": 11,
+      "y": 4,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        { "effects": [ { "say": "A candle stub burns beside a fresh pot of ink." } ] }
+      ]
+    },
+    {
+      "id": "elder-attendant",
+      "x": 14,
+      "y": 4,
+      "art": "npc",
+      "name": "Elder's Attendant",
+      "style": "villager",
+      "motion": { "kind": "working" },
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "The elder has not stopped smiling since the beacon lit. I may have to drag them to the tavern for supper." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "I sort the town records. The old maps all show the stone bridge crossing the river to the tower road." },
+            { "say": "The smith's forge and the apothecary are separate houses now. The temple keeps its own peace too." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "elder-fireplace",
+      "x": 2,
+      "y": 8,
+      "art": "prop",
+      "prop": "fireplace",
+      "cases": [
+        { "effects": [ { "say": "A low fire keeps the study warm and the books dry." } ] }
+      ]
+    },
+    {
+      "id": "elder-chair-lounge",
+      "x": 3,
+      "y": 8,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A deep armchair faces the hearth, a blanket folded over one arm." } ] }
+      ]
+    },
+    {
+      "id": "elder-dog",
+      "x": 5,
+      "y": 9,
+      "art": "npc",
+      "name": "Elder's Dog",
+      "style": "dog",
+      "motion": {
+        "kind": "patrol",
+        "points": [
+          { "x": 6, "y": 8 },
+          { "x": 11, "y": 10 }
+        ]
+      },
+      "cases": [
+        { "effects": [ { "say": "The old hound thumps its tail against the rug and watches the door." } ] }
+      ]
+    },
+    {
+      "id": "elder-plant-bottom",
+      "x": 1,
+      "y": 10,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A potted palm leans toward the study door." } ] }
+      ]
+    },
+    {
+      "id": "elder-strongbox",
+      "x": 16,
+      "y": 9,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "when": { "unset": "elderStrongboxClaimed" },
+          "effects": [
+            { "give": "ether" },
+            { "set": "elderStrongboxClaimed" },
+            { "say": "A small strongbox of travel supplies holds an ETHER tucked among the tax scrolls. A note says it is for the road ahead." }
+          ]
+        },
+        { "effects": [ { "say": "The strongbox holds only old receipts now." } ] }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": { "chance": 0, "groups": [] }
+}

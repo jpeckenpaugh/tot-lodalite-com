@@ -1,0 +1,458 @@
+{
+  "id": "stonehaven_temple",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "################",
+    "#..............#",
+    "#..............#",
+    "#....rrrrrr....#",
+    "#....rrrrrr....#",
+    "#....rrrrrr....#",
+    "#....rrrrrr....#",
+    "#....rrrrrr....#",
+    "#....rrrrrr....#",
+    "#..............#",
+    "#..............#",
+    "#######.########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    "r": {
+      "art": "rug",
+      "walk": true
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 7,
+      "y": 10,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "sh_temple_exit",
+      "x": 7,
+      "y": 11,
+      "art": "door",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven",
+                "spawn": "return-sh_temple"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_altar",
+      "x": 7,
+      "y": 2,
+      "art": "prop",
+      "prop": "altar",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The altar is carved from pale mountain stone. A shallow bowl of clear water rests at its centre."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_candle_a",
+      "x": 6,
+      "y": 2,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tall candle burns steadily beside the altar."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_candle_b",
+      "x": 8,
+      "y": 2,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tall candle burns steadily beside the altar."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_priest",
+      "x": 7,
+      "y": 3,
+      "art": "npc",
+      "style": "priest",
+      "name": "Father Cael",
+      "motion": {
+        "kind": "working"
+      },
+      "business": {
+        "cost": 12
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "service": "temple"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_lamp_a",
+      "x": 1,
+      "y": 2,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A lamp stands in the western alcove, its light steady through the morning."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_lamp_b",
+      "x": 14,
+      "y": 2,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A lamp stands in the eastern alcove, its light steady through the morning."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_painting_a",
+      "x": 3,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The painting shows the mountain veil parting to reveal a clear spring."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_painting_b",
+      "x": 12,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The painting shows a lamp carried safely through a dark mine gallery."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_pew_a",
+      "x": 2,
+      "y": 5,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn oak pew, polished by years of quiet reflection."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_pew_b",
+      "x": 3,
+      "y": 5,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn oak pew, polished by years of quiet reflection."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_pew_c",
+      "x": 4,
+      "y": 5,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn oak pew, polished by years of quiet reflection."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_pew_d",
+      "x": 11,
+      "y": 5,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn oak pew, polished by years of quiet reflection."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_pew_e",
+      "x": 12,
+      "y": 5,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn oak pew, polished by years of quiet reflection."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_pew_f",
+      "x": 13,
+      "y": 5,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn oak pew, polished by years of quiet reflection."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_pew_g",
+      "x": 2,
+      "y": 7,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn oak pew, polished by years of quiet reflection."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_pew_h",
+      "x": 3,
+      "y": 7,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn oak pew, polished by years of quiet reflection."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_pew_i",
+      "x": 4,
+      "y": 7,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn oak pew, polished by years of quiet reflection."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_pew_j",
+      "x": 11,
+      "y": 7,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn oak pew, polished by years of quiet reflection."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_pew_k",
+      "x": 12,
+      "y": 7,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn oak pew, polished by years of quiet reflection."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_pew_l",
+      "x": 13,
+      "y": 7,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn oak pew, polished by years of quiet reflection."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_plant_a",
+      "x": 1,
+      "y": 9,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tall green fern in a stone pot stands by the door."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_plant_b",
+      "x": 14,
+      "y": 9,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tall green fern in a stone pot stands by the door."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_fountain",
+      "x": 13,
+      "y": 9,
+      "art": "prop",
+      "prop": "fountain",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A small stone basin bubbles with clear water for travelers to refresh themselves."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_temple_book",
+      "x": 1,
+      "y": 1,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "An open prayer book rests on a stone lectern, its pages soft with use."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": []
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "id": "stonehaven",
+  "entry": {
+    "map": "stonehaven",
+    "spawn": "south_gate"
+  },
+  "recovery": {
+    "map": "stonehaven",
+    "spawn": "south_gate"
+  },
+  "maps": [
+    "stonehaven",
+    "stonehaven_inn",
+    "stonehaven_apothecary",
+    "stonehaven_iron_smith",
+    "stonehaven_steel_smith",
+    "stonehaven_elderhouse",
+    "stonehaven_tavern",
+    "stonehaven_temple",
+    "stonehaven_warehouse",
+    "stonehaven_miner_cottage",
+    "stonehaven_mine"
+  ],
+  "catalog": "../catalog.json",
+  "questItems": [],
+  "objectives": [
+    {
+      "when": {
+        "flag": "shMineExplored"
+      },
+      "text": "Explore the square,\nits smiths and homes."
+    },
+    {
+      "when": {
+        "flag": "shAdvised"
+      },
+      "text": "Visit the mine north\nof the square."
+    },
+    {
+      "when": {},
+      "text": "Explore Stonehaven,\nits smiths and mine."
+    }
+  ],
+  "lightFlag": "shForgeLit",
+  "legacy": {}
+}

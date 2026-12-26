@@ -1,0 +1,425 @@
+{
+  "id": "warehouse",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "######################",
+    "#............#.......#",
+    "#............#.......#",
+    "#....................#",
+    "#............#.......#",
+    "#............#.......#",
+    "#............#########",
+    "#....................#",
+    "#....................#",
+    "#....................#",
+    "#....................#",
+    "#....................#",
+    "#....................#",
+    "##########.###########"
+  ],
+  "tiles": {
+    "#": { "art": "wall", "walk": false },
+    ".": { "art": "floor", "walk": true }
+  },
+  "spawns": {
+    "south": { "x": 10, "y": 12, "facing": "up" }
+  },
+  "events": [
+    {
+      "id": "warehouse-exit",
+      "x": 10,
+      "y": 13,
+      "art": "door",
+      "cases": [
+        { "effects": [ { "go": { "map": "village", "spawn": "return-warehouse" } } ] }
+      ]
+    },
+    {
+      "id": "warehouse-sign",
+      "x": 2,
+      "y": 3,
+      "art": "sign",
+      "cases": [
+        { "effects": [ { "say": "DRIFTWOOD WAREHOUSE: CARGO IN, CARGO OUT. The strongroom latch lever is on the north wall of the east aisle." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-switch",
+      "x": 12,
+      "y": 1,
+      "art": "switch",
+      "cases": [
+        {
+          "when": { "flag": "warehouseStrongroomOpen" },
+          "effects": [ { "say": "The storeroom latch is already released." } ]
+        },
+        {
+          "effects": [
+            { "set": "warehouseStrongroomOpen" },
+            { "say": "You pull the iron lever. A heavy bolt clunks open inside the storeroom door to the east!" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "warehouse-strongroom-door",
+      "x": 13,
+      "y": 3,
+      "when": { "unset": "warehouseStrongroomOpen" },
+      "art": "door",
+      "cases": [
+        { "effects": [ { "say": "A heavy iron-reinforced storeroom door. The latch is locked tight. A lever on the north wall may release it." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-cache",
+      "x": 18,
+      "y": 3,
+      "art": "chest",
+      "cases": [
+        {
+          "when": { "unset": "warehouseCacheClaimed" },
+          "effects": [
+            { "give": "greater" },
+            { "gold": 25 },
+            { "set": "warehouseCacheClaimed" },
+            { "say": "The strongroom cache holds a GREATER POTION and 25 gold, carefully wrapped against the damp." }
+          ]
+        },
+        { "effects": [ { "say": "The strongroom cache is empty now." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-shelf-a",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Rope coils and canvas tarps are stacked neatly on the shelf." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-bottle",
+      "x": 3,
+      "y": 1,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        { "effects": [ { "say": "A bottle of lamp oil waits beside the packing twine." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-book",
+      "x": 4,
+      "y": 1,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        { "effects": [ { "say": "The cargo ledger records crates of salt, lantern oil and dry biscuits." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-sack-top",
+      "x": 6,
+      "y": 1,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        { "effects": [ { "say": "A sack of oats is stamped with the harbor warehouse mark." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-crate-top",
+      "x": 8,
+      "y": 1,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        { "effects": [ { "say": "A sealed crate is bound with blue tarred rope." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-crate-top-b",
+      "x": 10,
+      "y": 1,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        { "effects": [ { "say": "The shipping label reads: 'Hold for the northern tower road.'" } ] }
+      ]
+    },
+    {
+      "id": "warehouse-lamp",
+      "x": 1,
+      "y": 2,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        { "effects": [ { "say": "A caged lamp hangs by the north shelves." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-partition",
+      "x": 1,
+      "y": 4,
+      "art": "prop",
+      "prop": "partition",
+      "cases": [
+        { "effects": [ { "say": "A canvas partition screens off the overflow stock." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-foreman",
+      "x": 5,
+      "y": 3,
+      "art": "npc",
+      "name": "Warehouse Foreman",
+      "style": "worker",
+      "motion": { "kind": "working" },
+      "cases": [
+        {
+          "when": { "flag": "warehouseStrongroomOpen" },
+          "effects": [
+            { "say": "The strongroom latch is open. Take whatever is in the old cache; the harbor already logged it as lost freight." }
+          ]
+        },
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "With the harbor lights back, the night crews can unload by lantern again. The strongroom latch is on the north wall if you need it." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "Welcome to the harbor warehouse. The strongroom door east of here is bolted. Pull the lever on the north wall to release it." },
+            { "say": "Anything in the old cache inside is fair salvage. Mind the crates on your way out." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "warehouse-guard",
+      "x": 9,
+      "y": 8,
+      "art": "npc",
+      "name": "Warehouse Watchman",
+      "style": "guard",
+      "motion": {
+        "kind": "patrol",
+        "points": [
+          { "x": 6, "y": 8 },
+          { "x": 16, "y": 8 }
+        ]
+      },
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "All quiet and well lit. Good work with the crystal, travelers." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "Keep the aisles clear. If the strongroom latch sticks, the lever is on the north wall near the crates." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "warehouse-stall",
+      "x": 18,
+      "y": 9,
+      "art": "prop",
+      "prop": "stall",
+      "cases": [
+        { "effects": [ { "say": "A cargo stall holds sorted bundles of rope, canvas and lamp wicks." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-cart",
+      "x": 20,
+      "y": 8,
+      "art": "prop",
+      "prop": "cart",
+      "cases": [
+        { "effects": [ { "say": "A two-wheeled handcart is loaded with crates bound for the village store." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-post",
+      "x": 20,
+      "y": 7,
+      "art": "prop",
+      "prop": "post",
+      "cases": [
+        { "effects": [ { "say": "A iron mooring post is bolted to the warehouse floor." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-barrel-a",
+      "x": 1,
+      "y": 11,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        { "effects": [ { "say": "A barrel of salted fish is sealed with wax." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-barrel-b",
+      "x": 2,
+      "y": 11,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        { "effects": [ { "say": "A barrel of fresh water is marked for the tower road." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-crate-low",
+      "x": 3,
+      "y": 11,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        { "effects": [ { "say": "A crate of spare lantern wicks is stamped with the apothecary's mark." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-sack-low",
+      "x": 4,
+      "y": 11,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        { "effects": [ { "say": "A sack of flour is waiting for the inn's morning delivery." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-mainCrate",
+      "x": 14,
+      "y": 11,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "when": { "unset": "warehouseMainCrateClaimed" },
+          "effects": [
+            { "give": "antidote" },
+            { "set": "warehouseMainCrateClaimed" },
+            { "say": "A small salvage crate by the aisle holds a sealed ANTIDOTE with a faded travel tag." }
+          ]
+        },
+        { "effects": [ { "say": "The small salvage crate is empty now." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-crate-east-a",
+      "x": 17,
+      "y": 11,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        { "effects": [ { "say": "A crate of ship nails rattles when you knock on it." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-crate-east-b",
+      "x": 18,
+      "y": 11,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        { "effects": [ { "say": "This crate is marked for the Eastern Beach fisher's coop." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-sack-east",
+      "x": 19,
+      "y": 11,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        { "effects": [ { "say": "A sack of dried beans has slipped off the pile." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-shelf-strong-a",
+      "x": 14,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "The strongroom shelf holds dusty jars of preserved fruit." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-barrel-strong",
+      "x": 15,
+      "y": 1,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        { "effects": [ { "say": "A sealed barrel of vinegar sits in the cool strongroom." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-sack-strong",
+      "x": 16,
+      "y": 1,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        { "effects": [ { "say": "A heavy sack of salt is stacked against the strongroom wall." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-shelf-strong-b",
+      "x": 18,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Old accounting ledgers are bound in faded blue cloth." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-crate-strong",
+      "x": 20,
+      "y": 1,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        { "effects": [ { "say": "A heavy strongroom crate is nailed shut." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-lamp-strong",
+      "x": 14,
+      "y": 4,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        { "effects": [ { "say": "A small lantern lights the strongroom with a warm glow." } ] }
+      ]
+    },
+    {
+      "id": "warehouse-cat",
+      "x": 12,
+      "y": 10,
+      "art": "npc",
+      "name": "Warehouse Cat",
+      "style": "cat",
+      "motion": { "kind": "wander", "radius": 2 },
+      "cases": [
+        { "effects": [ { "say": "The warehouse cat keeps a sharp eye on the grain sacks." } ] }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": { "chance": 0, "groups": [] }
+}

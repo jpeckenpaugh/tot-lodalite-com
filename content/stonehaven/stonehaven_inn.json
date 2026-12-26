@@ -1,0 +1,439 @@
+{
+  "id": "stonehaven_inn",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "################",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#....rrrrrr....#",
+    "#....rrrrrr....#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#######.########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    "r": {
+      "art": "rug",
+      "walk": true
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 7,
+      "y": 10,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "sh_inn_exit",
+      "x": 7,
+      "y": 11,
+      "art": "door",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven",
+                "spawn": "return-sh_inn"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_counter_a",
+      "x": 3,
+      "y": 2,
+      "art": "counter",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A polished oak counter holds a bowl of mountain apples and a brass handbell."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_counter_b",
+      "x": 4,
+      "y": 2,
+      "art": "counter",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A ledger lists rooms, warm meals and a lantern kept burning for late travelers."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_counter_c",
+      "x": 5,
+      "y": 2,
+      "art": "counter",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A brass bell waits on the counter. Ring it or speak to Innkeeper Hesper."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_keeper",
+      "x": 4,
+      "y": 3,
+      "art": "npc",
+      "style": "merchant",
+      "name": "Innkeeper Hesper",
+      "motion": {
+        "kind": "working"
+      },
+      "business": {
+        "cost": 8,
+        "rumors": [
+          [
+            "WARM BEDS",
+            "THE STONEHAVEN INN KEEPS SOFT BEDS AND HOT STEW. A NIGHT'S REST COSTS 8 GOLD AND RESTORES HP AND MP."
+          ],
+          [
+            "NORTH SHAFT",
+            "THE MINE GATE STANDS NORTH OF THE SQUARE. GUARD HALE PATROLS THE YARD AND SHIFT BOSS GARRICK KEEPS THE LAMPS LIT INSIDE."
+          ]
+        ]
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "service": "inn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_shelf",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Clean bowls, mugs and a jar of mountain honey sit neatly on the shelf."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_bottle",
+      "x": 2,
+      "y": 2,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A row of herb cordials catches the lamplight."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_painting",
+      "x": 8,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The painting shows Stonehaven's square at dusk, lamps glowing around the old well."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_fireplace",
+      "x": 12,
+      "y": 1,
+      "art": "prop",
+      "prop": "fireplace",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The hearth crackles cheerfully. A copper kettle steams above the embers."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_bed_a",
+      "x": 11,
+      "y": 2,
+      "art": "bed",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A soft featherbed is folded with a thick quilt woven in mountain colours."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_bed_b",
+      "x": 14,
+      "y": 2,
+      "art": "bed",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A quiet corner bed waits beneath the window, curtains drawn against the night."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_table",
+      "x": 12,
+      "y": 6,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A round pine table is worn smooth by years of mugs and maps."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_chair_a",
+      "x": 11,
+      "y": 6,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A low wooden chair with a woven rush seat."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_chair_b",
+      "x": 13,
+      "y": 6,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A low wooden chair with a woven rush seat."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_candle",
+      "x": 12,
+      "y": 5,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A candle stub burns low in a clay saucer."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_plant",
+      "x": 1,
+      "y": 1,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A trailing fern grows happily by the window."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_crate",
+      "x": 2,
+      "y": 8,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of winter apples fills the corner with a sweet smell."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_barrel_a",
+      "x": 2,
+      "y": 9,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A barrel of crisp mountain cider rests on the plank floor."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_barrel_b",
+      "x": 3,
+      "y": 9,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A barrel of salted oats for morning porridge."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_book",
+      "x": 11,
+      "y": 8,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A guestbook is filled with travelers' thanks and a sketch of the mine lamps."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_lamp",
+      "x": 14,
+      "y": 8,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A shaded lamp throws a warm glow across the common room."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_inn_patron",
+      "x": 9,
+      "y": 8,
+      "art": "npc",
+      "style": "villager",
+      "name": "Weary Traveler",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "I came over the south pass at dusk. Stonehaven's lamps look like a handful of stars cupped in the mountains."
+            }
+          ]
+        }
+      ],
+      "motion": {
+        "kind": "seated"
+      }
+    },
+    {
+      "id": "sh_inn_cat",
+      "x": 8,
+      "y": 9,
+      "art": "npc",
+      "style": "cat",
+      "name": "Ember",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Ember the inn cat purrs from the warmest patch of floor."
+            }
+          ]
+        }
+      ],
+      "motion": {
+        "kind": "seated"
+      }
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": []
+  }
+}

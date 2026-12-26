@@ -1,0 +1,304 @@
+{
+  "id": "cottage",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "##################",
+    "#................#",
+    "#................#",
+    "#................#",
+    "#................#",
+    "#.....rrrrrr.....#",
+    "#.....rrrrrr.....#",
+    "#.....rrrrrr.....#",
+    "#................#",
+    "#................#",
+    "#................#",
+    "########.#########"
+  ],
+  "tiles": {
+    "#": { "art": "wall", "walk": false },
+    ".": { "art": "floor", "walk": true },
+    "r": { "art": "rug", "walk": true }
+  },
+  "spawns": {
+    "south": { "x": 8, "y": 10, "facing": "up" }
+  },
+  "events": [
+    {
+      "id": "cottage-exit",
+      "x": 8,
+      "y": 11,
+      "art": "door",
+      "cases": [
+        { "effects": [ { "go": { "map": "village", "spawn": "return-cottage" } } ] }
+      ]
+    },
+    {
+      "id": "cottage-bed",
+      "x": 2,
+      "y": 1,
+      "art": "bed",
+      "cases": [
+        {
+          "effects": [
+            { "rest": true },
+            { "say": "You nap under a patchwork quilt. HP and MP are fully restored." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cottage-wardrobe",
+      "x": 4,
+      "y": 1,
+      "art": "prop",
+      "prop": "wardrobe",
+      "cases": [
+        { "effects": [ { "say": "The wardrobe smells of cedar and holds warm wool shawls." } ] }
+      ]
+    },
+    {
+      "id": "cottage-fireplace",
+      "x": 6,
+      "y": 1,
+      "art": "prop",
+      "prop": "fireplace",
+      "cases": [
+        { "effects": [ { "say": "A kettle sings softly over the tidy hearth." } ] }
+      ]
+    },
+    {
+      "id": "cottage-shelf",
+      "x": 10,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Blue and cream plates are stacked neatly on the shelf." } ] }
+      ]
+    },
+    {
+      "id": "cottage-bottle",
+      "x": 11,
+      "y": 1,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        { "effects": [ { "say": "A bottle of berry cordial catches the firelight." } ] }
+      ]
+    },
+    {
+      "id": "cottage-book",
+      "x": 12,
+      "y": 1,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        { "effects": [ { "say": "A well-loved storybook of harbor legends lies open on the shelf." } ] }
+      ]
+    },
+    {
+      "id": "cottage-painting",
+      "x": 14,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        { "effects": [ { "say": "The painting shows a small cottage with yellow lanterns in every window." } ] }
+      ]
+    },
+    {
+      "id": "cottage-candle-top",
+      "x": 15,
+      "y": 1,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        { "effects": [ { "say": "A stubby candle sits in a clay dish." } ] }
+      ]
+    },
+    {
+      "id": "cottage-plant-top",
+      "x": 16,
+      "y": 1,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A trailing plant spills over the edge of its pot." } ] }
+      ]
+    },
+    {
+      "id": "cottage-candle",
+      "x": 3,
+      "y": 3,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        { "effects": [ { "say": "A bedside candle is half melted, as if someone read late into the night." } ] }
+      ]
+    },
+    {
+      "id": "cottage-garden",
+      "x": 16,
+      "y": 3,
+      "art": "prop",
+      "prop": "garden",
+      "cases": [
+        { "effects": [ { "say": "A box of kitchen herbs grows on the sunny sill: thyme, mint and chives." } ] }
+      ]
+    },
+    {
+      "id": "cottage-flower",
+      "x": 2,
+      "y": 4,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        { "effects": [ { "say": "A bright bunch of sea-daisies stands in a tin cup." } ] }
+      ]
+    },
+    {
+      "id": "cottage-table",
+      "x": 8,
+      "y": 6,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        { "effects": [ { "say": "A round table holds a bowl of apples and a half-cut loaf of bread." } ] }
+      ]
+    },
+    {
+      "id": "cottage-chair-left",
+      "x": 7,
+      "y": 6,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A wooden chair with a woven seat." } ] }
+      ]
+    },
+    {
+      "id": "cottage-chair-right",
+      "x": 9,
+      "y": 6,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A small chair is pulled up close to the table." } ] }
+      ]
+    },
+    {
+      "id": "cottage-laundry",
+      "x": 16,
+      "y": 7,
+      "art": "prop",
+      "prop": "laundry",
+      "cases": [
+        { "effects": [ { "say": "Clean aprons and a bright quilt dry on a line stretched across the corner." } ] }
+      ]
+    },
+    {
+      "id": "cottage-crofter",
+      "x": 14,
+      "y": 5,
+      "art": "npc",
+      "name": "Crofter",
+      "style": "villager",
+      "motion": { "kind": "working" },
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "The harbor light shines right through our window! I baked extra loaves to celebrate." }
+          ]
+        },
+        {
+          "when": { "flag": "crossing" },
+          "effects": [
+            { "say": "The stone bridge is whole again. Now the north road feels friendly instead of foreboding." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "The inn keeps beds and the apothecary keeps remedies. The smith's forge is its own house now, and the temple is quiet again." },
+            { "say": "If you head to the island, the Whispering Woods are west and the Eastern Beach is east." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cottage-child",
+      "x": 11,
+      "y": 8,
+      "art": "npc",
+      "name": "Cottage Child",
+      "style": "child",
+      "motion": { "kind": "wander", "radius": 2 },
+      "cases": [
+        { "effects": [ { "say": "I drew a picture of the crystal tower! The light at the top is yellow and blue and white." } ] }
+      ]
+    },
+    {
+      "id": "cottage-dog",
+      "x": 4,
+      "y": 9,
+      "art": "npc",
+      "name": "Cottage Dog",
+      "style": "dog",
+      "motion": {
+        "kind": "patrol",
+        "points": [
+          { "x": 5, "y": 8 },
+          { "x": 12, "y": 9 }
+        ]
+      },
+      "cases": [
+        { "effects": [ { "say": "The cottage dog trots a happy circle and wags its tail." } ] }
+      ]
+    },
+    {
+      "id": "cottage-crate",
+      "x": 1,
+      "y": 10,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        { "effects": [ { "say": "A crate of kindling sits beside the door." } ] }
+      ]
+    },
+    {
+      "id": "cottage-pantrySack",
+      "x": 15,
+      "y": 10,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        {
+          "when": { "unset": "cottagePantryClaimed" },
+          "effects": [
+            { "give": "potion" },
+            { "gold": 10 },
+            { "set": "cottagePantryClaimed" },
+            { "say": "The crofter laughs and points to a pantry sack: inside are a spare POTION and 10 gold 'for the road to the tower'." }
+          ]
+        },
+        { "effects": [ { "say": "The pantry sack holds only flour now." } ] }
+      ]
+    },
+    {
+      "id": "cottage-barrel",
+      "x": 16,
+      "y": 10,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        { "effects": [ { "say": "A small barrel of sweet cider is tucked in the corner." } ] }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": { "chance": 0, "groups": [] }
+}

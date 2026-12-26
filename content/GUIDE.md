@@ -1,21 +1,26 @@
 # Content Author Guide
 
 This guide describes the content contract implemented by the current code. Examples use real
-map files and tested behavior in `content/driftwood/` and `content/pass/`. See `README.md` for
-running the game and tests.
+map files and tested behavior in `content/driftwood/`, `content/pass/` and
+`content/stonehaven/`. For town/interior authoring recipes (linked house, props, NPC motion,
+merchant stock, restrictions and checks) see `TOWNS.md`. See `README.md` for running the game
+and tests.
 
 ## 1. How a campaign boots
 
-`index.html` loads only `field/loader.js`. The loader:
+`index.html` loads `field/props.js`, `field/settlement.js` and `field/loader.js`. The loader:
 
 1. Reads `?campaign=<id>` from the URL (`[A-Za-z0-9_-]+`); omitted means `driftwood`.
 2. Fetches `content/<id>/manifest.json`, its `catalog` path relative to the manifest, and every
    map in `manifest.maps` from `content/<id>/<mapId>.json` (alongside the manifest).
 3. Publishes `window.Book = { manifest, maps: { id: map }, catalog }`.
-4. Loads the runtime classic scripts, validates the book with `IslandValidation.validate(Book)`,
-   then deep-freezes the content definitions. Invalid content stops boot with a visible error
-   listing file, record id and problem. `tests/invalid.json` is the deliberately malformed
-   fixture; `node tests/validate.cjs` checks both campaigns and its diagnostics.
+4. Loads the runtime classic scripts (`world.js`, `atlas.js`, `ui.js`, `duel.js`, `rpg.js`,
+   `maps.js`, `island.js`, `foes.js`, `backdrops.js`, `fight.js`, `validation.js`,
+   `campaign.js`), validates the book with `IslandValidation.validate(Book)`, then deep-freezes
+   the content definitions. Invalid content stops boot with a visible error listing file,
+   record id and problem. `tests/invalid.json` is the deliberately malformed fixture;
+   `node tests/validate.cjs` checks Driftwood, pass, Stonehaven when present, and its
+   diagnostics.
 
 Saves are versioned (`v: 1`) and bound to `manifest.id` under
 `localStorage["tot-island-v1:" + manifest.id]`. The old key `tot-adventure-v1` is preserved and
@@ -24,12 +29,14 @@ state and is not persisted.
 
 ### Manifest
 
+Current Driftwood manifest shape (abbreviated):
+
 ```json
 {
   "id": "driftwood",
   "entry": { "map": "village", "spawn": "pier" },
   "recovery": { "map": "village", "spawn": "gate" },
-  "maps": ["village", "inn", "store", "island", "woods", "beach", "shrine", "f1", "f2", "f3", "f4", "f5"],
+  "maps": ["village", "inn", "inn-upstairs", "store", "island", "f1", "f2", "f3", "f4", "f5"],
   "catalog": "../catalog.json",
   "questItems": ["offering"],
   "objectives": [
@@ -37,6 +44,7 @@ state and is not persisted.
     { "when": {}, "text": "Explore Driftwood and\nfind a way north." }
   ],
   "lightFlag": "crystalRestored",
+  "homeward": { "map": "island", "spawn": "tower" },
   "legacy": { "wild": { "map": "island", "spawn": "town" } }
 }
 ```
@@ -50,11 +58,11 @@ state and is not persisted.
 - `lightFlag` is required. Renderers read it to light the Driftwood harbor/village and the
   miniature island/tower; `ending` sets it. Optional `intro` string is shown as dialogue when a
   new game starts if present.
-- `legacy` maps old save map ids/spawns and optional `flags`, `items`, `won`, `stages`; empty
-  object means no legacy mapping. Validation checks `legacy.wild`; the runtime reads other keys
-  if present.
+- Optional `homeward` is a `{ map, spawn }` destination used after the ending when present.
+- `legacy` maps old save map ids/spawns and optional `flags`, `items`, `won`, `stages` and
+  `rules`; empty object means no legacy mapping. Validation checks `legacy.wild`.
 
-### Maps and tiles
+### Maps, profiles and art
 
 ```json
 {
@@ -78,11 +86,18 @@ state and is not persisted.
 - `rows` is rectangular. Every symbol used must be defined in `tiles`; each tile has an art
   name and boolean `walk`. Optional `encounter: true` marks walkable tiles that can roll a
   random encounter using `encounters.chance` (0–100) and `groups` (enemy id arrays).
-- **Profiles/themes:** `village` uses `VillageArt` (theme `village`); `overworld` and `local`
-  use `IslandArt` (`wild` or other valid theme); `tower` uses `TowerArt` (`f1`–`f5`).
-  Validation accepts only the known terrain/event art lists for the profile unless extra names
-  are registered in JS (`IslandValidation.registerArt(renderer, category, names)` or
-  `manifest.artRegistry`/`registries`). The pass fixture reuses existing art only.
+- **Profiles/themes:** `village` is the town profile (`theme: "village"`, town renderer with
+  building templates/looks, props and NPC styles); `local` is for interiors and local maps
+  (`theme: "village"` or `"wild"` in current content); `overworld` uses `IslandArt` (`wild` or
+  other valid theme); `tower` uses `TowerArt` (`f1`–`f5`).
+- Validation accepts only the known art lists for the profile unless extra names are
+  registered in JS (`IslandValidation.registerArt(renderer, category, names)` or
+  `manifest.artRegistry`/`registries`). Current town/room content uses built-in arts only; see
+  `TOWNS.md` and `field/validation.js` for the exact lists.
+- Buildings are data records: templates allow `art` `cottage` or `gate` (default footprint
+  `5x4`, door offset `{ "x": 2, "y": 3 }`), and instances take optional look fields `style`,
+  `roof`, `walls`, `sign`. Props use `art: "prop"` plus `prop`; NPCs use `art: "npc"` plus
+  optional `style`, `motion` and `business`. See `TOWNS.md`.
 - `spawns` must be in bounds and walkable under the base state (not a blocked tile, active
   event, building footprint or door). Omitting `facing` defaults to `up` at runtime; validation
   requires one of `up`, `down`, `left`, `right`.
@@ -95,193 +110,49 @@ state and is not persisted.
 | `Atlas.events(g)` | Active map events (event `when` true) plus active building door events (`id = building.id`, `x/y` at door, `cases` from instance/template). |
 | `Atlas.spawn(mapId, name)` | Named spawn, or automatic `return-<buildingId>` one tile below the door facing `down`. |
 | `Atlas.objective(g)` | First matching manifest objective text. |
-| `Atlas.buildings(g)` | Active building instances with footprint, door position and art metadata. |
+| `Atlas.buildings(g)` | Building instances with footprint, door position and look metadata (`style`, `roof`, `walls`, `sign`). |
 
-## 2. Add a new location and link back
+## 2. Link maps and place buildings
 
-Use actual existing files as templates. The smallest local map is
-`content/pass/pass_office.json`; the woods/beach/shrine exits in Driftwood show the same return
-pattern. To add a new local location `grove` to Driftwood:
+Town and interior examples are in `content/stonehaven/` and `TOWNS.md`; `content/pass/` shows a
+small overworld/tower campaign. Every transfer uses the same `go` effect shape:
+`{ "go": { "map": "id", "spawn": "name" } }`.
 
-**1. Create `content/driftwood/grove.json`** (11 rows × 16 columns; all art names are valid
-`local`/`wild` art):
-
-```json
-{
-  "id": "grove",
-  "profile": "local",
-  "theme": "wild",
-  "rows": [
-    "################",
-    "#..............#",
-    "#..............#",
-    "#...pppppppp...#",
-    "#..............#",
-    "#..............#",
-    "#..............#",
-    "#....pppppp....#",
-    "#..............#",
-    "#..............#",
-    "#######.########"
-  ],
-  "tiles": {
-    "#": { "art": "wall", "walk": false },
-    ".": { "art": "grass", "walk": true },
-    "p": { "art": "path", "walk": true }
-  },
-  "spawns": {
-    "south": { "x": 7, "y": 9, "facing": "up" }
-  },
-  "events": [
-    {
-      "id": "grove_exit",
-      "x": 7,
-      "y": 10,
-      "art": "stairs",
-      "cases": [
-        { "effects": [{ "go": { "map": "island", "spawn": "grove" } }] }
-      ]
-    },
-    {
-      "id": "grove_sign",
-      "x": 4,
-      "y": 4,
-      "art": "sign",
-      "cases": [
-        { "effects": [{ "say": "A quiet grove beyond the eastern road." }] }
-      ]
-    }
-  ],
-  "buildings": [],
-  "templates": {},
-  "overlays": [],
-  "encounters": { "chance": 0, "groups": [] }
-}
-```
-
-Notice the interior exit event sits on the bottom doorway tile and sends the player to the
-island's named `grove` spawn. Event ids (`grove_exit`, `grove_sign`) must be unique across all
-maps and buildings in the campaign.
-
-**2. Register the map** by adding `"grove"` to `manifest.maps` in
-`content/driftwood/manifest.json`.
-
-**3. Link from the island and back** in `content/driftwood/island.json`. On row 41, columns
-38–39 are open grass reachable from town; add a spawn one tile below the landmark and a blocking
-threshold event at the landmark:
-
-```json
-"spawns": {
-  "grove": { "x": 38, "y": 42, "facing": "down" }
-},
-"events": [
-  {
-    "id": "isl_to_grove",
-    "x": 38,
-    "y": 41,
-    "art": "forest",
-    "cases": [
-      { "effects": [{ "go": { "map": "grove", "spawn": "south" } }] }
-    ]
-  }
-]
-```
-
-The existing pattern is exactly what `content/driftwood/island.json` does for
-`isl_to_woods` (14,36) → `woods` spawn `south`, and `woods.json` `woods_exit` (12,17) →
-`island` spawn `woods` (14,37, facing `down`). The player arrives below the landmark facing away
-from it, transition input is consumed, and the arrival grace stops an encounter on arrival.
-"Link back" is just the reverse `go` to the island spawn beside the landmark; no destination
-special-casing exists in the engine.
-
-Run `node tests/validate.cjs` after editing: it checks dimensions, symbols, art names, ids,
-spawn walkability, exits and all referenced maps/spawns.
-
-## 3. Move the inn with one placement record
-
-`content/driftwood/village.json` defines the building template and one instance:
+Buildings derive door, footprint, art and return spawn from one instance:
 
 ```json
 "templates": {
-  "inn": { "art": "cottage", "w": 5, "h": 4, "door": { "x": 2, "y": 3 } }
+  "cottage": { "art": "cottage", "w": 5, "h": 4, "door": { "x": 2, "y": 3 } }
 },
 "buildings": [
   {
-    "id": "inn",
-    "template": "inn",
-    "x": 5,
-    "y": 10,
+    "id": "my_inn",
+    "template": "cottage",
+    "x": 4,
+    "y": 2,
+    "style": "inn",
+    "roof": "#b5533c",
+    "walls": "timber",
+    "sign": "inn",
     "cases": [
-      { "effects": [{ "go": { "map": "inn", "spawn": "south" } }] }
+      { "effects": [{ "go": { "map": "my_inn_room", "spawn": "south" } }] }
     ]
   }
 ]
 ```
 
-Change only the instance placement, for example `"x": 3, "y": 10`. Everything derived from the
-same record moves together:
+- Footprint is `x,y` top-left plus template `w,h`; the door event is at
+  `(x + door.x, y + door.y)` with id equal to the building id and the instance/template `cases`.
+- `Atlas.spawn(map, "return-<buildingId>")` resolves to `(doorX, doorY + 1)` facing `down`.
+  Interior exits link back to that auto spawn, so moving the instance moves artwork, collision,
+  door interaction and return point together. Keep the return tile in bounds and walkable.
+- All event/building ids are unique across the whole campaign. Validation checks templates,
+  door offsets, look fields, active doors, cases, footprint bounds and auto-return walkability.
+- A building may carry optional `when` to toggle it with the same condition contract as events.
+- `stairUp`/`stairDown` props link floors through ordinary `go` effects (see
+  `content/driftwood/inn.json` and `inn-upstairs.json`).
 
-- footprint: 5×4 rectangle at x 3–7, y 10–13 (blocked by `Atlas.tile`/`Atlas.buildings`);
-- door: template offset `(2,3)` → `(5,13)`, which creates the door event at that tile using the
-  instance `cases`;
-- artwork: `IslandArt`/`VillageArt` draw the cottage at the footprint/door anchor;
-- return point: `Atlas.spawn("village", "return-inn")` automatically becomes `(5,14)` facing
-  `down` (one below the door).
-
-`content/driftwood/inn.json` already exits with
-`{ "go": { "map": "village", "spawn": "return-inn" } }`, so no coordinate in the interior needs
-editing. The validation rule requires the auto return tile to be in bounds and walkable; keep
-the footprint clear of other events, doors and intended walkways. The pass fixture reuses this
-mechanism with a `cottage` template and building `pass_ferryOffice`: its `return-pass_ferryOffice`
-spawn at `(7,17)` is generated from building `(5,13)` + door `(2,3)`. Instances can also override
-`cases`, `doorArt` or `name`; a building's `when` condition hides/blocks it while false.
-
-## 4. Copy a dungeon floor
-
-Tower maps are plain data: `profile: "tower"`, `theme` one of `f1`–`f5`, and the same
-rows/tiles/spawns/events/overlays shape. To insert a new floor `f4b` between `f4` and `f5`:
-
-1. Copy `content/driftwood/f4.json` to `content/driftwood/f4b.json`.
-2. Set `"id": "f4b"` and keep `"profile": "tower", "theme": "f4"` (the theme selects
-   `TowerArt`'s tile/background vocabulary; f4's rows use `f4` terrain arts). Rename **every**
-   event id, because ids are globally unique across the campaign:
-
-```json
-{
-  "id": "f4b",
-  "profile": "tower",
-  "theme": "f4",
-  "spawns": {
-    "south": { "x": 9, "y": 18, "facing": "up" },
-    "north": { "x": 9, "y": 1, "facing": "down" }
-  },
-  "events": [
-    { "id": "f4b_south", "x": 9, "y": 19, "art": "stairsDown", "cases": [{ "effects": [{ "go": { "map": "f4", "spawn": "north" } }] }] },
-    { "id": "f4b_north", "x": 9, "y": 0, "art": "stairsUp", "cases": [{ "effects": [{ "go": { "map": "f5", "spawn": "south" } }] }] },
-    { "id": "f4b_fountain", "x": 2, "y": 10, "art": "fountain", "cases": [{ "effects": [{ "rest": true }, { "say": "The clear water sparkles. Your party is restored." }] }] },
-    { "id": "f4b_a", "x": 12, "y": 11, "art": "fight", "when": { "unset": "f4b_a" }, "cases": [{ "effects": [{ "battle": { "id": "f4b_a", "ids": ["wisp", "drone"] } }, { "set": "f4b_a" }] }] },
-    { "id": "f4b_b", "x": 17, "y": 10, "art": "fight", "when": { "unset": "f4b_b" }, "cases": [{ "effects": [{ "battle": { "id": "f4b_b", "ids": ["drone", "construct"] } }, { "set": "f4b_b" }] }] },
-    { "id": "f4b_c1", "x": 11, "y": 1, "art": "chest", "when": { "unset": "f4b_c1" }, "cases": [{ "effects": [{ "give": "greater" }, { "set": "f4b_c1" }] }] },
-    { "id": "f4b_c2", "x": 17, "y": 9, "art": "chest", "when": { "unset": "f4b_c2" }, "cases": [{ "effects": [{ "give": "leaf" }, { "set": "f4b_c2" }] }] }
-  ],
-  "overlays": [],
-  "encounters": { "chance": 0, "groups": [["wisp", "drone"], ["drone", "construct"]] }
-}
-```
-
-3. Add `"f4b"` to `manifest.maps`.
-4. Relink the stairs in the neighbouring files:
-   - `f4.json` `f4_north`: change `go` to `{ "map": "f4b", "spawn": "south" }`.
-   - `f5.json` `f5_south`: change `go` to `{ "map": "f4b", "spawn": "north" }`.
-   - `f4b_south` goes to `f4/north`; `f4b_north` goes to `f5/south`.
-
-You can copy any floor this way; copy `f3` with `theme: "f3"` for its stone/wood/carpet art
-vocabulary, or `f2` with `theme: "f2"` if you also want flooded/drained tiles. If a copied floor
-has its own drain/warden gate, use a new flag or battle id and update its overlays/cases; do not
-share a solved flag unless it is meant to be the same world gate. Validation reports duplicate
-event/building ids and bad stair targets.
-
-## 5. Conditions, cases, effects, buildings and overlays
+## 3. Conditions, cases, effects
 
 ### Conditions
 
@@ -308,7 +179,7 @@ Every `when` is an object of optional keys; **all** must be true (logical AND). 
   `battle.id`; validation requires the id to be defined by some battle effect.
 - `stage`: exact match to `g.stage`, one of `arrive` (new game start), `accepted`, `return`,
   `done`. `stage` effects may set only `accepted`, `return`, `done`.
-- `map`: exact match to the current map id (used by Driftwood objectives).
+- `map`: exact match to the current map id.
 
 Unknown condition keys fail validation; `Atlas.test` throws on them at runtime.
 
@@ -352,7 +223,7 @@ Actual example from `content/driftwood/shrine.json` (`shrine_altar`):
 
 The flag case comes first, so revisiting after `crossing` is set only shows dialogue and cannot
 consume a second offering or duplicate the 15 XP / 20 gold. The middle case checks `item`
-before `take`; the runtime also checks **all** `take` requirements in the selected case before
+before `take`; validation/runtime check **all** `take` requirements in the selected case before
 running any effect, so an insufficient selected case is a no-op rather than a partial consume.
 
 ### Effects
@@ -369,39 +240,16 @@ Each effect is a single-key object. Validation allows these keys:
 | `{ "set": "flag" }` | Sets `g.flags.flag = true`. |
 | `{ "gold": 20 }` / `{ "xp": 10 }` | Non-negative integer rewards; XP can level the party. |
 | `{ "rest": true }` | Restores the party (`RPG.rest`). |
-| `{ "service": "inn" }` | Opens a town service UI: `inn`, `shop`, `smith`, `temple` or `tavern`. |
+| `{ "service": "inn" }` | Opens a town service UI: `inn`, `shop`, `smith`, `temple` or `tavern`. If the triggering NPC event has `business`, that NPC's business object (stock/cost/rumors) is passed to the service UI for that opening; see `TOWNS.md`. |
 | `{ "stage": "accepted" }` | Sets quest stage to `accepted`, `return`, or `done`. |
 | `{ "ending": true }` | Sets `manifest.lightFlag`, returns to `manifest.entry`, clears the effect queue, plays the crystal beam, then shows the completion/reward panel; continuing puts the player back on the entry map at the entry spawn. |
 
 Battle-first is implemented in `field/campaign.js`: `triggerEvent` separates battle effects from
-the rest of the chosen case, queues battles first, and passes the remaining effects and `saveGame`
-as the victory continuation. Example from `content/pass/pass_office.json` (`Quinn`): the real
-trial battle `pass_trial` must be won before `give: "pass"`, `set: "passGranted"` and the reward
-line run; losing or escaping leaves `pass` ungranted and `won.pass_trial` unset.
-
-### Buildings and templates
-
-```json
-"templates": {
-  "cottage": { "art": "cottage", "w": 5, "h": 4, "door": { "x": 2, "y": 3 } }
-},
-"buildings": [
-  {
-    "id": "pass_ferryOffice",
-    "template": "cottage",
-    "x": 5,
-    "y": 13,
-    "cases": [{ "effects": [{ "go": { "map": "pass_office", "spawn": "south" } }] }]
-  }
-]
-```
-
-`x,y` are the top-left of the footprint. The template supplies `w,h`, art and relative door
-offset; the runtime creates a blocked door event at `(x+door.x, y+door.y)` with id equal to the
-building id and uses instance `cases` (falling back to template `cases`). The automatic
-`return-<id>` spawn is always `(doorX, doorY+1)` facing `down`. A building id shares the global
-event id namespace and must be unique. Validation checks bounds, template/door/art, active door
-art and return spawn walkability.
+the rest of the chosen case, queues battles first, and passes the remaining effects and
+`saveGame` as the victory continuation. Example from `content/pass/pass_office.json`
+(`Quinn`): the real trial battle `pass_trial` must be won before `give: "pass"`,
+`set: "passGranted"` and the reward line run; losing or escaping leaves `pass` ungranted and
+`won.pass_trial` unset.
 
 ### Overlays and persistent geography
 
@@ -425,11 +273,30 @@ north gate opens), and `f5.json` overlays the crystal tile to lit `k` when `crys
 If you add a one-time reward, combine a flag/`unset` guard (or `notWon` for fights) with a
 first-case repeat branch so reloading cannot grant it twice.
 
-## 6. Alternate campaign fixture (`?campaign=pass`)
+## 4. Current campaigns
 
-The pass campaign is made entirely from content files plus existing catalog, art, renderers and
-runtime. Launch `http://127.0.0.1:8764/?campaign=pass` (or append `?campaign=pass` to any hosted
-URL). It exercises the second acceptance demonstration without engine edits:
+### Driftwood (default)
+
+`content/driftwood/manifest.json` lists the town `village`, its interiors (`inn`, `inn-upstairs`,
+`store`, `smith`, `temple`, `tavern`, `elder`, `warehouse`, `fisher`, `cottage`), overworld
+`island`, `woods`, `beach`, `shrine`, and tower `f1`–`f5`. The town uses `profile: "village"`,
+`theme: "village"` with styled `cottage`/`gate` building instances, props and styled NPCs.
+Interiors use `profile: "local"`. `village-merchant` in `village.json` and `inn-innkeeper` in
+`inn.json` carry NPC-scoped `business` data; `inn.json`/`inn-upstairs.json` exercise stairs.
+
+### Stonehaven
+
+`content/stonehaven/` is the reusable town-and-rooms campaign: `stonehaven.json` (town with
+ten building instances, `cottage` and `gate` templates, props, NPCs and `sh_cart_merchant`
+merchant stock) plus ten `stonehaven_*.json` interiors (`inn`, `apothecary`, `iron_smith`,
+`steel_smith`, `elderhouse`, `tavern`, `temple`, `warehouse`, `miner_cottage`, `mine`). It uses
+the shared `content/catalog.json`, has `legacy: {}` and launches with
+`?campaign=stonehaven`. See `TOWNS.md`.
+
+### Pass fixture (`?campaign=pass`)
+
+The pass campaign is made entirely from content files plus the shared catalog, art, renderers
+and runtime. Launch it with `?campaign=pass`. It exercises a second content-only campaign:
 
 - `content/pass/manifest.json`: `id: "pass"`, entry/recovery `pass_island`/`dock`,
   `maps: ["pass_island", "pass_office", "pass_vault"]`, shared `catalog: "../catalog.json"`,
@@ -457,74 +324,68 @@ URL). It exercises the second acceptance demonstration without engine edits:
   `pass_vaultDoor` enters the vault, and `pass_vaultExit` returns to `pass_island` spawn
   `vault`.
 
-Saves are stored under `tot-island-v1:pass`, separate from `tot-island-v1:driftwood`; because
-`legacy` is `{}` and there is no matching old map, an old `tot-adventure-v1` save is not
-silently merged into the fixture. `tests/pass.cjs` drives the full route with real battles and
-asserts the Driftwood save bytes are unchanged, then reloads both campaigns to verify separate
-progress. `tests/validate.cjs` validates the pass campaign with the same validator as Driftwood.
+Saves are stored under `tot-island-v1:pass`, separate from `tot-island-v1:driftwood` and
+`tot-island-v1:stonehaven`; because `legacy` is `{}` and there is no matching old map, an old
+`tot-adventure-v1` save is not silently merged into the fixture. `tests/pass.cjs` drives the
+full route with real battles and asserts the Driftwood save bytes are unchanged, then reloads
+both campaigns to verify separate progress. `tests/validate.cjs` validates all three campaigns
+with the same validator.
 
-## 7. Audit: remaining campaign assumptions and gaps
+## 5. Audit: remaining campaign assumptions and gaps
 
-These are code-audit findings from the current tree, not new engine edits. The pass fixture is
-demonstrated to run through the shared engine and shared catalog; it does not exercise every
-content shape.
+These are code-audit findings from the current tree, not new engine edits.
 
-### Still Driftwood-specific or engine-coupled
+### Still engine-coupled or finite
 
-- **Campaign selection defaults to Driftwood.** `field/loader.js` defaults omitted `?campaign=`
-  to `driftwood`, restricts campaign ids to `[A-Za-z0-9_-]+`, and assumes the directory layout
-  `content/<campaign>/manifest.json` with map files alongside. The alternate launcher is the
-  tested `?campaign=pass` option; there is no campaign picker in the UI.
+- **Campaign selection defaults to Driftwood.** `field/loader.js` defaults omitted
+  `?campaign=` to `driftwood`, restricts campaign ids to `[A-Za-z0-9_-]+`, and assumes the
+  directory layout `content/<campaign>/manifest.json` with map files alongside. Selection is
+  via URL (`?campaign=stonehaven`, `?campaign=pass`); there is no in-game campaign picker.
 - **Dormant fallback loader/new-game in `field/campaign.js`.** Because the normal loader
   populates `window.Book`, the in-controller `loadBook`/`pickManifestUrl` path is normally not
-  used, but it still contains `content/driftwood/manifest.json` and `?manifest`/`?book`/`?fixture`
-  fallbacks. `fallbackNewGame` also still hardcodes village `(12,24)`, the four Driftwood heroes
-  and fallback item counts; it is used only if `RPG.newGame` is unavailable or fails. The normal
-  new-game path uses `manifest.entry` and `catalog.json`.
-- **Party presentation is tuned to the catalog's four heroes.** `campaign.js` has `HERO_VIS`
-  entries and fallback colors/classes for `aldric`, `mira`, `orin`, `rowan`; other hero ids get
-  a generic menu appearance. The catalog and AdventureFight are data-driven, but a different
-  roster/class kit is not exercised by the pass fixture.
-- **Village profile is not generic.** `VillageArt` in `field/world.js` paints the hand-built
-  Driftwood harbor backdrop at fixed coordinates (sea line `SEA_Y`, dock ropes/plaza medallion,
-  fixed props and palette). It reads map rows/tiles, building instances and active events, but
-  only has bespoke drawing for some event arts (sign/notice, well, lamp and NPC styles) plus
-  building variants; other event art names accepted by validation are not painted there. The
-  alternate fixture avoids `profile: "village"` entirely. New locations should normally use
-  `overworld`, `local` or `tower`.
-- **Fixed art registries and renderer semantics.** Terrain/event art names are checked against
-  the lists in `field/validation.js` plus optional runtime registrations; the pass fixture adds
-  no art, only new arrangements. `IslandArt` directly reads only `manifest.lightFlag` for
-  lighting, but its `bridge` event art is drawn as the collapsed bridge and its landmark art is
-  a fixed set of sprites. `TowerArt` (in `field/maps.js`) selects tile visuals by `map.theme`
-  (`f1`–`f5`): tile/art combinations outside that theme's character table fall back to wall
-  drawing, so copied rooms should keep their theme and matching tile vocabulary. It also
-  special-cases enemy ids `warden` and `tidekeeper` for boss marker colors and hints. The
-  pass vault uses a sign sprite shared by tower rooms. The optional `manifest.homeward`
-  destination sets where play resumes after the ending.
-- **Legacy migration is campaign-declared but only `legacy.wild` is validated.** The runtime
-  supports `manifest.legacy` entries keyed by old map id, plus optional `legacy.stages`,
-  `legacy.flags`, `legacy.items`, `legacy.won` and `legacy.rules` progress mappings, and preserves `tot-adventure-v1`.
-  `field/validation.js` only checks the `legacy.wild` reference; other legacy keys are trusted
-  at runtime. Unmappable legacy saves require explicit recovery confirmation.
+  used, but it still contains `content/driftwood/manifest.json` and `?manifest`/`?book`/
+  `?fixture` fallbacks. `fallbackNewGame` also still hardcodes village `(12,24)`, the four
+  Driftwood heroes and fallback item counts; it is used only if `RPG.newGame` is unavailable or
+  fails. The normal new-game path uses `manifest.entry` and `catalog.json`.
+- **Party presentation is tuned to the catalog's four heroes** (`aldric`, `mira`, `orin`,
+  `rowan`); other hero ids get a generic menu appearance. The catalog and AdventureFight are
+  data-driven, but a different roster/class kit is not exercised by the fixtures.
+- **Art registries are finite built-in lists per profile.** `field/validation.js` defines known
+  terrain/event art for `VillageArt`, `IslandArt` and `TowerArt`; optional runtime registration
+  exists (`IslandValidation.registerArt`, `artRegistry`/`registries`), but current campaigns use
+  built-in art only. Town building looks use the fixed template arts (`cottage`, `gate`) and
+  style/roof/walls/sign fields; props use the fixed `TownProps` prop list; NPCs use the fixed
+  `TownProps` style list with `wander`/`patrol`/`seated`/`working` motion. Arbitrary new sprite
+  art, fonts, palettes or gameplay behavior cannot be added from content JSON alone.
+- **Theme/runtime coupling.** `TowerArt` selects tile visuals by `map.theme` (`f1`–`f5`);
+  combinations outside that theme's vocabulary can fall back to wall drawing, so copied rooms
+  keep their theme and matching tile vocabulary. The village profile paints its harbor setting
+  and town renderer around the map's rows/buildings/events; it is a reusable town layout with
+  the built-in vocabulary, not an arbitrary new backdrop engine.
+- **Legacy migration is campaign-declared but only `legacy.wild` is validated.**
+  `field/validation.js` checks the `legacy.wild` reference; optional `legacy.stages`,
+  `legacy.flags`, `legacy.items`, `legacy.won` and `legacy.rules` are trusted at runtime, and
+  `tot-adventure-v1` is preserved. Unmappable legacy saves require explicit recovery
+  confirmation.
 - **Story flags are content-driven.** No Driftwood story flag names (such as `crossing`,
   `offering`, `petReturned`, `drain`, `warden`, `tidekeeper`, `crystalRestored`, `marenDone`)
   are read by engine branches; quest stages are generic (`arrive`/`accepted`/`return`/`done`)
-  and `lightFlag` comes from the manifest. Remaining special cases are the defaults/art cases
-  listed above rather than progression logic.
+  and `lightFlag` comes from the manifest.
 
 ### Demonstrated versus untested assumptions
 
-- **Covered by repository checks:** `node tests/validate.cjs` validates Driftwood, pass and the
-  intentionally invalid fixture with file/record diagnostics. `node --test` covers Node-side
-  campaign/battle/fight/maps logic. Browser test scripts cover the full Driftwood route
-  (`smoke.cjs`, including `TOUCH=1` and `BEACH=1` variants), the alternate pass route and save
-  isolation (`tests/pass.cjs`), and legacy migration, unmappable recovery, blocked-spawn
-  recovery, defeat recovery, input consumption, bridge gating and shrine/bridge reload
-  persistence (`tests/recovery.cjs`). Those browser scripts need `playwright-core` and a
-  Chromium/Chrome binary; the game runtime itself needs no dependency install.
-- **Not exercised by the pass fixture:** campaigns using `profile: "village"` with a changed
-  backdrop, new terrain/event art without engine registration, a hero roster other than the
-  catalog's four heroes, a sixth tower theme, extra legacy mapping keys beyond `legacy.wild`,
-  and arbitrary non-`catalog.json` art/balance systems. These remain assumptions of the current
-  renderers/runtime rather than proven content-only extensions.
+- **Covered by repository checks:** `node tests/validate.cjs` validates Driftwood, pass,
+  Stonehaven and the intentionally invalid fixture with file/record diagnostics. `node --test`
+  covers Node-side campaign/battle/fight/maps, town/prop/NPC/business data, renderer registries
+  and content-only relocation/insertion. Browser scripts cover the full Driftwood route
+  (`smoke.cjs`, including `TOUCH=1` and `BEACH=1` variants), the town/services walk
+  (`TOWNS=1` against Driftwood and `?campaign=stonehaven`, including buildings, returns,
+  upstairs, services and scoped stock), the alternate pass route and save isolation
+  (`tests/pass.cjs`), and legacy migration, unmappable recovery, blocked-spawn recovery, defeat
+  recovery, input consumption, bridge gating and shrine/bridge reload persistence
+  (`tests/recovery.cjs`). Those browser scripts need `playwright-core` and a Chromium/Chrome
+  binary; the game runtime itself needs no dependency install.
+- **Not exercised:** campaigns outside the current three, new terrain/event art without engine
+  registration, a hero roster other than the catalog's four heroes, a sixth tower theme, extra
+  legacy mappings beyond those in the manifest, or arbitrary non-`catalog.json` balance systems.
+  These remain engine assumptions rather than proven content-only extensions.

@@ -1,0 +1,423 @@
+{
+  "id": "stonehaven_warehouse",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "################",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#tttttttttttttt#",
+    "#tttttttttttttt#",
+    "#tttttttttttttt#",
+    "#tttttttttttttt#",
+    "#tttttttttttttt#",
+    "#tttttttttttttt#",
+    "#######.########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    "t": {
+      "art": "stone",
+      "walk": true
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 7,
+      "y": 10,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "sh_warehouse_exit",
+      "x": 7,
+      "y": 11,
+      "art": "door",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven",
+                "spawn": "return-sh_warehouse"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_shelf_a",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Stacked canvas bags and rope coils fill the first shelf."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_shelf_b",
+      "x": 3,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Spare lanterns and trimmed wicks sit in labelled boxes."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_shelf_c",
+      "x": 4,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Pick heads, wedges and spare cart pins are sorted by size."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_crate_a",
+      "x": 11,
+      "y": 1,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate marked MINE SUPPLIES holds new lamp glass."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_crate_b",
+      "x": 12,
+      "y": 1,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of preserved food is sealed with waxed cloth."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_crate_c",
+      "x": 13,
+      "y": 1,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of winter blankets is stacked against the wall."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_crate_d",
+      "x": 13,
+      "y": 2,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Another crate marked FOR THE NORTH SHAFT sits below the first."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_cart",
+      "x": 9,
+      "y": 4,
+      "art": "prop",
+      "prop": "cart",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A sturdy handcart is loaded and ready for the morning run to the mine."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_lamp_a",
+      "x": 1,
+      "y": 4,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A lamp burns above the loading bay."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_lamp_b",
+      "x": 14,
+      "y": 8,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A second lamp lights the back of the warehouse."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_table",
+      "x": 3,
+      "y": 5,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A broad counting table holds a ledger, a scale and a stub of chalk."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_chair",
+      "x": 4,
+      "y": 5,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A plain stool is tucked beside the counting table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_book",
+      "x": 1,
+      "y": 5,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The stock ledger records every cart load coming in and going out."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_barrel_a",
+      "x": 14,
+      "y": 5,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A barrel of salted fish for the winter stores."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_barrel_b",
+      "x": 14,
+      "y": 6,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A barrel of lamp oil is marked with a bright flame stamp."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_barrel_c",
+      "x": 14,
+      "y": 7,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A barrel of dried apples fills the air with a tart sweetness."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_sack_a",
+      "x": 11,
+      "y": 6,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A heavy sack of flour is stitched with the miller's mark."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_sack_b",
+      "x": 12,
+      "y": 6,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A sack of oats leans against the barrel stack."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_sack_c",
+      "x": 12,
+      "y": 7,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A sack of seed barley is tied with blue twine."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_crate_e",
+      "x": 11,
+      "y": 9,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of empty glass bottles waits to be returned to the apothecary."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_barrel_d",
+      "x": 14,
+      "y": 9,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A small barrel of vinegar sits by the back wall."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_warehouse_foreman",
+      "x": 7,
+      "y": 3,
+      "art": "npc",
+      "style": "worker",
+      "name": "Foreman Bram",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Everything the mine and the town need passes through this storehouse. Count it twice, stack it square, and mind the cart."
+            }
+          ]
+        }
+      ],
+      "motion": {
+        "kind": "working"
+      }
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": []
+  }
+}

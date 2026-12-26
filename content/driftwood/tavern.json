@@ -1,0 +1,477 @@
+{
+  "id": "tavern",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "####################",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "#......rrrrrr......#",
+    "#......rrrrrr......#",
+    "#......rrrrrr......#",
+    "#......rrrrrr......#",
+    "#......rrrrrr......#",
+    "#..................#",
+    "#..................#",
+    "#########.##########"
+  ],
+  "tiles": {
+    "#": { "art": "wall", "walk": false },
+    ".": { "art": "floor", "walk": true },
+    "r": { "art": "rug", "walk": true }
+  },
+  "spawns": {
+    "south": { "x": 9, "y": 11, "facing": "up" }
+  },
+  "events": [
+    {
+      "id": "tavern-exit",
+      "x": 9,
+      "y": 12,
+      "art": "door",
+      "cases": [
+        { "effects": [ { "go": { "map": "village", "spawn": "return-tavern" } } ] }
+      ]
+    },
+    {
+      "id": "inn-tavernkeeper",
+      "x": 14,
+      "y": 4,
+      "art": "npc",
+      "name": "Tavern Keeper",
+      "style": "villager",
+      "motion": { "kind": "working" },
+      "business": {
+        "cost": 0,
+        "rumors": [
+          ["THE DARK TOWER", "THE CRYSTAL TOWER STANDS NORTH OF THE VILLAGE. CLIMB ITS FIVE FLOORS AND RELIGHT THE CRYSTAL."],
+          ["MACHINES", "TOWER MACHINES FEAR LIGHTNING. LET ORIN CALL IT, AND THEIR PLATES WILL CRACK."],
+          ["IRON WARDEN", "THE IRON WARDEN GUARDS FLOOR THREE. ITS ARMOR TURNS STEEL. LIGHTNING IS THE KEY."],
+          ["TIDEKEEPER", "WHEN THE TIDEKEEPER GATHERS THE SEA, DEFEND AND HEAL. STRIKE BETWEEN ITS WAVES."],
+          ["SHRINE AND PET", "A SHRINE SLEEPS IN THE WOODS. A FISHER ON THE EAST BEACH MISSES A SMALL PET."],
+          ["REST AND REVIVE", "THE INN RESTORES HP AND MP FOR A FEW COINS. THE TEMPLE REVIVES THE FALLEN."],
+          ["TOWN SHOPS", "THE APOTHECARY SELLS REMEDIES. THE SMITH AT THE FORGE SELLS WEAPONS AND ARMOR."]
+        ]
+      },
+      "cases": [
+        { "effects": [ { "service": "tavern" } ] }
+      ]
+    },
+    {
+      "id": "tavern-counter-left",
+      "x": 12,
+      "y": 3,
+      "art": "counter",
+      "cases": [
+        { "effects": [ { "say": "A row of polished tankards waits along the bar top." } ] }
+      ]
+    },
+    {
+      "id": "tavern-counter-mid",
+      "x": 13,
+      "y": 3,
+      "art": "counter",
+      "cases": [
+        { "effects": [ { "say": "The bar top is scrubbed clean and smells of lemon and cedar." } ] }
+      ]
+    },
+    {
+      "id": "tavern-counter-right",
+      "x": 14,
+      "y": 3,
+      "art": "counter",
+      "cases": [
+        { "effects": [ { "say": "A bowl of salted nuts sits beside a little brass bell." } ] }
+      ]
+    },
+    {
+      "id": "tavern-counter-far",
+      "x": 15,
+      "y": 3,
+      "art": "counter",
+      "cases": [
+        { "effects": [ { "say": "Someone has carved a tiny ship into the edge of the bar." } ] }
+      ]
+    },
+    {
+      "id": "tavern-book",
+      "x": 16,
+      "y": 3,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        { "effects": [ { "say": "The tavern guestbook is full of tall tales, most of them about fish." } ] }
+      ]
+    },
+    {
+      "id": "tavern-fireplace",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "fireplace",
+      "cases": [
+        { "effects": [ { "say": "A great log settles in the hearth, sending sparks up the chimney." } ] }
+      ]
+    },
+    {
+      "id": "tavern-painting",
+      "x": 5,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        { "effects": [ { "say": "The painting shows a crowded harbor festival with lanterns on every mast." } ] }
+      ]
+    },
+    {
+      "id": "tavern-lamp",
+      "x": 9,
+      "y": 1,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        { "effects": [ { "say": "A brass lamp throws warm light across the rug." } ] }
+      ]
+    },
+    {
+      "id": "tavern-candle",
+      "x": 10,
+      "y": 1,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        { "effects": [ { "say": "A candle in a glass jar flickers beside the lamp." } ] }
+      ]
+    },
+    {
+      "id": "tavern-shelf-left",
+      "x": 12,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Clean mugs and a teapot sit on the shelf behind the bar." } ] }
+      ]
+    },
+    {
+      "id": "tavern-bottle-left",
+      "x": 13,
+      "y": 1,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        { "effects": [ { "say": "A green bottle of mint cordial sparkles on the shelf." } ] }
+      ]
+    },
+    {
+      "id": "tavern-shelf-mid",
+      "x": 14,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Stacked plates and small cups are ready for the dinner rush." } ] }
+      ]
+    },
+    {
+      "id": "tavern-bottle-right",
+      "x": 15,
+      "y": 1,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        { "effects": [ { "say": "A smoky amber bottle of spiced syrup rests beside the cups." } ] }
+      ]
+    },
+    {
+      "id": "tavern-shelf-right",
+      "x": 16,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "A neat row of serving trays leans against the wall." } ] }
+      ]
+    },
+    {
+      "id": "tavern-plant-top",
+      "x": 18,
+      "y": 1,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A cheerful fern hangs over its pot near the bar." } ] }
+      ]
+    },
+    {
+      "id": "tavern-table-left",
+      "x": 4,
+      "y": 5,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        { "effects": [ { "say": "A scarred oak table holds a clay jug and four mismatched mugs." } ] }
+      ]
+    },
+    {
+      "id": "tavern-chair-left-a",
+      "x": 3,
+      "y": 5,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A chair with a patched cushion." } ] }
+      ]
+    },
+    {
+      "id": "tavern-chair-left-b",
+      "x": 5,
+      "y": 5,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A sturdy chair turned toward the fire." } ] }
+      ]
+    },
+    {
+      "id": "tavern-chair-left-c",
+      "x": 4,
+      "y": 6,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A stool is tucked beneath the table." } ] }
+      ]
+    },
+    {
+      "id": "tavern-table-lower",
+      "x": 4,
+      "y": 9,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        { "effects": [ { "say": "A card game lies abandoned in the middle of a hand." } ] }
+      ]
+    },
+    {
+      "id": "tavern-chair-lower-a",
+      "x": 3,
+      "y": 9,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A rocking chair by the lower table." } ] }
+      ]
+    },
+    {
+      "id": "tavern-chair-lower-b",
+      "x": 5,
+      "y": 9,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A chair with a carved wave on its back." } ] }
+      ]
+    },
+    {
+      "id": "tavern-chair-lower-c",
+      "x": 4,
+      "y": 10,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A low stool sits nearest the door." } ] }
+      ]
+    },
+    {
+      "id": "tavern-table-right",
+      "x": 15,
+      "y": 8,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        { "effects": [ { "say": "A quiet corner table with a view of the bar." } ] }
+      ]
+    },
+    {
+      "id": "tavern-chair-right-a",
+      "x": 14,
+      "y": 8,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A cushioned chair faces the corner table." } ] }
+      ]
+    },
+    {
+      "id": "tavern-chair-right-b",
+      "x": 16,
+      "y": 8,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A spare chair waits for a late arrival." } ] }
+      ]
+    },
+    {
+      "id": "tavern-chair-right-c",
+      "x": 15,
+      "y": 9,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "The chair is warm from the hearth." } ] }
+      ]
+    },
+    {
+      "id": "tavern-barrel-left",
+      "x": 1,
+      "y": 11,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        { "effects": [ { "say": "A barrel of crisp cider is tapped and ready." } ] }
+      ]
+    },
+    {
+      "id": "tavern-barrel-mid",
+      "x": 2,
+      "y": 11,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        { "effects": [ { "say": "This barrel smells of dark molasses and spice." } ] }
+      ]
+    },
+    {
+      "id": "tavern-sack",
+      "x": 3,
+      "y": 11,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        { "effects": [ { "say": "A sack of barley leans against the barrels." } ] }
+      ]
+    },
+    {
+      "id": "tavern-plant-right",
+      "x": 18,
+      "y": 9,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A leafy plant softens the corner beside the bar." } ] }
+      ]
+    },
+    {
+      "id": "tavern-aleCrate",
+      "x": 17,
+      "y": 11,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "when": { "unset": "tavernCrateClaimed" },
+          "effects": [
+            { "gold": 12 },
+            { "set": "tavernCrateClaimed" },
+            { "say": "A crate of festival cups hides a forgotten purse with 12 gold coins inside." }
+          ]
+        },
+        { "effects": [ { "say": "The festival crate is empty now." } ] }
+      ]
+    },
+    {
+      "id": "tavern-sailor",
+      "x": 3,
+      "y": 8,
+      "art": "npc",
+      "name": "Off-Duty Sailor",
+      "style": "sailor",
+      "motion": { "kind": "seated" },
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "The beacon is bright again! Tonight every mug in Driftwood tastes like victory." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "The tower machines crackle when lightning hits them. If you climb, bring Orin and plenty of ether." },
+            { "say": "And keep an eye out for the fisher's little cat on the eastern beach." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tavern-merchant",
+      "x": 16,
+      "y": 6,
+      "art": "npc",
+      "name": "Traveling Merchant",
+      "style": "merchant",
+      "motion": { "kind": "seated" },
+      "cases": [
+        {
+          "when": { "flag": "crossing" },
+          "effects": [
+            { "say": "The old stone bridge is repaired? Good news for trade. I hear the Iron Warden still guards the tower stairs." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "I have walked every road south of the river, but the broken bridge keeps me from the tower market." },
+            { "say": "They say an offering at the woods shrine wakes the old stone bridge." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tavern-bard",
+      "x": 10,
+      "y": 7,
+      "art": "npc",
+      "name": "Bard",
+      "style": "villager",
+      "motion": {
+        "kind": "patrol",
+        "points": [
+          { "x": 8, "y": 7 },
+          { "x": 11, "y": 9 }
+        ]
+      },
+      "cases": [
+        { "effects": [ { "say": "A song for calm seas and a bright crystal! The keeper knows all the harbor rumors if you want the latest news." } ] }
+      ]
+    },
+    {
+      "id": "tavern-guard",
+      "x": 17,
+      "y": 10,
+      "art": "npc",
+      "name": "Harbor Guard",
+      "style": "guard",
+      "motion": { "kind": "seated" },
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "The harbor is lit and the watch is easy tonight. Well done, heroes." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "Off duty now, but I keep my ears open. The forest west of the island gate hides the old shrine; the beach lies east." }
+          ]
+        }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": { "chance": 0, "groups": [] }
+}

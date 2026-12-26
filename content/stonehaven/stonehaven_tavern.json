@@ -1,0 +1,536 @@
+{
+  "id": "stonehaven_tavern",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "################",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#....rrrrrr....#",
+    "#....rrrrrr....#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#######.########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    "r": {
+      "art": "rug",
+      "walk": true
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 7,
+      "y": 10,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "sh_tavern_exit",
+      "x": 7,
+      "y": 11,
+      "art": "door",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven",
+                "spawn": "return-sh_tavern"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_counter_a",
+      "x": 2,
+      "y": 2,
+      "art": "counter",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A polished bar top holds a row of earthenware mugs."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_counter_b",
+      "x": 3,
+      "y": 2,
+      "art": "counter",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A small keg of mountain ale is tapped behind the bar."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_counter_c",
+      "x": 4,
+      "y": 2,
+      "art": "counter",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A chalk slate lists tonight's stew and fresh bread."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_keeper",
+      "x": 3,
+      "y": 3,
+      "art": "npc",
+      "style": "merchant",
+      "name": "Tavernkeep Odell",
+      "motion": {
+        "kind": "working"
+      },
+      "business": {
+        "rumors": [
+          [
+            "THE DEEP SHAFT",
+            "THE OLD WORKINGS RUN DEEP BENEATH STONEHAVEN. THE MINERS SWEAR LIGHTS FLICKER THERE WHEN THE FORGES BURN LOW."
+          ],
+          [
+            "TWO SMITHS",
+            "BRYN AT THE IRON FORGE MAKES STURDY BLADES FOR A FAIR PRICE. DARA ACROSS THE SQUARE WORKS FINER STEEL FOR A STEEPER PRICE."
+          ],
+          [
+            "CART OF CURIOS",
+            "PEDDLER JOSS PARKS HIS CART IN THE MARKET SOUTH OF THE WELL. HE BUYS AND SELLS ALL MANNER OF TRAVEL SUPPLIES."
+          ],
+          [
+            "MOUNTAIN ROAD",
+            "THE SOUTH ROAD WINDS OUT OF THE VALLEY. STOCK UP ON ANTIDOTES BEFORE ANY LONG TREK THROUGH THE PASSES."
+          ],
+          [
+            "TEMPLE BELL",
+            "THE TEMPLE KEEPS A LAMP LIT FOR EVERY MINER SHIFT. THE PRIEST REVIVES THE FALLEN FOR A FEW COINS."
+          ],
+          [
+            "OLD WELL",
+            "THE SQUARE WELL HAS NEVER RUN DRY, EVEN IN THE LONGEST SUMMER. THE OLD FOLK SAY THE MOUNTAIN REWARDS STEADY HANDS."
+          ]
+        ]
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "service": "tavern"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_shelf_a",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Earthenware jugs and spare mugs line the shelf behind the bar."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_shelf_b",
+      "x": 7,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Dried herbs and a dusty bottle of mountain cordial sit on the shelf."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_bottle_a",
+      "x": 5,
+      "y": 2,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A squat bottle of amber ale sits ready to pour."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_bottle_b",
+      "x": 8,
+      "y": 2,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A dusty bottle of mountain wine is kept for special evenings."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_fireplace",
+      "x": 8,
+      "y": 1,
+      "art": "prop",
+      "prop": "fireplace",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A broad hearth warms the tavern. A pot of stew bubbles over the fire."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_painting",
+      "x": 11,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The painting shows miners raising mugs beneath a lantern-lit mountain sky."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_barrel_a",
+      "x": 13,
+      "y": 2,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A barrel of dark ale rests in the cool corner."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_barrel_b",
+      "x": 14,
+      "y": 2,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A second barrel of amber ale stands beside it."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_crate",
+      "x": 14,
+      "y": 3,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of root vegetables and onions for the stew pot."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_table_a",
+      "x": 11,
+      "y": 5,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A scarred table bears rings from countless mugs and a scatter of cards."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_chair_a",
+      "x": 10,
+      "y": 5,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A three-legged stool is pulled up to the table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_chair_b",
+      "x": 12,
+      "y": 5,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A three-legged stool is pulled up to the table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_candle_a",
+      "x": 12,
+      "y": 4,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A candle sits in a pewter holder at the table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_table_b",
+      "x": 3,
+      "y": 7,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A quiet corner table is polished by generations of elbows."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_chair_c",
+      "x": 2,
+      "y": 7,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn chair waits at the quiet corner table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_chair_d",
+      "x": 4,
+      "y": 7,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A worn chair waits at the quiet corner table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_candle_b",
+      "x": 3,
+      "y": 6,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A short candle gutters in a brass dish."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_barrel_c",
+      "x": 2,
+      "y": 8,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A barrel of spring water stands behind the corner table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_crate_b",
+      "x": 2,
+      "y": 9,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of clean drinking horns and spare candles."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_lamp",
+      "x": 14,
+      "y": 8,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A hanging lamp casts a golden glow across the tavern."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_plant",
+      "x": 14,
+      "y": 9,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A potted vine trails down the wall beside the door."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_tavern_patron",
+      "x": 11,
+      "y": 6,
+      "art": "npc",
+      "style": "worker",
+      "name": "Miner Hal",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "They say the deep shaft sings when the lamps burn low. I only know the stew here is the best in the mountains."
+            }
+          ]
+        }
+      ],
+      "motion": {
+        "kind": "seated"
+      }
+    },
+    {
+      "id": "sh_tavern_cat",
+      "x": 13,
+      "y": 8,
+      "art": "npc",
+      "style": "cat",
+      "name": "Soot",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Soot the tavern cat blinks lazily from a warm barrel top."
+            }
+          ]
+        }
+      ],
+      "motion": {
+        "kind": "seated"
+      }
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": []
+  }
+}

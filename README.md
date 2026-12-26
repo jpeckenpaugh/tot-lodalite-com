@@ -1,14 +1,20 @@
 # The Tower of Tides
 
-A static, classic-script browser RPG. `index.html` boots `field/loader.js`, which loads a
-JSON campaign into `window.Book` and then loads the existing renderers and runtime.
+A static, classic-script browser RPG. `index.html` loads the town prop/settlement scripts, then
+`field/loader.js`, which loads a JSON campaign into `window.Book` and then loads the existing
+renderers and runtime.
 
 Content lives in `content/`:
 
-- `content/driftwood/` — the main campaign (`manifest.json` + one JSON file per map).
+- `content/driftwood/` — the main campaign (`manifest.json` + one JSON file per map, including
+  the village and its interiors).
+- `content/stonehaven/` — the reusable town-and-rooms campaign (`manifest.json` + town and
+  interiors), launched with `?campaign=stonehaven`.
 - `content/pass/` — the alternate campaign fixture, launched with `?campaign=pass`.
 - `content/catalog.json` — shared heroes, items, abilities, gear and enemies.
 - `content/GUIDE.md` — author guide, examples, fixture explanation and audit notes.
+- `content/TOWNS.md` — concise town/room authoring: linked house example, props, NPC motion,
+  merchant stock, restrictions, Stonehaven launch and validation tests.
 
 ## Run locally
 
@@ -18,6 +24,7 @@ bundler or install is required for the game itself):
 ```sh
 python3 -m http.server 8764
 # Open http://127.0.0.1:8764/
+# Stonehaven campaign: http://127.0.0.1:8764/?campaign=stonehaven
 # Alternate campaign fixture: http://127.0.0.1:8764/?campaign=pass
 ```
 
@@ -30,7 +37,7 @@ A and B buttons appear and drive the same inputs.
 Run from the repository root.
 
 ```sh
-node tests/validate.cjs              # content validation (both campaigns + invalid fixture)
+node tests/validate.cjs              # content validation (Driftwood, pass, Stonehaven, invalid fixture)
 node --test                          # Node unit tests (battle, campaign, fight, maps, etc.)
 ```
 
@@ -47,6 +54,9 @@ TOUCH=1 NODE_PATH=../lodalite-net/node_modules node smoke.cjs          # 390x844
 BEACH=1 NODE_PATH=../lodalite-net/node_modules node smoke.cjs          # optional beach-first detour
 TOUCH=1 BEACH=1 NODE_PATH=../lodalite-net/node_modules node smoke.cjs
 
+# Standalone town/services walk against Driftwood and ?campaign=stonehaven
+TOWNS=1 NODE_PATH=../lodalite-net/node_modules node smoke.cjs [url-or-html-path]
+
 # Alternate campaign browser acceptance (?campaign=pass; default target 127.0.0.1:8764)
 NODE_PATH=../lodalite-net/node_modules node tests/pass.cjs [url]
 
@@ -55,17 +65,22 @@ NODE_PATH=../lodalite-net/node_modules node tests/recovery.cjs [url]
 ```
 
 `smoke.cjs` drives the real battle UI, prints a playtest summary (time, battles, level at bridge
-and tower) and accepts `TOUCH=1` / `BEACH=1`. `tests/pass.cjs` and `tests/recovery.cjs` do not
-use `TOUCH`/`BEACH`; they take an optional target URL argument and default to
-`http://127.0.0.1:8764/`.
+and tower) and accepts `TOUCH=1` / `BEACH=1` / `TOWNS=1`. `TOWNS=1` visits the town maps, doors,
+returns, interiors, upstairs links, services and scoped merchant stock in Driftwood and
+Stonehaven. `tests/pass.cjs` and `tests/recovery.cjs` do not use `TOUCH`/`BEACH`/`TOWNS`; they
+take an optional target URL argument and default to `http://127.0.0.1:8764/`.
 
 ## Layout
 
-- `index.html` — page shell and touch buttons; loads only `field/loader.js`.
-- `field/` — loader, validation, Atlas, renderers (`world.js`, `island.js`, `maps.js`),
-  UI/RPG/battle code and the generic campaign controller (`campaign.js`).
-- `content/driftwood/` — Driftwood manifest and maps (`village`, `inn`, `store`, `island`,
-  `woods`, `beach`, `shrine`, `f1`–`f5`).
+- `index.html` — page shell and touch buttons; loads `field/props.js`, `field/settlement.js` and
+  `field/loader.js`.
+- `field/` — loader, validation, Atlas, town prop/NPC/settlement art (`props.js`,
+  `settlement.js`), renderers (`world.js`, `island.js`, `maps.js`), UI/RPG/battle code and the
+  generic campaign controller (`campaign.js`).
+- `content/driftwood/` — Driftwood manifest and maps (town `village`, interiors `inn`,
+  `inn-upstairs`, `store`, `smith`, `temple`, `tavern`, `elder`, `warehouse`, `fisher`,
+  `cottage`, plus `island`, `woods`, `beach`, `shrine`, `f1`–`f5`).
+- `content/stonehaven/` — reusable town campaign (`stonehaven` town plus ten interior/mine maps).
 - `content/pass/` — alternate campaign (`pass_island`, `pass_office`, `pass_vault`).
 - `tests/` — validation script, browser acceptance/recovery tests and `invalid.json`.
 - `smoke.cjs` — full-route browser smoke runner.

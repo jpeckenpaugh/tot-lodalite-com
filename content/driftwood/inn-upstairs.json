@@ -1,0 +1,342 @@
+{
+  "id": "inn-upstairs",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "####################",
+    "#....#.......#.....#",
+    "#....#.......#.....#",
+    "#....#.......#.....#",
+    "#....#.......#.....#",
+    "#....#.......#.....#",
+    "##.######.######.###",
+    "#..................#",
+    "#..................#",
+    "#......rrrrrr......#",
+    "#......rrrrrr......#",
+    "#..................#",
+    "#########.##########"
+  ],
+  "tiles": {
+    "#": { "art": "wall", "walk": false },
+    ".": { "art": "floor", "walk": true },
+    "r": { "art": "rug", "walk": true }
+  },
+  "spawns": {
+    "south": { "x": 9, "y": 11, "facing": "up" }
+  },
+  "events": [
+    {
+      "id": "inn-upstairs-exit",
+      "x": 9,
+      "y": 12,
+      "art": "prop",
+      "prop": "stairDown",
+      "cases": [
+        { "effects": [ { "go": { "map": "inn", "spawn": "return-inn-upstairs" } } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-bed-left",
+      "x": 1,
+      "y": 1,
+      "art": "bed",
+      "cases": [
+        {
+          "effects": [
+            { "rest": true },
+            { "say": "You rest in the west guest room. The harbor bell fades into a peaceful sleep." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inn-upstairs-wardrobe-left",
+      "x": 4,
+      "y": 1,
+      "art": "prop",
+      "prop": "wardrobe",
+      "cases": [
+        { "effects": [ { "say": "Spare blankets and a folded storm cloak wait inside the wardrobe." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-painting-left",
+      "x": 3,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        { "effects": [ { "say": "A small painting shows fishing boats drawn up on the sand at dawn." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-candle-left",
+      "x": 1,
+      "y": 3,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        { "effects": [ { "say": "A night candle burns in a chipped blue saucer." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-trunk",
+      "x": 4,
+      "y": 4,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "when": { "unset": "innUpstairsTrunkClaimed" },
+          "effects": [
+            { "give": "ether" },
+            { "gold": 15 },
+            { "set": "innUpstairsTrunkClaimed" },
+            { "say": "A traveler's forgotten trunk holds an ETHER and 15 gold. The innkeeper said lost things are fair game after a season." }
+          ]
+        },
+        { "effects": [ { "say": "The old guest trunk is empty." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-bed-right",
+      "x": 7,
+      "y": 1,
+      "art": "bed",
+      "cases": [
+        {
+          "effects": [
+            { "rest": true },
+            { "say": "You rest in the middle guest room. HP and MP are fully restored." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inn-upstairs-shelf",
+      "x": 12,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Travel guides and tide tables are stacked on a narrow shelf." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-book",
+      "x": 11,
+      "y": 1,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        { "effects": [ { "say": "A ledger records the names of captains who have slept here over the years." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-candle-mid",
+      "x": 8,
+      "y": 2,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        { "effects": [ { "say": "The candle has burned down to a stub beside a fresh matchbook." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-table",
+      "x": 11,
+      "y": 3,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        { "effects": [ { "say": "A writing table holds a blotter, two pens and a wax seal." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-chair",
+      "x": 12,
+      "y": 3,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A straight-backed chair is pulled up to the writing table." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-guest",
+      "x": 10,
+      "y": 3,
+      "art": "npc",
+      "name": "Traveling Merchant",
+      "style": "merchant",
+      "motion": { "kind": "seated" },
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "The harbor lights are back! I will carry word of Driftwood's kindness to every port I reach." }
+          ]
+        },
+        {
+          "when": { "flag": "crossing" },
+          "effects": [
+            { "say": "So the old bridge is open again? That will make the northern trade road busy by next season." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "Trade is slow while the tower beacon is dark. Even the gulls seem to wait for good news." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inn-upstairs-plant",
+      "x": 12,
+      "y": 4,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A small potted herb brightens the guest room window." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-bed-guest",
+      "x": 18,
+      "y": 1,
+      "art": "bed",
+      "cases": [
+        {
+          "effects": [
+            { "rest": true },
+            { "say": "You rest in the east guest room. HP and MP are fully restored." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inn-upstairs-wardrobe-right",
+      "x": 14,
+      "y": 1,
+      "art": "prop",
+      "prop": "wardrobe",
+      "cases": [
+        { "effects": [ { "say": "The wardrobe door sticks, then opens on a neat row of wool coats." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-shelf-right",
+      "x": 15,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "A brass washbasin and folded towels sit on the shelf." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-painting-right",
+      "x": 16,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        { "effects": [ { "say": "The painting is a calm seascape with a single white sail." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-plant-right",
+      "x": 14,
+      "y": 4,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A trailing vine curls over the edge of its clay pot." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-candle-right",
+      "x": 17,
+      "y": 4,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        { "effects": [ { "say": "The night light smells faintly of beeswax and sea lavender." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-book-right",
+      "x": 18,
+      "y": 4,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        { "effects": [ { "say": "A well-worn book of sea stories lies open to a chapter about the Tidekeeper." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-fireplace",
+      "x": 1,
+      "y": 8,
+      "art": "prop",
+      "prop": "fireplace",
+      "cases": [
+        { "effects": [ { "say": "A small upstairs stove takes the chill off the landing." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-chair-lounge",
+      "x": 2,
+      "y": 8,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A reading chair faces the stove, a blanket folded on its arm." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-sign",
+      "x": 5,
+      "y": 7,
+      "art": "sign",
+      "cases": [
+        { "effects": [ { "say": "GUEST ROOMS: Three quiet beds upstairs. Please keep voices low after the harbor bell. The stairs lead back down to the common room." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-lamp",
+      "x": 18,
+      "y": 8,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        { "effects": [ { "say": "A shaded lamp lights the stair landing." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-plant-southwest",
+      "x": 2,
+      "y": 11,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "The leaves of this fern brush the banister." } ] }
+      ]
+    },
+    {
+      "id": "inn-upstairs-plant-southeast",
+      "x": 17,
+      "y": 11,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A second fern sits in the corner beside the stairs." } ] }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": { "chance": 0, "groups": [] }
+}

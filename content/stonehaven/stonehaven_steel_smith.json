@@ -1,0 +1,379 @@
+{
+  "id": "stonehaven_steel_smith",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "################",
+    "#.......ttttttt#",
+    "#.......ttttttt#",
+    "#.......ttttttt#",
+    "#.......ttttttt#",
+    "#.......ttttttt#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#######.########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    "t": {
+      "art": "stone",
+      "walk": true
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 7,
+      "y": 10,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "sh_steel_exit",
+      "x": 7,
+      "y": 11,
+      "art": "door",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven",
+                "spawn": "return-sh_steel_smith"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_forge",
+      "x": 11,
+      "y": 2,
+      "art": "prop",
+      "prop": "forge",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A banked forge glows blue-white, throwing dancing light across polished steel plates."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_anvil",
+      "x": 13,
+      "y": 4,
+      "art": "prop",
+      "prop": "anvil",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A fine anvil with a narrow horn sits on a stone plinth. The steel resting on it is mirror-bright."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_bottle",
+      "x": 14,
+      "y": 3,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A glass flask of fragrant tempering oil stands by the quench barrel."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_shelf_a",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Folded patterns and measuring rods line the shelf."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_shelf_b",
+      "x": 3,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Sheets of fine dark steel are racked upright."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_shelf_c",
+      "x": 4,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Small boxes of rivets and silver wire sit in neat rows."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_painting",
+      "x": 6,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The painting shows a bright blade reflecting a lamp-lit forge."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_book",
+      "x": 3,
+      "y": 3,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A pattern book of fine weapons and armour is filled with careful measurements."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_table",
+      "x": 11,
+      "y": 7,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A broad table holds cloth wraps, polishing sand and a half-finished gauntlet."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_chair_a",
+      "x": 10,
+      "y": 7,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A high-backed chair faces the finishing table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_chair_b",
+      "x": 12,
+      "y": 7,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A high-backed chair faces the finishing table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_sack",
+      "x": 2,
+      "y": 8,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A sack of fine black sand is used for polishing fine steel."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_barrel",
+      "x": 13,
+      "y": 8,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A barrel of razor-clean tempering water stands near the bench."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_crate",
+      "x": 3,
+      "y": 8,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of soft leather rolls protects the finished blades."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_plant",
+      "x": 1,
+      "y": 9,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A small potted fern sits by the door, a touch of green against the stone."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_lamp",
+      "x": 14,
+      "y": 9,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A bright lamp shines over the finishing bench for close inspection."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_steel_smith_npc",
+      "x": 9,
+      "y": 4,
+      "art": "npc",
+      "style": "smith",
+      "name": "Dara Steelwind",
+      "cases": [
+        {
+          "effects": [
+            {
+              "service": "smith"
+            }
+          ]
+        }
+      ],
+      "motion": {
+        "kind": "working"
+      },
+      "business": {
+        "stock": [
+          {
+            "id": "steel_blade",
+            "price": 162
+          },
+          {
+            "id": "plate_armor",
+            "price": 190
+          },
+          {
+            "id": "storm_wand",
+            "price": 172
+          },
+          {
+            "id": "mystic_robe",
+            "price": 145
+          },
+          {
+            "id": "guardian_seal",
+            "price": 115
+          },
+          {
+            "id": "ember_pendant",
+            "price": 92
+          },
+          {
+            "id": "leather_vest",
+            "price": 44
+          },
+          {
+            "id": "copper_ring",
+            "price": 35
+          }
+        ]
+      }
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": []
+  }
+}

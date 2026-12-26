@@ -8,12 +8,15 @@
  *   NODE_PATH=../lodalite-net/node_modules node smoke.cjs [url-or-html-path]
  *   TOUCH=1 NODE_PATH=../lodalite-net/node_modules node smoke.cjs [url-or-html-path]
  *   BEACH=1 NODE_PATH=../lodalite-net/node_modules node smoke.cjs [url-or-html-path]
+ *   TOWNS=1 NODE_PATH=../lodalite-net/node_modules node smoke.cjs [url-or-html-path]
  *   CAPTURE_DIR=/tmp/tot-capture NODE_PATH=../lodalite-net/node_modules node smoke.cjs [url-or-html-path]
  *
  * Default target is the local static server http://127.0.0.1:8764/ . Pass a
  * full http(s) URL (including production) or a local HTML path to override.
  * TOUCH=1 drives the phone-sized 390x844 touch context through the real
  * on-screen buttons. BEACH=1 inserts the optional beach-first pet detour.
+ * TOWNS=1 runs a standalone town/services browser walk against Driftwood and
+ * ?campaign=stonehaven (all buildings, returns, upstairs, services, stock).
  * CAPTURE_DIR saves lossless canvas PNGs (frame00000.png, ...) every 450
  * virtual ms from the village gate through the island and home, capped at 900.
  *
@@ -35,6 +38,7 @@ const ROOT = __dirname;
 const DEFAULT_URL = 'http://127.0.0.1:8764/';
 const TOUCH = process.env.TOUCH === '1';
 const BEACH = process.env.BEACH === '1';
+const TOWNS = process.env.TOWNS === '1';
 const CAPTURE_DIR = process.env.CAPTURE_DIR ? path.resolve(process.cwd(), process.env.CAPTURE_DIR) : null;
 const CAPTURE_INTERVAL_MS = 450;
 const CAPTURE_MAX_FRAMES = 900;
@@ -893,22 +897,109 @@ async function main() {
     return await resolvePending(label + ' ' + cand.id);
   }
 
+  function retryableFieldError(err) {
+    const msg = String((err && err.message) || err || '');
+    return /timed out moving|landed on|unexpected dialogue|event moved|moved before interact|not adjacent|moved instead of interacting/.test(msg);
+  }
+
   async function triggerEventById(mapId, id, label, opts) {
     opts = opts || {};
-    const cand = await findEvent(mapId, (ev) => ev.id === id, label + ' seek ' + id);
-    if (!cand) {
-      if (opts.optional) return null;
-      const loaded = await readMap(label + ' list');
-      const active = loaded.grid.events.map((e) => e.id + '@' + e.x + ',' + e.y).join(', ');
-      throw new Error(label + ': active event "' + id + '" not found or not reachable on ' + mapId + ' from (' +
-        loaded.state.g.x + ',' + loaded.state.g.y + '); active=[' + active + ']');
+    const maxAttempts = opts.attempts || 20;
+    let lastErr = null;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const loaded = await readMap(label);
+      let s = loaded.state;
+      if (s.mode !== 'field') return await resolvePending(label);
+      if (s.g.map !== mapId) throw new Error(label + ': expected map ' + mapId + ', on ' + s.g.map);
+      const grid = loaded.grid;
+      const ev = grid.events.find((e) => e.id === id);
+      if (!ev) {
+        if (opts.optional) return null;
+        lastErr = new Error(label + ': active event "' + id + '" not found or not reachable on ' + mapId +
+          ' from (' + s.g.x + ',' + s.g.y + '); active=[' + grid.events.map((e) => e.id + '@' + e.x + ',' + e.y).join(', ') + ']');
+        if (attempt < maxAttempts) { await tick(50, 1); continue; }
+        throw lastErr;
+      }
+      const bfs = bfsGrid(grid, s.g.x, s.g.y);
+      const nb = reachableNeighbor(bfs, grid, ev.x, ev.y);
+      if (!nb) {
+        lastErr = new Error(label + ': active event "' + id + '" not reachable on ' + mapId +
+          ' from (' + s.g.x + ',' + s.g.y + '); active=[' + grid.events.map((e) => e.id + '@' + e.x + ',' + e.y).join(', ') + ']');
+        if (attempt < maxAttempts) { await tick(50, 1); continue; }
+        throw lastErr;
+      }
+      const path = pathFromBfs(bfs, grid, nb.idx);
+      if (!path) {
+        lastErr = new Error(label + ': could not reconstruct path to ' + id + ' on ' + mapId);
+        if (attempt < maxAttempts) { await tick(50, 1); continue; }
+        throw lastErr;
+      }
+      if (attempt === 1 && !opts.quiet) {
+        record(label + ': reach event ' + id + ' at (' + ev.x + ',' + ev.y + ') from (' +
+          s.g.x + ',' + s.g.y + ')');
+      }
+      try {
+        for (const step of path) {
+          await moveOne(step.dir, step.x, step.y, label);
+        }
+      } catch (err) {
+        lastErr = err;
+        try {
+          const cur = await stateOrThrow(label + ' dynamic retry');
+          if (cur.mode === 'dialogue' || cur.mode === 'fight') {
+            await resolvePending(label + ' dynamic retry');
+          } else if (cur.mode === 'town') {
+            await closeTown(label + ' dynamic accidental service');
+          }
+        } catch (e2) { /* keep original error if retry state unavailable */ }
+        if (attempt < maxAttempts && retryableFieldError(err)) {
+          await tick(60, 1);
+          continue;
+        }
+        throw err;
+      }
+      s = await stateOrThrow(label + ' adjacent');
+      if (s.mode !== 'field') return await resolvePending(label);
+      if (s.g.map !== mapId) {
+        throw new Error(label + ': map changed while walking to ' + id + ' at (' + ev.x + ',' + ev.y +
+          '), now ' + s.g.map);
+      }
+      let fresh;
+      try { fresh = await readMap(label + ' fresh'); } catch (e) { fresh = null; }
+      const curEv = fresh ? fresh.grid.events.find((e) => e.id === id) : null;
+      if (!curEv) {
+        lastErr = new Error(label + ': event ' + id + ' disappeared before interaction');
+        await tick(50, 1);
+        continue;
+      }
+      const dir = dirToward(s.g.x, s.g.y, curEv.x, curEv.y);
+      if (!dir) {
+        lastErr = new Error(label + ': event ' + id + ' moved before interaction at (' +
+          curEv.x + ',' + curEv.y + '), player at (' + s.g.x + ',' + s.g.y + ')');
+        await tick(50, 1);
+        continue;
+      }
+      await pressInput(KEY_FOR_DIR[dir]);
+      await tick(40, 1);
+      let after = await stateOrThrow(label + ' interacted');
+      if (after.mode === 'field' && after.g.map === mapId) {
+        if (after.move || after.g.x !== s.g.x || after.g.y !== s.g.y) {
+          /* The NPC stepped away and the press started a walk instead. */
+          await tick(120, 2);
+          lastErr = new Error(label + ': event ' + id + ' moved before interact');
+          continue;
+        }
+        const verify = await readMap(label + ' verify interact');
+        const vEv = verify.grid.events.find((e) => e.id === id);
+        if (!vEv || dirToward(after.g.x, after.g.y, vEv.x, vEv.y) !== dir) {
+          lastErr = new Error(label + ': event ' + id + ' moved before interact');
+          await tick(40, 1);
+          continue;
+        }
+      }
+      return await resolvePending(label + ' ' + id);
     }
-    if (!opts.quiet) {
-      const cur = await stateOrThrow(label + ' reach');
-      record(label + ': reach event ' + id + ' at (' + cand.x + ',' + cand.y + ') from (' +
-        cur.g.x + ',' + cur.g.y + ')');
-    }
-    return await triggerCandidate(mapId, cand, label + ' ' + id);
+    throw lastErr || new Error(label + ': could not trigger event "' + id + '" on ' + mapId);
   }
 
   async function assertSpawn(s, mapId, spawnName, label) {
@@ -939,6 +1030,199 @@ async function main() {
   async function activeEventIds() {
     const loaded = await readMap('active events');
     return loaded.grid.events.map((e) => e.id);
+  }
+
+  async function findMapWithEventId(eventId) {
+    return await page.evaluate((id) => {
+      const B = window.Book;
+      if (!B || !B.maps) return null;
+      for (const mid of (B.manifest.maps || [])) {
+        const m = B.maps[mid];
+        if (!m || !Array.isArray(m.events)) continue;
+        for (const ev of m.events) {
+          if (ev && ev.id === id) return mid;
+        }
+      }
+      return null;
+    }, eventId);
+  }
+
+  async function findMapWithServiceKind(kind) {
+    return await page.evaluate((wanted) => {
+      const B = window.Book;
+      if (!B || !B.maps) return null;
+      let villageHit = null;
+      for (const mid of (B.manifest.maps || [])) {
+        const m = B.maps[mid];
+        if (!m || !Array.isArray(m.events)) continue;
+        for (const ev of m.events) {
+          if (!ev) continue;
+          const cases = Array.isArray(ev.cases) ? ev.cases : (Array.isArray(ev.effects) ? [{ effects: ev.effects }] : []);
+          for (const c of cases) {
+            const effs = c && Array.isArray(c.effects) ? c.effects : [];
+            for (const eff of effs) {
+              if (eff && String(eff.service || '').toLowerCase() === wanted) {
+                const hit = { map: mid, event: String(ev.id || '') };
+                if (mid === 'village') villageHit = villageHit || hit;
+                else return hit;
+              }
+            }
+          }
+        }
+      }
+      return villageHit;
+    }, String(kind).toLowerCase());
+  }
+
+  async function readTownBuildings(mapId, label) {
+    const s = await stateOrThrow(label || 'town buildings');
+    const res = await page.evaluate(([mid, g]) => {
+      const A = window.Atlas;
+      const B = window.Book;
+      const map = B && B.maps ? B.maps[mid] : null;
+      if (!map) return { error: 'Book map missing for ' + mid };
+      const rawList = Array.isArray(map.buildings) ? map.buildings : [];
+      const rawById = {};
+      for (const b of rawList) if (b && typeof b.id === 'string') rawById[b.id] = b;
+      let active = [];
+      if (A && typeof A.buildings === 'function') {
+        try { active = A.buildings(g) || []; } catch (e) { active = []; }
+      }
+      if (!Array.isArray(active)) active = [];
+      function casesOf(node, tpl) {
+        if (node && Array.isArray(node.cases)) return node.cases;
+        if (node && Array.isArray(node.effects)) return [{ effects: node.effects }];
+        if (tpl && Array.isArray(tpl.cases)) return tpl.cases;
+        if (tpl && Array.isArray(tpl.effects)) return [{ effects: tpl.effects }];
+        return [];
+      }
+      function goOf(cases) {
+        for (const c of cases) {
+          if (!c) continue;
+          const effs = Array.isArray(c.effects) ? c.effects : [];
+          for (const eff of effs) {
+            if (eff && eff.go && typeof eff.go.map === 'string') {
+              return { map: eff.go.map, spawn: typeof eff.go.spawn === 'string' ? eff.go.spawn : '' };
+            }
+          }
+        }
+        return null;
+      }
+      const out = [];
+      for (const b of active) {
+        if (!b || !b.id) continue;
+        if (b.active === false) continue;
+        const raw = rawById[b.id] || {};
+        if (raw.when !== undefined && raw.when !== null && A && typeof A.test === 'function' && !A.test(g, raw.when)) continue;
+        const tpl = (raw.template && typeof raw.template === 'object') ? raw.template
+          : (raw.template && map.templates && typeof map.templates[raw.template] === 'object' ? map.templates[raw.template] : {});
+        const cases = casesOf(raw, tpl);
+        const go = goOf(cases);
+        out.push({
+          id: String(b.id || raw.id || ''),
+          x: typeof b.x === 'number' ? b.x : raw.x,
+          y: typeof b.y === 'number' ? b.y : raw.y,
+          w: b.w, h: b.h,
+          doorX: b.doorX, doorY: b.doorY,
+          art: String(b.art || raw.art || tpl.art || ''),
+          template: typeof raw.template === 'string' ? raw.template : '',
+          style: String(raw.style || tpl.style || ''),
+          roof: String(raw.roof || tpl.roof || ''),
+          walls: String(raw.walls || tpl.walls || ''),
+          sign: raw.sign || tpl.sign || '',
+          destMap: go ? go.map : '',
+          destSpawn: go ? go.spawn : '',
+          cases: cases
+        });
+      }
+      return { mapId: mid, profile: String(map.profile || ''), buildings: out };
+    }, [mapId, s.g]);
+    if (res && res.error) throw new Error((label || 'town buildings') + ': ' + res.error);
+    return res;
+  }
+
+  async function readMapActivities(mapId, label) {
+    const s = await stateOrThrow(label || 'map activities');
+    if (s.g.map !== mapId) throw new Error((label || 'map activities') + ': expected ' + mapId + ', on ' + s.g.map);
+    return await page.evaluate(([mid, g]) => {
+      const A = window.Atlas;
+      const B = window.Book;
+      if (!A || typeof A.events !== 'function') return [];
+      let evs = [];
+      try { evs = A.events(g) || []; } catch (e) { evs = []; }
+      if (!Array.isArray(evs)) return [];
+      const cat = B && B.catalog ? B.catalog : {};
+      function lookup(container, id) {
+        if (!container) return null;
+        if (Array.isArray(container)) {
+          for (const x of container) if (x && String(x.id) === String(id)) return x;
+          return null;
+        }
+        if (typeof container === 'object' && container[id]) return container[id];
+        return null;
+      }
+      function nameFor(id) {
+        const it = lookup(cat.items, id);
+        if (it && it.name) return String(it.name);
+        const gr = lookup(cat.gear, id);
+        if (gr && gr.name) return String(gr.name);
+        return '';
+      }
+      function chosenEffects(ev) {
+        let cases = [];
+        if (Array.isArray(ev.cases)) cases = ev.cases;
+        else if (Array.isArray(ev.effects)) cases = [{ effects: ev.effects }];
+        for (const c of cases) {
+          if (!c) continue;
+          if (c.when !== undefined && c.when !== null && typeof A.test === 'function' && !A.test(g, c.when)) continue;
+          return Array.isArray(c.effects) ? c.effects : [];
+        }
+        return [];
+      }
+      const out = [];
+      for (const ev of evs) {
+        if (!ev || ev.id === undefined || ev.id === null) continue;
+        const effs = chosenEffects(ev);
+        let service = '';
+        let go = null;
+        for (const eff of effs) {
+          if (!eff || typeof eff !== 'object') continue;
+          if (!service && typeof eff.service === 'string' && eff.service) service = eff.service.toLowerCase();
+          if (!go && eff.go && typeof eff.go.map === 'string') {
+            go = { map: eff.go.map, spawn: typeof eff.go.spawn === 'string' ? eff.go.spawn : '' };
+          }
+        }
+        let business = null;
+        if (ev.business && typeof ev.business === 'object' && !Array.isArray(ev.business)) {
+          try { business = JSON.parse(JSON.stringify(ev.business)); } catch (e) { business = null; }
+        }
+        const stockInfo = [];
+        if (business && Array.isArray(business.stock)) {
+          for (const entry of business.stock) {
+            if (!entry || typeof entry !== 'object' || entry.id === undefined || entry.id === null) continue;
+            stockInfo.push({
+              id: String(entry.id),
+              price: entry.price === undefined ? null : entry.price,
+              name: nameFor(entry.id)
+            });
+          }
+        }
+        out.push({
+          id: String(ev.id),
+          x: Number(ev.x), y: Number(ev.y),
+          art: ev.art === undefined ? '' : String(ev.art),
+          prop: ev.prop === undefined ? '' : String(ev.prop),
+          name: ev.name === undefined ? '' : String(ev.name),
+          style: ev.style === undefined ? '' : String(ev.style),
+          motion: ev.motion && typeof ev.motion === 'object' ? { kind: String(ev.motion.kind || '') } : null,
+          service: service,
+          go: go,
+          business: business,
+          stockInfo: stockInfo
+        });
+      }
+      return out;
+    }, [mapId, s.g]);
   }
 
   async function closeTown(label) {
@@ -1262,13 +1546,210 @@ async function main() {
     return { before: before, after: s };
   }
 
-  async function visitInnAndStore() {
-    let s = await triggerEventById('village', 'inn', 'inn door');
-    if (s.mode !== 'field' || s.g.map !== 'inn') {
-      throw new Error('inn door: expected inn local map, got mode=' + s.mode + ' map=' + s.g.map);
+  async function enterBuilding(townMap, buildingId, label) {
+    const s = await triggerEventById(townMap, buildingId, label + ' door');
+    if (!s || s.mode !== 'field' || s.g.map !== buildingId) {
+      throw new Error(label + ': expected building id "' + buildingId + '" to enter map "' + buildingId +
+        '", got mode=' + (s && s.mode) + ' map=' + (s && s.g && s.g.map));
     }
-    await assertSpawn(s, 'inn', 'south', 'inn entry');
-    record('inn: entered local interior at (' + s.g.x + ',' + s.g.y + ') facing ' + s.g.facing);
+    await assertSpawn(s, buildingId, 'south', label + ' entry');
+    record(label + ': entered building ' + buildingId + ' at (' + s.g.x + ',' + s.g.y + ') facing ' + s.g.facing);
+    return s;
+  }
+
+  async function exitBuilding(townMap, buildingId, label) {
+    const exitId = buildingId + '-exit';
+    const s = await triggerEventById(buildingId, exitId, label + ' exit');
+    if (!s || s.mode !== 'field' || s.g.map !== townMap) {
+      throw new Error(label + ': expected ' + exitId + ' to return to ' + townMap +
+        ', got mode=' + (s && s.mode) + ' map=' + (s && s.g && s.g.map));
+    }
+    await assertSpawn(s, townMap, 'return-' + buildingId, label + ' return');
+    record(label + ': exited via ' + exitId + '; returned beside door at (' +
+      s.g.x + ',' + s.g.y + ') facing ' + s.g.facing);
+    return s;
+  }
+
+  async function installTownTextHook() {
+    return await page.evaluate(() => {
+      if (window.__totTownTextHook) return true;
+      const P = window.Pixel;
+      if (!P || typeof P.text !== 'function') return false;
+      const orig = P.text;
+      window.__totTownTextLog = [];
+      P.text = function (ctx, text) {
+        try {
+          if (Array.isArray(window.__totTownTextLog) && window.__totTownTextLog.length < 4000) {
+            window.__totTownTextLog.push(String(text === null || text === undefined ? '' : text));
+          }
+        } catch (e) { /* ignore logging failure */ }
+        return orig.apply(this, arguments);
+      };
+      window.__totTownTextHook = true;
+      return true;
+    });
+  }
+
+  async function resetTownTextLog() {
+    await page.evaluate(() => { window.__totTownTextLog = []; });
+  }
+
+  async function readTownTextLog() {
+    return await page.evaluate(() => Array.isArray(window.__totTownTextLog) ? window.__totTownTextLog.slice(0, 4000) : []);
+  }
+
+  function validateBusinessRecord(info, label) {
+    const bus = info && info.business;
+    if (bus === null || bus === undefined) return;
+    if (typeof bus !== 'object' || Array.isArray(bus)) {
+      fail(label + ': business must be an object (event ' + info.id + ')');
+      return;
+    }
+    if (bus.stock !== undefined) {
+      if (!Array.isArray(bus.stock)) {
+        fail(label + ': business.stock must be an array (event ' + info.id + ')');
+      } else {
+        for (const entry of bus.stock) {
+          if (!entry || typeof entry !== 'object' || typeof entry.id !== 'string' || !entry.id) {
+            fail(label + ': business.stock entry must have a string id (event ' + info.id + ')');
+            continue;
+          }
+          if (entry.price !== undefined && (typeof entry.price !== 'number' || !isFinite(entry.price) || entry.price < 0)) {
+            fail(label + ': business.stock "' + entry.id + '" price must be a non-negative number');
+          }
+        }
+      }
+    }
+    if (bus.cost !== undefined && (typeof bus.cost !== 'number' || !isFinite(bus.cost) || bus.cost < 0)) {
+      fail(label + ': business.cost must be a non-negative number (event ' + info.id + ')');
+    }
+    if (bus.rumors !== undefined) {
+      if (!Array.isArray(bus.rumors)) {
+        fail(label + ': business.rumors must be an array of [title, text] (event ' + info.id + ')');
+      } else {
+        for (const r of bus.rumors) {
+          if (!Array.isArray(r) || r.length !== 2 || typeof r[0] !== 'string' || typeof r[1] !== 'string') {
+            fail(label + ': business.rumors entries must be [title, text] strings (event ' + info.id + ')');
+          }
+        }
+      }
+    }
+  }
+
+  async function openServiceEvent(mapId, eventId, expectedKind, label, townCtx) {
+    const acts = await readMapActivities(mapId, label + ' scan');
+    const info = acts.find((x) => x.id === eventId);
+    if (!info) {
+      throw new Error(label + ': service event "' + eventId + '" is not active on ' + mapId);
+    }
+    if (!info.service) {
+      throw new Error(label + ': event "' + eventId + '" has no active service effect on ' + mapId);
+    }
+    if (expectedKind && info.service !== expectedKind) {
+      throw new Error(label + ': service event "' + eventId + '" expected ' + expectedKind +
+        ', got ' + info.service);
+    }
+    const kind = info.service;
+    let s = await triggerEventById(mapId, eventId, label + ' ' + kind);
+    if (s.mode !== 'town' || s.townKind !== kind) {
+      throw new Error(label + ': expected town mode kind ' + kind + ', got mode=' + s.mode +
+        ' kind=' + s.townKind);
+    }
+    let textLog = [];
+    if (townCtx) {
+      validateBusinessRecord(info, label);
+      await resetTownTextLog();
+    }
+    await tick(16, 1);
+    if (townCtx) {
+      textLog = townCtx.textHook ? await readTownTextLog() : [];
+      const text = textLog.join(' | ').toUpperCase();
+      const hasText = textLog.length > 0;
+      if (info.business && Array.isArray(info.stockInfo) && info.stockInfo.length && hasText) {
+        const names = info.stockInfo.slice(0, 8);
+        const shown = names.some((si) => {
+          const nm = String(si.name || '').toUpperCase();
+          const id = String(si.id || '').toUpperCase();
+          return (nm && text.indexOf(nm) >= 0) || (id && text.indexOf(id) >= 0);
+        });
+        if (!shown) {
+          fail(label + ': business stock not visible in ' + kind + ' UI (' +
+            names.map((x) => x.id + (x.name ? '=' + x.name : '')).join(', ') + ')');
+        } else {
+          record(label + ': ' + kind + ' UI reflected scoped business stock (' +
+            names.slice(0, 3).map((x) => x.name || x.id).join(', ') + (names.length > 3 ? ', ...' : '') + ')');
+        }
+      }
+      if (kind === 'tavern' && info.business && Array.isArray(info.business.rumors) && info.business.rumors.length && hasText) {
+        const title = String(info.business.rumors[0][0] || '').toUpperCase();
+        if (title && text.indexOf(title) < 0) {
+          fail(label + ': tavern UI did not show scoped rumor "' + title + '"');
+        } else if (title) {
+          record(label + ': tavern UI reflected scoped rumor "' + title + '"');
+        }
+      }
+      if (info.business && info.business.cost !== undefined && hasText && (kind === 'inn' || kind === 'temple')) {
+        const costText = String(info.business.cost);
+        if (text.indexOf(costText) < 0) {
+          fail(label + ': ' + kind + ' UI did not show scoped business cost ' + costText);
+        } else {
+          record(label + ': ' + kind + ' UI reflected scoped cost ' + costText);
+        }
+      }
+      townCtx.results.push({
+        campaign: townCtx.campaign,
+        map: mapId,
+        eventId: eventId,
+        kind: kind,
+        info: info,
+        business: info.business,
+        stockInfo: info.stockInfo || [],
+        text: text,
+        textAvailable: hasText
+      });
+      if (townCtx.tested) townCtx.tested.add(mapId + ':' + eventId);
+    }
+    record(label + ': opened ' + kind + ' service via ' + eventId + ' (mode=town kind=' + s.townKind + ')');
+    s = await closeTown(label + ' ' + kind + ' close');
+    if (s.mode !== 'field' || s.g.map !== mapId) {
+      throw new Error(label + ': ' + kind + ' service did not close back to ' + mapId +
+        ' (mode=' + s.mode + ' map=' + (s.g && s.g.map) + ')');
+    }
+    return { state: s, info: info, kind: kind, textLog: textLog };
+  }
+
+  async function visitServiceEventViaBuilding(townMap, req, label, townCtx) {
+    const locMap = await findMapWithEventId(req.event);
+    if (!locMap) {
+      throw new Error(label + ': required event "' + req.event + '" not found in any campaign map');
+    }
+    if (locMap === 'village') {
+      return await openServiceEvent('village', req.event, req.kind, label, townCtx);
+    }
+    const binfo = await readTownBuildings(townMap, label + ' buildings');
+    let b = binfo.buildings.find((x) => x.id === locMap);
+    if (!b) {
+      const alt = binfo.buildings.find((x) => x.destMap === locMap);
+      if (!alt) throw new Error(label + ': no ' + townMap + ' building reaches map "' + locMap + '" for ' + req.event);
+      if (alt.id !== locMap) {
+        throw new Error(label + ': building "' + alt.id + '" must have id equal to its map "' + locMap + '"');
+      }
+      b = alt;
+    }
+    let s = await triggerEventById(townMap, b.id, label + ' door');
+    if (!s || s.mode !== 'field' || s.g.map !== locMap) {
+      throw new Error(label + ': building ' + b.id + ' expected map ' + locMap +
+        ', got mode=' + (s && s.mode) + ' map=' + (s && s.g && s.g.map));
+    }
+    await assertSpawn(s, locMap, 'south', label + ' entry');
+    record(label + ': entered building ' + b.id + ' at (' + s.g.x + ',' + s.g.y + ') facing ' + s.g.facing);
+    const svc = await openServiceEvent(locMap, req.event, req.kind, label, townCtx || null);
+    await exitBuilding(townMap, b.id, label);
+    return svc;
+  }
+
+  async function visitInnAndStore() {
+    let s = await enterBuilding('village', 'inn', 'inn');
 
     s = await triggerEventById('inn', 'inn-bed-left', 'inn bed');
     if (s.mode !== 'field' || s.g.map !== 'inn') throw new Error('inn bed: did not return to inn field');
@@ -1277,49 +1758,56 @@ async function main() {
     }
     record('inn: free bed rest restored full HP/MP');
 
-    let svc = await triggerEventById('inn', 'inn-innkeeper', 'inn service');
-    if (svc.mode !== 'town' || svc.townKind !== 'inn') {
-      throw new Error('inn service: expected town mode kind inn, got mode=' + svc.mode + ' kind=' + svc.townKind);
-    }
-    record('inn: innkeeper opened service inn (town UI)');
-    s = await closeTown('inn service close');
-    if (s.mode !== 'field' || s.g.map !== 'inn') throw new Error('inn service: did not close back to inn');
+    await openServiceEvent('inn', 'inn-innkeeper', 'inn', 'inn service', null);
 
-    s = await triggerEventById('inn', 'inn-exit', 'inn exit');
-    if (s.mode !== 'field' || s.g.map !== 'village') {
-      throw new Error('inn exit: expected village, got mode=' + s.mode + ' map=' + s.g.map);
+    const required = [
+      { event: 'inn-priest', kind: 'temple', label: 'temple' },
+      { event: 'inn-tavernkeeper', kind: 'tavern', label: 'tavern' },
+      { event: 'store-smith', kind: 'smith', label: 'smith' }
+    ];
+    const reqMaps = {};
+    for (const req of required) {
+      const loc = await findMapWithEventId(req.event);
+      if (!loc) {
+        throw new Error(req.label + ': required event "' + req.event + '" not found in campaign maps');
+      }
+      reqMaps[req.event] = loc;
+      if (loc === 'inn') {
+        await openServiceEvent('inn', req.event, req.kind, req.label + ' service', null);
+      }
     }
-    const ret = await assertSpawn(s, 'village', 'return-inn', 'inn return');
-    record('inn: returned beside door at (' + ret.x + ',' + ret.y + ') facing ' + ret.facing);
+    await exitBuilding('village', 'inn', 'inn');
 
-    s = await triggerEventById('village', 'store', 'store door');
-    if (s.mode !== 'field' || s.g.map !== 'store') {
-      throw new Error('store door: expected store local map, got mode=' + s.mode + ' map=' + s.g.map);
+    for (const req of required) {
+      if (reqMaps[req.event] === 'inn') continue;
+      await visitServiceEventViaBuilding('village', req, req.label + ' service', null);
     }
-    await assertSpawn(s, 'store', 'south', 'store entry');
-    record('store: entered local interior at (' + s.g.x + ',' + s.g.y + ') facing ' + s.g.facing);
 
-    svc = await triggerEventById('store', 'store-shopkeeper', 'store shop service');
-    if (svc.mode !== 'town' || svc.townKind !== 'shop') {
-      throw new Error('store shop: expected town mode kind shop, got mode=' + svc.mode + ' kind=' + svc.townKind);
+    const shopLoc = await findMapWithServiceKind('shop');
+    if (shopLoc) {
+      if (shopLoc.map === 'village') {
+        await openServiceEvent('village', shopLoc.event, 'shop', 'store shop', null);
+      } else {
+        const binfo = await readTownBuildings('village', 'store shop buildings');
+        const b = binfo.buildings.find((x) => x.id === shopLoc.map) ||
+          binfo.buildings.find((x) => x.destMap === shopLoc.map);
+        if (!b) throw new Error('store shop: no village building reaches map "' + shopLoc.map + '"');
+        if (b.id !== shopLoc.map && b.destMap === shopLoc.map) {
+          throw new Error('store shop: building "' + b.id + '" must have id equal to its map "' + shopLoc.map + '"');
+        }
+        s = await triggerEventById('village', b.id, 'store shop door');
+        if (!s || s.mode !== 'field' || s.g.map !== shopLoc.map) {
+          throw new Error('store shop: building ' + b.id + ' expected map ' + shopLoc.map +
+            ', got mode=' + (s && s.mode) + ' map=' + (s && s.g && s.g.map));
+        }
+        await assertSpawn(s, shopLoc.map, 'south', 'store shop entry');
+        record('store: entered building ' + b.id + ' at (' + s.g.x + ',' + s.g.y + ') facing ' + s.g.facing);
+        await openServiceEvent(shopLoc.map, shopLoc.event, 'shop', 'store shop', null);
+        await exitBuilding('village', b.id, 'store shop');
+      }
+    } else {
+      record('store: no shop service event found in this campaign (skipped)');
     }
-    record('store: shopkeeper opened service shop (town UI)');
-    await closeTown('store shop close');
-
-    svc = await triggerEventById('store', 'store-smith', 'store smith service');
-    if (svc.mode !== 'town' || svc.townKind !== 'smith') {
-      throw new Error('store smith: expected town mode kind smith, got mode=' + svc.mode + ' kind=' + svc.townKind);
-    }
-    record('store: smith opened service smith (town UI)');
-    s = await closeTown('store smith close');
-    if (s.mode !== 'field' || s.g.map !== 'store') throw new Error('store smith: did not close back to store');
-
-    s = await triggerEventById('store', 'store-exit', 'store exit');
-    if (s.mode !== 'field' || s.g.map !== 'village') {
-      throw new Error('store exit: expected village, got mode=' + s.mode + ' map=' + s.g.map);
-    }
-    const ret2 = await assertSpawn(s, 'village', 'return-store', 'store return');
-    record('store: returned beside door at (' + ret2.x + ',' + ret2.y + ') facing ' + ret2.facing);
   }
 
   async function verifyBrokenCrossing() {
@@ -1826,6 +2314,447 @@ async function main() {
     }
   }
 
+  function campaignTargetUrl(base, campaignId) {
+    try {
+      const u = new URL(base);
+      if (campaignId === 'driftwood') {
+        if (u.searchParams.has('campaign')) u.searchParams.set('campaign', campaignId);
+        else u.searchParams.delete('campaign');
+      } else {
+        u.searchParams.set('campaign', campaignId);
+      }
+      return u.href;
+    } catch (err) {
+      if (campaignId === 'driftwood') return base;
+      const sep = base.indexOf('?') >= 0 ? '&' : '?';
+      return base + sep + 'campaign=' + encodeURIComponent(campaignId);
+    }
+  }
+
+  async function getMapInfo(mapId) {
+    return await page.evaluate((mid) => {
+      const B = window.Book;
+      const m = B && B.maps ? B.maps[mid] : null;
+      if (!m) return null;
+      const eventIds = [];
+      for (const ev of (Array.isArray(m.events) ? m.events : [])) {
+        if (ev && ev.id) eventIds.push(String(ev.id));
+      }
+      for (const b of (Array.isArray(m.buildings) ? m.buildings : [])) {
+        if (b && b.id) eventIds.push(String(b.id));
+      }
+      return {
+        id: mid,
+        profile: String(m.profile || ''),
+        spawns: m.spawns && typeof m.spawns === 'object' ? Object.keys(m.spawns) : [],
+        eventIds: eventIds,
+        buildings: Array.isArray(m.buildings) ? m.buildings.length : 0,
+        templates: m.templates && typeof m.templates === 'object' ? Object.keys(m.templates) : []
+      };
+    }, mapId);
+  }
+
+  async function planMapPath(fromMap, targetMap) {
+    return await page.evaluate(([from, to]) => {
+      const B = window.Book;
+      if (!B || !B.maps) return null;
+      function casesOf(node, tpl) {
+        if (node && Array.isArray(node.cases)) return node.cases;
+        if (node && Array.isArray(node.effects)) return [{ effects: node.effects }];
+        if (tpl && Array.isArray(tpl.cases)) return tpl.cases;
+        if (tpl && Array.isArray(tpl.effects)) return [{ effects: tpl.effects }];
+        return [];
+      }
+      function goMap(cases) {
+        for (const c of cases) {
+          if (!c) continue;
+          const effs = Array.isArray(c.effects) ? c.effects : [];
+          for (const eff of effs) {
+            if (eff && eff.go && typeof eff.go.map === 'string') return eff.go.map;
+          }
+        }
+        return null;
+      }
+      const edges = {};
+      for (const mid of (B.manifest.maps || [])) {
+        const m = B.maps[mid];
+        if (!m) continue;
+        const list = [];
+        for (const ev of (Array.isArray(m.events) ? m.events : [])) {
+          if (!ev || !ev.id) continue;
+          const dest = goMap(casesOf(ev, null));
+          if (dest && B.maps[dest]) list.push({ event: String(ev.id), to: dest });
+        }
+        for (const b of (Array.isArray(m.buildings) ? m.buildings : [])) {
+          if (!b || !b.id) continue;
+          const tpl = (b.template && typeof b.template === 'object') ? b.template
+            : (b.template && m.templates && typeof m.templates[b.template] === 'object' ? m.templates[b.template] : null);
+          const dest = goMap(casesOf(b, tpl));
+          if (dest && B.maps[dest]) list.push({ event: String(b.id), to: dest });
+        }
+        edges[mid] = list;
+      }
+      if (from === to) return [];
+      const q = [from], seen = { from: true }, parent = {};
+      seen[from] = true;
+      while (q.length) {
+        const cur = q.shift();
+        for (const e of (edges[cur] || [])) {
+          if (seen[e.to]) continue;
+          seen[e.to] = true;
+          parent[e.to] = { from: cur, event: e.event };
+          if (e.to === to) {
+            const path = [];
+            let x = to;
+            while (x !== from) {
+              const p = parent[x];
+              path.push({ from: p.from, event: p.event, to: x });
+              x = p.from;
+            }
+            path.reverse();
+            return path;
+          }
+          q.push(e.to);
+        }
+      }
+      return null;
+    }, [fromMap, targetMap]);
+  }
+
+  async function travelToMap(targetMap, label) {
+    let guard = 0;
+    while (guard < 30) {
+      guard++;
+      let s = await stateOrThrow(label + ' travel');
+      if (s.mode !== 'field') {
+        s = await resolvePending(label + ' travel pending');
+      }
+      if (s.mode !== 'field') throw new Error(label + ': expected field while traveling to ' + targetMap + ', mode=' + s.mode);
+      if (s.g.map === targetMap) return s;
+      const plan = await planMapPath(s.g.map, targetMap);
+      if (!plan || !plan.length) {
+        throw new Error(label + ': no map path from ' + s.g.map + ' to ' + targetMap);
+      }
+      const edge = plan[0];
+      const here = s.g.map;
+      let ns = await triggerEventById(here, edge.event, label + ' travel ' + here + '/' + edge.event);
+      ns = await resolvePending(label + ' travel settle');
+      if (ns.mode !== 'field') throw new Error(label + ': travel via ' + edge.event + ' did not settle in field (mode=' + ns.mode + ')');
+      if (ns.g.map === here) {
+        throw new Error(label + ': travel event ' + edge.event + ' on ' + here + ' did not transfer to ' + edge.to);
+      }
+      record(label + ': traveled ' + here + ' -> ' + ns.g.map + ' via ' + edge.event + ' at (' + ns.g.x + ',' + ns.g.y + ')');
+    }
+    throw new Error(label + ': travel to ' + targetMap + ' exceeded guard');
+  }
+
+  async function openAllServicesOnMap(mapId, label, townCtx) {
+    const acts = await readMapActivities(mapId, label + ' services');
+    const services = acts.filter((x) => x.service).sort((a, b) => a.id < b.id ? -1 : (a.id > b.id ? 1 : 0));
+    let opened = 0;
+    for (const svc of services) {
+      const key = mapId + ':' + svc.id;
+      if (townCtx.tested.has(key)) continue;
+      await openServiceEvent(mapId, svc.id, svc.service, label + ' [' + svc.service + ']', townCtx);
+      opened++;
+    }
+    if (services.length) {
+      record(label + ': services on ' + mapId + ' checked=' + services.length + ' newlyOpened=' + opened +
+        ' kinds=[' + services.map((x) => x.service).join(',') + ']');
+    }
+    return opened;
+  }
+
+  function isStairUpAct(act) {
+    const p = String(act.prop || '').toLowerCase();
+    const a = String(act.art || '').toLowerCase();
+    return p === 'stairup' || p === 'stairsup' || a === 'stairup' || a === 'stairsup';
+  }
+
+  function stairDownRank(act) {
+    const p = String(act.prop || '').toLowerCase();
+    const a = String(act.art || '').toLowerCase();
+    const id = String(act.id || '').toLowerCase();
+    if (p === 'stairdown' || p === 'stairsdown' || a === 'stairdown' || a === 'stairsdown') return 0;
+    if (/down|exit/.test(id)) return 1;
+    return 2;
+  }
+
+  async function visitStairsFromMap(mapId, townCtx, label) {
+    const acts = await readMapActivities(mapId, label + ' stairs');
+    const ups = acts.filter((x) => x.go && isStairUpAct(x) && x.go.map && x.go.map !== mapId);
+    let visited = 0;
+    for (const st of ups) {
+      const upMap = st.go.map;
+      let s = await triggerEventById(mapId, st.id, label + ' stairUp ' + st.id);
+      s = await resolvePending(label + ' stairUp settle');
+      if (s.mode !== 'field' || s.g.map !== upMap) {
+        throw new Error(label + ': stairUp ' + st.id + ' expected map ' + upMap +
+          ', got mode=' + s.mode + ' map=' + (s.g && s.g.map));
+      }
+      record(label + ': visited upstairs map "' + upMap + '" via ' + st.id + ' at (' + s.g.x + ',' + s.g.y + ')');
+      visited++;
+      townCtx.upstairsCount++;
+      await openAllServicesOnMap(upMap, label + ' upstairs ' + upMap, townCtx);
+      const upActs = await readMapActivities(upMap, label + ' upstairs return scan');
+      const downs = upActs.filter((x) => x.go && x.go.map === mapId && !x.service);
+      downs.sort((a, b) => stairDownRank(a) - stairDownRank(b));
+      if (downs.length) {
+        const ret = downs[0];
+        let back = await triggerEventById(upMap, ret.id, label + ' stairDown ' + ret.id);
+        back = await resolvePending(label + ' stairDown settle');
+        if (back.mode !== 'field' || back.g.map !== mapId) {
+          throw new Error(label + ': stairDown ' + ret.id + ' expected return to ' + mapId +
+            ', got mode=' + back.mode + ' map=' + (back.g && back.g.map));
+        }
+        record(label + ': returned downstairs via ' + ret.id + ' to ' + mapId + ' at (' + back.g.x + ',' + back.g.y + ')');
+      } else {
+        await travelToMap(mapId, label + ' return from upstairs ' + upMap);
+        record(label + ': returned from upstairs map ' + upMap + ' to ' + mapId + ' via map path');
+      }
+    }
+    return visited;
+  }
+
+  function exitActRank(act, mapId) {
+    const id = String(act.id || '').toLowerCase();
+    const art = String(act.art || '').toLowerCase();
+    const prefix = String(mapId || '').toLowerCase();
+    if (id === prefix + '-exit') return 0;
+    if (/_exit$/.test(id) || /-exit$/.test(id)) return 1;
+    if (art === 'door') return 2;
+    if (/exit/.test(id)) return 3;
+    return 4;
+  }
+
+  async function visitTownBuilding(townMap, b, townCtx, label) {
+    let s = await triggerEventById(townMap, b.id, label + ' door');
+    s = await resolvePending(label + ' door settle');
+    if (s.mode !== 'field') {
+      throw new Error(label + ': building door did not settle in field (mode=' + s.mode + ')');
+    }
+    const dest = s.g.map;
+    const metaInfo = await getMapInfo(dest);
+    if (!metaInfo) throw new Error(label + ': destination map "' + dest + '" missing from Book');
+    if (dest === townMap) {
+      record(label + ': building ' + b.id + ' interacted in place on ' + townMap + ' (no map transfer)');
+      return;
+    }
+    if (metaInfo.profile === 'local') {
+      if (townCtx.campaign === 'driftwood' && dest !== b.id) {
+        throw new Error(label + ': building id "' + b.id + '" must equal its local map "' + dest + '"');
+      }
+      await assertSpawn(s, dest, 'south', label + ' entry');
+      if (townCtx.campaign === 'driftwood' && metaInfo.eventIds.indexOf(dest + '-exit') < 0) {
+        throw new Error(label + ': local map "' + dest + '" is missing exit event "' + dest + '-exit"');
+      }
+      record(label + ': entered local map ' + dest + ' from building ' + b.id +
+        ' [template=' + (b.template || '?') + ' art=' + (b.art || '?') + ' style=' + (b.style || '?') +
+        ' roof=' + (b.roof || '?') + ' walls=' + (b.walls || '?') + ']');
+      await openAllServicesOnMap(dest, label, townCtx);
+      await visitStairsFromMap(dest, townCtx, label);
+      const innerActs = await readMapActivities(dest, label + ' exit scan');
+      const exits = innerActs.filter((a) => a.go && a.go.map === townMap && !a.service);
+      exits.sort((a, c) => exitActRank(a, dest) - exitActRank(c, dest));
+      if (!exits.length) {
+        throw new Error(label + ': no exit event back to ' + townMap + ' found on local map ' + dest);
+      }
+      let exitEv = exits[0];
+      if (townCtx.campaign === 'driftwood') {
+        const named = exits.find((e) => e.id === dest + '-exit');
+        if (!named) {
+          throw new Error(label + ': local map ' + dest + ' has no active exit event "' + dest + '-exit"');
+        }
+        exitEv = named;
+      }
+      let back = await triggerEventById(dest, exitEv.id, label + ' exit ' + exitEv.id);
+      back = await resolvePending(label + ' exit settle');
+      if (back.mode !== 'field' || back.g.map !== townMap) {
+        throw new Error(label + ': exit ' + exitEv.id + ' expected return to ' + townMap +
+          ', got mode=' + back.mode + ' map=' + (back.g && back.g.map));
+      }
+      await assertSpawn(back, townMap, 'return-' + b.id, label + ' return');
+      record(label + ': exited via ' + exitEv.id + '; returned beside door at (' +
+        back.g.x + ',' + back.g.y + ') facing ' + back.g.facing);
+    } else {
+      record(label + ': building ' + b.id + ' led to non-local map ' + dest + ' (profile=' + metaInfo.profile + ')');
+      const back = await travelToMap(townMap, label + ' return from ' + dest);
+      record(label + ': returned to town ' + townMap + ' from ' + dest + ' at (' + back.g.x + ',' + back.g.y + ')');
+    }
+  }
+
+  function analyzeServiceResults(results, label) {
+    const perCampaignKind = {};
+    const allStock = [];
+    for (const r of results) {
+      if (!r.business || !Array.isArray(r.business.stock) || !r.business.stock.length) continue;
+      const key = r.campaign + '|' + r.kind;
+      if (!perCampaignKind[key]) perCampaignKind[key] = [];
+      perCampaignKind[key].push(r);
+      allStock.push(r);
+    }
+    for (const key of Object.keys(perCampaignKind)) {
+      const list = perCampaignKind[key];
+      if (list.length < 2) continue;
+      const sigs = list.map((r) => JSON.stringify((r.business.stock || []).map((e) => ({ id: String(e.id), price: Number(e.price) }))));
+      const unique = new Set(sigs);
+      const campKind = key.split('|');
+      if (unique.size <= 1) {
+        fail(label + ': stock lists for ' + campKind[1] + ' are identical across ' + list.length +
+          ' NPCs in ' + campKind[0] + ' (' + list.map((r) => r.map + '/' + r.eventId).join(', ') + ')');
+      } else {
+        record(label + ': stock differs across ' + list.length + ' ' + campKind[1] + ' services in ' + campKind[0] +
+          ' (' + unique.size + ' distinct lists)');
+      }
+    }
+    if (allStock.length >= 2) {
+      const globalSigs = allStock.map((r) => JSON.stringify((r.business.stock || []).map((e) => ({ id: String(e.id), price: Number(e.price) }))));
+      const globalUnique = new Set(globalSigs);
+      if (globalUnique.size >= 2) {
+        const kinds = {};
+        for (const r of allStock) {
+          if (!kinds[r.kind]) kinds[r.kind] = new Set();
+          kinds[r.kind].add(JSON.stringify((r.business.stock || []).map((e) => ({ id: String(e.id), price: Number(e.price) }))));
+        }
+        record(label + ': verified stock differences where feasible: ' +
+          Object.keys(kinds).map((k) => k + '=' + kinds[k].size + ' distinct').join(', ') +
+          ' across ' + allStock.length + ' stock-bearing services');
+        for (const [kind, sigSet] of Object.entries(kinds)) {
+          if (sigSet.size < 2) continue;
+          const list = allStock.filter((r) => r.kind === kind);
+          const withText = list.filter((r) => r.textAvailable && r.text);
+          if (withText.length >= 2) {
+            let sawTextDiff = false, sawDifferentStock = false;
+            for (let i = 0; i < withText.length; i++) {
+              for (let j = i + 1; j < withText.length; j++) {
+                const si = JSON.stringify((withText[i].business.stock || []).map((e) => ({ id: String(e.id), price: Number(e.price) })));
+                const sj = JSON.stringify((withText[j].business.stock || []).map((e) => ({ id: String(e.id), price: Number(e.price) })));
+                if (si === sj) continue;
+                sawDifferentStock = true;
+                if (withText[i].text !== withText[j].text) sawTextDiff = true;
+              }
+            }
+            if (sawDifferentStock && !sawTextDiff) {
+              fail(label + ': different ' + kind + ' stock lists rendered identical service UI text');
+            } else if (sawTextDiff) {
+              record(label + ': ' + kind + ' service UI text differs for different stock lists');
+            }
+          }
+        }
+      } else {
+        fail(label + ': stock lists are identical across all ' + allStock.length +
+          ' stock-bearing services (no stock differences found)');
+      }
+    } else {
+      record(label + ': fewer than two stock-bearing services found; stock difference check skipped');
+    }
+  }
+
+  async function openCampaignForTowns(campaignId, url) {
+    if (page) {
+      try { await page.close(); } catch (e) { /* ignore */ }
+    }
+    page = await context.newPage();
+    page.on('pageerror', (err) => {
+      record('pageerror[' + campaignId + ']: ' + String((err && err.message) || err));
+      fail('pageerror[' + campaignId + ']: ' + String((err && err.message) || err));
+    });
+    page.on('requestfailed', (req) => {
+      const u = req.url();
+      if (/\/field\/(loader|campaign|maps|fight|atlas|validation|island)\.js/.test(u) || /\/content\//.test(u)) {
+        record('requestfailed[' + campaignId + ']: ' + u);
+      }
+    });
+    meta = null;
+    saveKey = null;
+    lastState = null;
+    handledEvents.clear();
+    await page.goto(url, { waitUntil: 'load', timeout: 30000 });
+    await waitForBoot();
+    await verifyApis();
+    await loadMeta();
+    record('TOWNS[' + campaignId + ']: booted campaign=' + meta.id + ' maps=' + meta.maps.join(','));
+    if (TOUCH) await verifyTouchLayout('towns ' + campaignId + ' initial');
+    await startNewGameFlow();
+    const hook = await installTownTextHook();
+    return hook;
+  }
+
+  async function runTownsCampaign(campaignId, url, allResults) {
+    const hook = await openCampaignForTowns(campaignId, url);
+    const townCtx = { campaign: campaignId, tested: new Set(), results: [], textHook: hook, upstairsCount: 0 };
+    const towns = await page.evaluate(() => {
+      const B = window.Book;
+      const out = [];
+      if (!B || !B.maps) return out;
+      for (const mid of (B.manifest.maps || [])) {
+        const m = B.maps[mid];
+        if (m && String(m.profile || '') === 'village') out.push(mid);
+      }
+      return out;
+    });
+    if (!towns.length) {
+      fail('towns[' + campaignId + ']: no profile=village town map found in manifest');
+      return townCtx;
+    }
+    record('towns[' + campaignId + ']: town maps=' + towns.join(','));
+    for (const townMap of towns) {
+      let s = await stateOrThrow('towns[' + campaignId + '] ensure ' + townMap);
+      if (s.g.map !== townMap) {
+        s = await travelToMap(townMap, 'towns[' + campaignId + '] travel to ' + townMap);
+      }
+      record('towns[' + campaignId + ']: on town map ' + townMap + ' at (' + s.g.x + ',' + s.g.y + ') facing ' + s.g.facing);
+      await openAllServicesOnMap(townMap, 'towns[' + campaignId + '] ' + townMap, townCtx);
+      const binfo = await readTownBuildings(townMap, 'towns[' + campaignId + '] ' + townMap);
+      if (!binfo.buildings.length) {
+        fail('towns[' + campaignId + ']: town map ' + townMap + ' has no active buildings');
+        continue;
+      }
+      record('towns[' + campaignId + ']: ' + townMap + ' active buildings=[' +
+        binfo.buildings.map((b) => b.id + '->' + (b.destMap || '?')).join(', ') + ']');
+      for (const b of binfo.buildings) {
+        let cur = await stateOrThrow('towns[' + campaignId + '] before ' + b.id);
+        if (cur.mode !== 'field') {
+          cur = await resolvePending('towns[' + campaignId + '] settle before ' + b.id);
+        }
+        if (cur.g.map !== townMap) {
+          await travelToMap(townMap, 'towns[' + campaignId + '] return to ' + townMap + ' before ' + b.id);
+        }
+        const label = 'towns[' + campaignId + '] ' + townMap + '/' + b.id;
+        await visitTownBuilding(townMap, b, townCtx, label);
+      }
+      const after = await stateOrThrow('towns[' + campaignId + '] after ' + townMap);
+      if (after.mode !== 'field' || after.g.map !== townMap) {
+        fail('towns[' + campaignId + ']: expected to finish town walk on ' + townMap +
+          ', got mode=' + after.mode + ' map=' + (after.g && after.g.map));
+      } else {
+        record('towns[' + campaignId + ']: finished walking all ' + binfo.buildings.length +
+          ' buildings on ' + townMap + ' and returned to town');
+      }
+    }
+    record('towns[' + campaignId + ']: opened ' + townCtx.results.length + ' service(s), visited upstairs ' +
+      townCtx.upstairsCount + ' time(s)');
+    allResults.push.apply(allResults, townCtx.results);
+    return townCtx;
+  }
+
+  async function runTowns() {
+    const allResults = [];
+    const driftUrl = campaignTargetUrl(targetUrl, 'driftwood');
+    const stoneUrl = campaignTargetUrl(targetUrl, 'stonehaven');
+    record('TOWNS mode: Driftwood=' + driftUrl + ' | stonehaven=' + stoneUrl);
+    await runTownsCampaign('driftwood', driftUrl, allResults);
+    await runTownsCampaign('stonehaven', stoneUrl, allResults);
+    analyzeServiceResults(allResults, 'towns');
+    const visitedStairs = traceLog.filter((line) => /: visited upstairs map /.test(line)).length;
+    if (visitedStairs < 1) {
+      fail('towns: did not visit any upstairs map in Driftwood or stonehaven');
+    } else {
+      record('towns: visited upstairs maps ' + visitedStairs + ' time(s) across campaigns');
+    }
+    record('towns: standalone town/service walk complete (services opened=' + allResults.length + ')');
+  }
+
   async function runAll() {
     if (CAPTURE_DIR) fs.mkdirSync(CAPTURE_DIR, { recursive: true });
     browser = await launchBrowser();
@@ -1847,6 +2776,13 @@ async function main() {
     await context.route(/\/field\/fight\.js(?:[?#]|$)/, async (route) => {
       await interceptScript(route, injectFightBridge, 'fight.js');
     });
+
+    if (TOWNS) {
+      record('mode: TOWNS standalone town/services walk' + (TOUCH ? ' (TOUCH 390x844 virtual buttons)' : ' (KEYBOARD)'));
+      record('target base: ' + targetUrl);
+      await runTowns();
+      return;
+    }
 
     page = await context.newPage();
     page.on('pageerror', (err) => {
@@ -1936,7 +2872,7 @@ async function main() {
 
   /* ----------------------------- report ----------------------------- */
   console.log('\n=== TOWER OF TIDES — FIRST ISLAND SMOKE (' +
-    (BEACH ? 'BEACH-FIRST' : 'DIRECT') + ' / ' + (TOUCH ? 'TOUCH' : 'KEYBOARD') + ') ===');
+    (TOWNS ? 'TOWNS' : (BEACH ? 'BEACH-FIRST' : 'DIRECT')) + ' / ' + (TOUCH ? 'TOUCH' : 'KEYBOARD') + ') ===');
   console.log('Target: ' + targetUrl);
   if (meta) console.log('Campaign: ' + meta.id + ' | maps: ' + meta.maps.join(', '));
   if (CAPTURE_DIR) console.log('Capture: ' + captureCount + ' PNG frames -> ' + CAPTURE_DIR);

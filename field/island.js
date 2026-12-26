@@ -21,7 +21,7 @@
   ];
   var ARTS = [
     'town', 'tower', 'forest', 'shrine', 'beach', 'bridge', 'chest',
-    'fight', 'npc', 'pet', 'offering', 'stairs', 'door', 'bed', 'counter',
+    'fight', 'npc', 'prop', 'pet', 'offering', 'stairs', 'door', 'bed', 'counter',
     'crystal', 'switch', 'rock', 'sign', 'gate', 'cottage',
     'stairsDown', 'stairsUp', 'fountain', 'drain'
   ];
@@ -610,33 +610,72 @@
   }
 
   function paintWall(c, v, mask, wm) {
-    /* warm stone wall block used by town walls and local interiors */
-    P(c, 0, 0, 16, 16, '#313d57');
-    for (var ry = 0; ry < 16; ry += 5) {
-      var off = ((v + Math.floor(ry / 5)) % 2) ? 4 : 0;
-      for (var rx = -off; rx < 16; rx += 8) {
-        var sx = Math.max(0, rx), sw = Math.min(8, 16 - sx);
-        var bh = hash(v * 9 + rx, ry, 447);
-        P(c, sx, ry, sw, 4, bh > 0.6 ? '#43536e' : (bh > 0.3 ? '#3b4a66' : '#4b5c78'));
-        P(c, sx, ry, sw, 1, '#6d809c');
-        P(c, sx, ry + 4, sw, 1, '#1a2438');
-      }
+    /* Warm half-timbered plaster wall used by local interiors, matching the
+       cream-and-timber houses of Driftwood village. Neighbour masks keep
+       crown, corner posts and wainscot attached to the room edges. */
+    var plasters = ['#e6d2a8', '#e0c99c', '#ead6ae', '#dcc497'];
+    P(c, 0, 0, 16, 16, plasters[v % 4]);
+    var i, x, y;
+    /* soft plaster mottling and hairline cracks */
+    for (i = 0; i < 3; i++) {
+      x = 2 + Math.floor(hash(i, v, 447) * 11);
+      y = 4 + Math.floor(hash(i, v, 448) * 10);
+      P(c, x, y, 3, 1, i % 2 ? '#f2e2bd' : '#cdb68a');
     }
-    /* timber or moss details */
-    if (v % 2 === 0) { P(c, 2, 6, 3, 1, '#5a6b86'); P(c, 10, 11, 3, 1, '#5a6b86'); }
-    if (v === 1) { P(c, 11, 7, 2, 4, '#3f7d56'); P(c, 12, 6, 1, 2, '#65ad6a'); }
-    if (v === 3) { P(c, 4, 2, 2, 2, '#2e6b54'); P(c, 5, 4, 1, 2, '#3d7d50'); }
-    if (!(mask & 1)) {
-      P(c, 0, 0, 16, 2, '#8aa0ba'); P(c, 0, 2, 16, 1, '#566a86');
+    if (v === 0) { P(c, 10, 5, 3, 1, '#d0b68c'); P(c, 11, 6, 1, 1, '#d0b68c'); }
+    else if (v === 1) { P(c, 5, 8, 1, 3, '#c2aa80'); P(c, 6, 9, 1, 1, '#c2aa80'); }
+    else if (v === 2) { P(c, 11, 10, 2, 1, '#f6e8c8'); P(c, 5, 4, 1, 1, '#f6e8c8'); }
+    else { P(c, 9, 9, 3, 1, '#d0b68a'); P(c, 4, 6, 2, 1, '#f0dfba'); }
+    /* vertical timber stud at the left edge creates a half-timber rhythm */
+    P(c, 0, 0, 1, 16, '#3d251a');
+    P(c, 1, 0, 1, 16, '#8a5a36');
+    if (v % 2 === 0) { P(c, 1, 4, 1, 1, '#b98258'); P(c, 1, 11, 1, 1, '#6a4029'); }
+    P(c, 3, 8, 1, 1, '#a88e68');
+    if (v % 2) P(c, 12, 3, 1, 1, '#a88e68');
+    /* small lived-in wall touches */
+    if (v === 1) {
+      P(c, 10, 1, 1, 1, '#8a5a36');
+      P(c, 10, 2, 1, 4, '#3f8a52'); P(c, 9, 3, 1, 2, '#5fbe6a'); P(c, 11, 3, 1, 3, '#2e7a48');
+      P(c, 9, 5, 1, 1, '#64bd66');
+    } else if (v === 3) {
+      P(c, 10, 3, 2, 1, '#5a3822'); P(c, 11, 4, 1, 2, '#c9a45a'); P(c, 11, 6, 1, 1, '#8ff0a8');
+    } else if (v === 0) {
+      P(c, 10, 2, 3, 3, '#6a4029'); P(c, 11, 3, 1, 1, '#f4e4bc');
     }
+    /* bottom wainscot and baseboard only where the wall opens onto a room */
     if (!(mask & 2)) {
-      P(c, 0, 13, 16, 2, '#222c42'); P(c, 0, 15, 16, 1, '#151d30');
-      P(c, 2, 13, 5, 1, '#4a5b77');
+      P(c, 0, 10, 16, 2, '#2a1810');
+      P(c, 0, 10, 16, 1, '#96603a'); P(c, 0, 11, 16, 1, '#6a4029');
+      P(c, 0, 12, 16, 3, '#3a2118');
+      for (i = 0; i < 4; i++) {
+        var px = 1 + i * 4;
+        var pc = ((i + v) % 2) ? '#8a5630' : '#a86a3a';
+        P(c, px, 12, 3, 2, pc);
+        P(c, px, 12, 3, 1, ((i + v) % 2) ? '#b87c48' : '#d4925a');
+      }
+      P(c, 0, 14, 16, 1, '#c9a46a');
+      P(c, 0, 15, 16, 1, '#1a0908');
     }
-    if (!(mask & 4)) P(c, 0, 0, 1, 16, '#566a86');
-    if (!(mask & 8)) P(c, 15, 0, 1, 16, '#1a2438');
-    if (wm & 16) P(c, 0, 0, 16, 2, '#1e2a40');
-    if (wm & 32) P(c, 0, 14, 16, 2, '#6d809c');
+    /* crown beam along open top edges */
+    if (!(mask & 1)) {
+      P(c, 0, 0, 16, 2, '#2a1810');
+      P(c, 0, 1, 16, 1, '#7a4a2c');
+      P(c, 1, 1, 6, 1, '#b98258');
+      P(c, 0, 2, 16, 1, '#4a2c1c');
+    } else {
+      P(c, 0, 0, 16, 1, '#c6ae82');
+    }
+    /* corner posts on open sides */
+    if (!(mask & 4)) {
+      P(c, 0, 0, 2, 16, '#2a1810');
+      P(c, 1, 2, 1, 11, '#7a4a2c');
+    }
+    if (!(mask & 8)) {
+      P(c, 14, 0, 2, 16, '#1e110c');
+      P(c, 14, 2, 1, 11, '#5a3520');
+    }
+    if (wm & 16) P(c, 0, 0, 16, 1, '#241812');
+    if (wm & 32) P(c, 0, 15, 16, 1, '#120b0a');
   }
 
   function paintBridge(c, v, mask, wm) {
@@ -1602,7 +1641,14 @@
 
   function paintEventArt(g, ev, map, gState, ex, ey, wx, wy, t, lit) {
     var art = (ev && ev.art) ? String(ev.art) : 'npc';
-    if (art === 'npc') { paintNpc(g, ev, wx, wy, t); return; }
+    var tp = root.TownProps;
+    if (art === 'prop') {
+      if (tp && typeof tp.prop === 'function' && tp.prop(g, ev, wx, wy, t, lit)) return;
+    }
+    if (art === 'npc') {
+      if (tp && typeof tp.npc === 'function' && tp.npc(g, ev, wx, wy, t, lit)) return;
+      paintNpc(g, ev, wx, wy, t); return;
+    }
     if (art === 'sign') { paintSign(g, wx, wy, t); return; }
     if (art === 'chest') { paintChest(g, wx, wy, t); return; }
     if (art === 'fight') { paintFight(g, ev, map, wx, wy, t); return; }
@@ -1866,6 +1912,71 @@
   }
 
   /* ------------------------------------------------------------------ *
+   *  Local interior dressing: warm prop light pools and wall contact
+   *  shadows layered over the shared floor tiles.
+   * ------------------------------------------------------------------ */
+  var ROOM_FLOOR_ARTS = { floor: 1, rug: 1, plank: 1, stone: 1 };
+  function drawLocalRoomDetail(g, map, gState, tx0, ty0, tx1, ty1, t, lit, artAt, ox, oy) {
+    var i, tx, ty;
+    var evs = activeEventList(map, gState);
+    for (i = 0; i < evs.length; i++) {
+      var ev = evs[i];
+      if (!ev) continue;
+      var kind = '';
+      if (ev.art === 'prop') kind = String(ev.prop || '');
+      else if (ev.art === 'fireplace' || ev.art === 'forge' || ev.art === 'candle' || ev.art === 'lamp') kind = String(ev.art);
+      if (kind !== 'candle' && kind !== 'lamp' && kind !== 'fireplace' && kind !== 'forge') continue;
+      var lx = Number(ev.x), ly = Number(ev.y);
+      if (!isFinite(lx) || !isFinite(ly)) continue;
+      var cx = lx * TS + 8, cy = ly * TS + 8;
+      var rad = (lit || kind === 'fireplace' || kind === 'forge') ? 26 : 20;
+      var pulse = 0.5 + 0.5 * Math.sin(t * 2.6 + lx * 1.3 + ly * 0.7);
+      if (pulse < 0.18 && kind !== 'fireplace' && kind !== 'forge') rad -= 3;
+      var gx0 = Math.max(tx0, Math.floor((cx - rad) / TS));
+      var gx1 = Math.min(tx1, Math.floor((cx + rad) / TS));
+      var gy0 = Math.max(ty0, Math.floor((cy - rad) / TS));
+      var gy1 = Math.min(ty1, Math.floor((cy + rad) / TS));
+      for (ty = gy0; ty <= gy1; ty++) {
+        for (tx = gx0; tx <= gx1; tx++) {
+          if (!ROOM_FLOOR_ARTS[artAt(tx, ty)]) continue;
+          for (var py = 0; py < TS; py++) {
+            for (var px = 0; px < TS; px++) {
+              if (((px + py + tx + ty) & 1) !== 0) continue;
+              var wx = tx * TS + px, wy = ty * TS + py;
+              var dx = wx + 0.5 - cx, dy = wy + 0.5 - cy;
+              var d2 = dx * dx + dy * dy;
+              if (d2 > rad * rad) continue;
+              var ring = d2 / (rad * rad);
+              if (ring > 0.68) continue;
+              if (ring > 0.34) P(g, ox + wx, oy + wy, 1, 1, '#f0cf94');
+              else P(g, ox + wx, oy + wy, 1, 1, '#f8dfa8');
+            }
+          }
+        }
+      }
+    }
+    /* soft contact shadows where local floor tiles meet walls */
+    for (ty = ty0; ty <= ty1; ty++) {
+      for (tx = tx0; tx <= tx1; tx++) {
+        if (!ROOM_FLOOR_ARTS[artAt(tx, ty)]) continue;
+        var bx = ox + tx * TS, by = oy + ty * TS;
+        if (artAt(tx, ty - 1) === 'wall') {
+          P(g, bx, by, 16, 1, '#6b462c');
+          for (var sx = 0; sx < 16; sx += 2) P(g, bx + sx, by + 1, 1, 1, '#9a6a44');
+        }
+        if (artAt(tx - 1, ty) === 'wall') {
+          P(g, bx, by, 1, 16, '#8a5c3a');
+          for (var sy = 1; sy < 16; sy += 2) P(g, bx + 1, by + sy, 1, 1, '#b98a5c');
+        }
+        if (artAt(tx + 1, ty) === 'wall') {
+          P(g, bx + 15, by, 1, 16, '#7a4e32');
+          for (sy = 1; sy < 16; sy += 2) P(g, bx + 14, by + sy, 1, 1, '#a87a50');
+        }
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
    *  Animated water, shoreline foam and sparkles
    * ------------------------------------------------------------------ */
   function drawWaterAnim(g, map, gState, tx0, ty0, tx1, ty1, t, artAt) {
@@ -2042,11 +2153,13 @@
 
     /* terrain */
     var tx, ty;
+    var roomWalls = false;
     for (ty = ty0; ty <= ty1; ty++) {
       for (tx = tx0; tx <= tx1; tx++) {
         var tile = resolveTile(map, gState, tx, ty);
         if (!tile) continue;
         var art = String(tile.art || (overworld ? 'grass' : 'floor'));
+        if (art === 'wall' && profile === 'local') roomWalls = true;
         if (art === 'void') {
           P(ctx, ox + tx * TS, oy + ty * TS, TS, TS, overworld ? '#0c2438' : '#101828');
           continue;
@@ -2080,6 +2193,9 @@
       drawWaterAnim(ctx, map, gState, tx0, ty0, tx1, ty1, t, artAt);
       ctx.restore();
     }
+    if (profile === 'local' && roomWalls) {
+      drawLocalRoomDetail(ctx, map, gState, tx0, ty0, tx1, ty1, t, lit, artAt, ox, oy);
+    }
 
     /* buildings, events and the party leader sorted by depth */
     var drawables = [];
@@ -2104,7 +2220,9 @@
         if (!isFinite(ex) || !isFinite(ey)) return;
         var dk = ex + ',' + ey;
         if (has(doorIds, dk) && doorIds[dk] === ev.id) return;
-        if (ex < tx0 - 3 || ex > tx1 + 3 || ey < ty0 - 4 || ey > ty1 + 2) return;
+        var padX = 3, padUp = 4, padDn = 2;
+        if (ev.motion && typeof ev.motion === 'object') { padX = 16; padUp = 10; padDn = 10; }
+        if (ex < tx0 - padX || ex > tx1 + padX || ey < ty0 - padUp || ey > ty1 + padDn) return;
         drawables.push({
           y: ey * TS + 14,
           draw: function () { paintEventArt(ctx, ev, map, gState, ex, ey, ex * TS, ey * TS, t, lit); }

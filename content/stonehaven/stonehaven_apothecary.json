@@ -1,0 +1,496 @@
+{
+  "id": "stonehaven_apothecary",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "################",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#....rrrrrr....#",
+    "#....rrrrrr....#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#######.########"
+  ],
+  "tiles": {
+    "#": {
+      "art": "wall",
+      "walk": false
+    },
+    ".": {
+      "art": "floor",
+      "walk": true
+    },
+    "r": {
+      "art": "rug",
+      "walk": true
+    }
+  },
+  "spawns": {
+    "south": {
+      "x": 7,
+      "y": 10,
+      "facing": "up"
+    }
+  },
+  "events": [
+    {
+      "id": "sh_apoth_exit",
+      "x": 7,
+      "y": 11,
+      "art": "door",
+      "cases": [
+        {
+          "effects": [
+            {
+              "go": {
+                "map": "stonehaven",
+                "spawn": "return-sh_apothecary"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_counter_a",
+      "x": 3,
+      "y": 2,
+      "art": "counter",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A neat counter of stoppered jars and folded paper packets."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_counter_b",
+      "x": 4,
+      "y": 2,
+      "art": "counter",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A ledger tracks potions, ether, antidotes and phoenix leaves."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_counter_c",
+      "x": 5,
+      "y": 2,
+      "art": "counter",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A small brass scale sits beside a bowl of tide-worn coins."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_shopkeeper",
+      "x": 4,
+      "y": 3,
+      "art": "npc",
+      "style": "merchant",
+      "name": "Herbalist Orla",
+      "motion": {
+        "kind": "working"
+      },
+      "business": {
+        "stock": [
+          {
+            "id": "potion",
+            "price": 10
+          },
+          {
+            "id": "greater",
+            "price": 30
+          },
+          {
+            "id": "ether",
+            "price": 22
+          },
+          {
+            "id": "antidote",
+            "price": 7
+          },
+          {
+            "id": "leaf",
+            "price": 26
+          }
+        ]
+      },
+      "cases": [
+        {
+          "effects": [
+            {
+              "service": "shop"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_shelf_a",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Tall blue bottles of distilled mountain water stand in careful rows."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_shelf_b",
+      "x": 7,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Glass jars of dried mint, yarrow and mountain sage line the shelf."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_shelf_c",
+      "x": 10,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A neat row of amber tonic bottles glows in the lantern light."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_shelf_d",
+      "x": 12,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Bandages, salves and small clay pots are stacked on the shelf."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_bottle_a",
+      "x": 2,
+      "y": 3,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A red tonic bottle catches the light."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_bottle_b",
+      "x": 7,
+      "y": 2,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A green tincture bottle smells sharply of pine."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_bottle_c",
+      "x": 14,
+      "y": 2,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A faintly glowing blue draught rests in a tall bottle."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_bottle_d",
+      "x": 3,
+      "y": 9,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A stoppered bottle of golden oil sits by the counter shelf."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_painting",
+      "x": 14,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The painting shows a hillside of healing herbs under a wide summer sky."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_plant_a",
+      "x": 1,
+      "y": 1,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A potted aloe spreads thick green leaves by the door."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_table",
+      "x": 11,
+      "y": 5,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A mixing table holds a mortar, pestle and folded muslin."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_chair_a",
+      "x": 10,
+      "y": 5,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tall stool for customers waiting on a remedy."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_chair_b",
+      "x": 12,
+      "y": 5,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A tall stool for customers waiting on a remedy."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_candle",
+      "x": 11,
+      "y": 4,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A plain candle warms a small glass dish."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_book",
+      "x": 12,
+      "y": 6,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "The order book lists simple remedies and careful doses for every season."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_barrel",
+      "x": 2,
+      "y": 8,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A barrel of dried chamomile fills the air with a honeyed scent."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_crate",
+      "x": 13,
+      "y": 8,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A crate of fresh glass vials packed in straw waits to be shelved."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_sack",
+      "x": 2,
+      "y": 9,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A sack of soft dried lavender rustles when you nudge it."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_plant_b",
+      "x": 1,
+      "y": 8,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Another healthy fern softens the corner by the shelves."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_lamp",
+      "x": 14,
+      "y": 9,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "A lamp burns steadily over the worktable."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh_apoth_customer",
+      "x": 9,
+      "y": 8,
+      "art": "npc",
+      "style": "elder",
+      "name": "Old Bren",
+      "cases": [
+        {
+          "effects": [
+            {
+              "say": "Orla's tonics kept me on my feet through forty winters in the mine. Trust her prices; they are fairer than the mountain wind."
+            }
+          ]
+        }
+      ],
+      "motion": {
+        "kind": "seated"
+      }
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": {
+    "chance": 0,
+    "groups": []
+  }
+}

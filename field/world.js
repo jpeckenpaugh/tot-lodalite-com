@@ -9,9 +9,6 @@
   'use strict';
 
   var VIEW_W = 256, VIEW_H = 240, TS = 16;
-  var W = 32, H = 34;
-  var WORLD_W = W * TS, WORLD_H = H * TS;      /* 512 x 544 */
-  var SEA_Y = 21 * TS;                         /* first water row: 336 */
   var TITLE_HORIZON = 128;
 
   /* ------------------------------------------------------------------ */
@@ -104,14 +101,6 @@
     var out = [];
     for (var i = 0; i < list.length; i++) out.push(warmGrade(list[i]));
     return out;
-  }
-
-  /* Scenic dock footprint used only by the approved South Harbor painter. */
-  function isDock(tx, ty) {
-    if (ty === 20 && tx >= 10 && tx <= 14) return true;
-    if (ty >= 21 && ty <= 26 && tx >= 11 && tx <= 13) return true;
-    if (ty >= 27 && ty <= 29 && tx >= 9 && tx <= 15) return true;
-    return false;
   }
 
   function bookOf() {
@@ -311,19 +300,229 @@
     }
   }
 
+  /*  Tile painters: every village terrain art is driven by map tile data.     */
+  function paintDirt(g, v) {
+    var bases = ['#9a7a55', '#94734e', '#a0805a'];
+    P(g, 0, 0, 16, 16, bases[v % 3]);
+    for (var i = 0; i < 9; i++) {
+      var x = Math.floor(hash(i, v, 61) * 15), y = Math.floor(hash(i, v, 62) * 15);
+      P(g, x, y, 1, 1, i % 3 === 0 ? '#b39268' : (i % 3 === 1 ? '#7d6042' : '#c2a377'));
+    }
+    if (v % 2 === 0) { P(g, 3, 4, 2, 1, '#c2a377'); P(g, 10, 11, 2, 2, '#856747'); P(g, 11, 10, 1, 1, '#b99a70'); }
+    if (v % 3 === 1) { P(g, 2, 12, 3, 1, '#7d6042'); P(g, 8, 3, 2, 1, '#b39268'); }
+  }
+
+  function paintPath(g, v) {
+    /* worn trail: packed earth with a soft grassy fringe */
+    P(g, 0, 0, 16, 16, '#b39060');
+    P(g, 1, 0, 14, 16, '#bd9a68');
+    for (var i = 0; i < 7; i++) {
+      var x = 1 + Math.floor(hash(i, v, 63) * 13), y = Math.floor(hash(i, v, 64) * 15);
+      P(g, x, y, 2, 1, i % 2 ? '#d1b27f' : '#96764c');
+    }
+    if (v % 4 === 0) { P(g, 2, 3, 2, 2, '#a8895a'); P(g, 10, 9, 2, 1, '#d8bc8a'); }
+    if (v % 4 === 1) { P(g, 11, 2, 2, 1, '#6da05c'); P(g, 0, 8, 1, 2, '#6da05c'); }
+    if (v % 4 === 2) { P(g, 5, 12, 2, 1, '#8c6c46'); P(g, 13, 6, 1, 2, '#6da05c'); }
+    if (v % 4 === 3) { P(g, 0, 0, 2, 1, '#6da05c'); P(g, 14, 14, 2, 1, '#6da05c'); }
+  }
+
+  function paintShore(g, v) {
+    paintSand(g, v + 1);
+    P(g, 0, 0, 16, 1, '#d9b77e');
+    if (v % 2 === 0) { P(g, 3, 5, 2, 1, '#b99a70'); P(g, 11, 10, 1, 1, '#8d7b6a'); P(g, 4, 13, 2, 1, '#f8e4b4'); }
+    if (v % 3 === 0) { P(g, 12, 3, 2, 1, '#6da05c'); P(g, 7, 8, 1, 2, '#d8b178'); }
+    if (v % 5 === 0) { P(g, 2, 10, 2, 2, '#fff3da'); P(g, 2, 10, 1, 1, '#f0cfa0'); }
+  }
+
+  function paintCobble(g, v) {
+    /* smaller worn cobbles for paths and yards */
+    P(g, 0, 0, 16, 16, '#5a6b7d');
+    for (var r = 0; r < 4; r++) {
+      var y = r * 4, off = (v + r * 3) % 5;
+      for (var x = -off; x < 16;) {
+        var w = 4 + Math.floor(hash(v, r, x + 70, 1) * 2);
+        var c = COBBLE[Math.floor(hash(v, r, x + 71, 2) * COBBLE.length)];
+        drawCobble(g, x, y, w, 4, c);
+        if (x < 0) drawCobble(g, x + 16, y, w, 4, c);
+        if (x + w > 16) drawCobble(g, x - 16, y, w, 4, c);
+        x += w + 1;
+      }
+    }
+    if (v === 2) { P(g, 5, 9, 3, 1, '#6f5540'); P(g, 12, 2, 2, 1, '#6da05c'); }
+  }
+
+  function paintPlank(g, v) {
+    var cols = ['#7a4c2e', '#70452a', '#855532', '#6a4027'];
+    for (var r = 0; r < 4; r++) {
+      var y = r * 4;
+      P(g, 0, y, 16, 4, cols[(r + v) % 4]);
+      P(g, 0, y, 16, 1, '#a2683d');
+      P(g, 0, y + 3, 16, 1, '#3a2118');
+      var jx = Math.floor(hash(v, r, 72) * 12);
+      P(g, jx + 1, y + 1, 1, 2, '#4a2c1a');
+      if ((r + v) % 2 === 0) { P(g, 3, y + 1, 1, 1, '#f6d596'); P(g, 11, y + 2, 1, 1, '#d1995d'); }
+      else { P(g, 8, y + 1, 1, 1, '#e5b277'); }
+    }
+  }
+
+  function paintFloor(g, v) {
+    P(g, 0, 0, 16, 16, '#b98a58');
+    for (var r = 0; r < 4; r++) {
+      var y = r * 4;
+      P(g, 0, y, 16, 3, (r + v) % 2 ? '#c99a66' : '#bd8e5b');
+      P(g, 0, y, 16, 1, '#e3bd8a');
+      P(g, 0, y + 3, 16, 1, '#8f6440');
+      var off = ((r + v) % 2) * 8;
+      P(g, off + 3, y, 1, 4, '#8f6440');
+    }
+    if (v % 3 === 0) { P(g, 2, 2, 1, 2, '#8f6440'); P(g, 11, 10, 2, 1, '#8f6440'); }
+  }
+
+  function paintStone(g, v) {
+    paintCobble(g, v + 2);
+    if (v % 2 === 0) { P(g, 0, 0, 16, 1, '#c2d0d8'); }
+  }
+
+  function paintWall(g, v) {
+    P(g, 0, 0, 16, 16, '#252f44');
+    for (var r = 0; r < 4; r++) {
+      var y = r * 4, off = (r % 2) ? 0 : 4;
+      for (var x = -off; x < 16; x += 8) {
+        P(g, x + 1, y + 1, 7, 3, (r + v + (x >> 3)) % 2 ? '#46546e' : '#3c4961');
+        P(g, x + 1, y + 1, 7, 1, '#63789a');
+        if (x >= 0 && x + 7 <= 16) P(g, x, y + 1, 1, 3, '#1c2538');
+      }
+      P(g, 0, y, 16, 1, '#182033');
+    }
+  }
+
+  function paintBlock(g, v) {
+    P(g, 0, 0, 16, 16, '#1d273b');
+    P(g, 1, 1, 14, 6, v % 2 ? '#3b4963' : '#34415a');
+    P(g, 1, 1, 14, 1, '#647898');
+    P(g, 1, 8, 14, 7, v % 2 ? '#2f3b52' : '#29354b');
+    P(g, 1, 8, 14, 1, '#52657f');
+    if (v % 3 === 0) { P(g, 5, 11, 3, 1, '#3f8f5c'); P(g, 6, 10, 1, 2, '#3f8f5c'); }
+  }
+
+  function paintRug(g, v) {
+    P(g, 0, 0, 16, 16, '#7a2f3c');
+    P(g, 1, 1, 14, 14, '#9c3b46');
+    P(g, 1, 1, 14, 1, '#e0b04a'); P(g, 1, 14, 14, 1, '#e0b04a');
+    P(g, 1, 1, 1, 14, '#e0b04a'); P(g, 14, 1, 1, 14, '#e0b04a');
+    P(g, 3, 4, 10, 1, '#c98b55'); P(g, 3, 11, 10, 1, '#c98b55');
+    var cx = 8, cy = 8;
+    if (v % 2 === 0) { P(g, cx - 2, cy - 2, 4, 4, '#d9b25c'); P(g, cx - 1, cy - 1, 2, 2, '#fff0b0'); }
+    else { linePx(g, 4, 4, 11, 11, '#d9b25c'); linePx(g, 11, 4, 4, 11, '#d9b25c'); }
+  }
+
+  function paintFence(g, v) {
+    paintGrass(g, v);
+    P(g, 0, 6, 16, 2, '#6a4029'); P(g, 0, 6, 16, 1, '#a2683d');
+    P(g, 0, 10, 16, 2, '#5a3522'); P(g, 0, 10, 16, 1, '#8a5a36');
+    P(g, 2, 3, 2, 11, '#3a2118'); P(g, 3, 3, 1, 11, '#8a5a36');
+    P(g, 12, 3, 2, 11, '#3a2118'); P(g, 13, 3, 1, 11, '#a2683d');
+    P(g, 2, 9, 12, 1, '#3a2118');
+  }
+
+  function paintHill(g, v) {
+    paintGrass(g, v + 2);
+    P(g, 1, 4, 7, 1, '#8fdc78'); P(g, 2, 5, 4, 1, '#63c46a');
+    P(g, 8, 10, 6, 1, '#287a49'); P(g, 10, 9, 3, 1, '#78cf6e');
+    if (v % 2 === 0) { P(g, 11, 2, 2, 2, '#fff6e8'); P(g, 10, 3, 1, 1, '#ffe36e'); }
+  }
+
+  function paintFlowersTile(g, v) {
+    paintGrass(g, v);
+    var cols = ['#ff7a9c', '#ffe06a', '#fff8e8', '#b78cff', '#ff8f6e'];
+    for (var i = 0; i < 4; i++) {
+      var x = 1 + Math.floor(hash(i, v, 75) * 12), y = 2 + Math.floor(hash(i, v, 76) * 11);
+      var c = cols[(i + v) % cols.length];
+      P(g, x, y + 1, 1, 2, '#2f7a4b');
+      P(g, x, y, 2, 1, c);
+      P(g, x, y + 1, 1, 1, '#fff3d4');
+    }
+  }
+
+  function paintTreeBase(g, v) {
+    paintGrass(g, v);
+  }
+
+  function paintMountain(g, v) {
+    P(g, 0, 0, 16, 16, '#556074');
+    for (var r = 0; r < 16; r++) {
+      var half = Math.max(1, Math.round((r / 15) * 8));
+      P(g, 8 - half, r, half * 2, 1, r < 5 ? '#8a99ad' : (r < 11 ? '#69778e' : '#48546a'));
+      P(g, 8 - half, r, Math.max(1, Math.round(half * 0.7)), 1, r < 5 ? '#c4d0dc' : '#7d8da3');
+      P(g, 8 + Math.round(half * 0.45), r, Math.max(1, Math.round(half * 0.55)), 1, '#313c52');
+    }
+    if (v % 2 === 0) { P(g, 7, 3, 2, 1, '#eef5fa'); P(g, 6, 4, 1, 1, '#dbe4ec'); }
+    if (v % 3 === 0) { P(g, 3, 13, 3, 2, '#3f8f5c'); P(g, 4, 12, 1, 1, '#6fc47a'); }
+  }
+
+  function paintBridge(g, v) {
+    /* sturdy plank bridge tile spanning water */
+    P(g, 0, 0, 16, 16, '#1b5c91');
+    P(g, 0, 1, 16, 14, '#7a4c2e');
+    for (var r = 0; r < 4; r++) {
+      var y = 1 + r * 4;
+      P(g, 0, y, 16, 3, (r + v) % 2 ? '#93603a' : '#875733');
+      P(g, 0, y, 16, 1, '#c98b55');
+      P(g, 0, y + 3, 16, 1, '#3a2118');
+    }
+    P(g, 0, 0, 16, 2, '#4a2c1a'); P(g, 0, 0, 16, 1, '#a2683d');
+    P(g, 0, 14, 16, 2, '#3a2118');
+    P(g, 2, 0, 2, 16, '#5a3522'); P(g, 12, 0, 2, 16, '#5a3522');
+  }
+
+  function paintBroken(g, v) {
+    P(g, 0, 0, 16, 16, '#1b5c91');
+    P(g, 0, 2, 7, 12, '#875733');
+    P(g, 0, 2, 7, 1, '#c98b55');
+    P(g, 0, 4, 7, 1, '#3a2118');
+    P(g, 11, 4, 5, 10, '#70452a');
+    P(g, 11, 4, 5, 1, '#c98b55');
+    P(g, 11, 8, 5, 1, '#3a2118');
+    linePx(g, 8, 5, 10, 9, '#4a2c1a');
+    linePx(g, 9, 11, 11, 14, '#3a2118');
+    P(g, 4, 9, 3, 1, '#e6fbff'); P(g, 10, 12, 3, 1, '#57b6cf');
+  }
+
+  function paintRiver(g, v) {
+    P(g, 0, 0, 16, 16, '#246f9a');
+    P(g, 0, 4, 16, 2, '#1d5f88'); P(g, 2, 10, 12, 1, '#4aa6c4'); P(g, 8, 14, 6, 1, '#7fd4e4');
+    if (v % 2 === 0) { P(g, 4, 6, 4, 1, '#53b5cf'); P(g, 10, 2, 3, 1, '#8fe3ed'); }
+  }
+
   function buildTiles() {
     TILES = { grass: [], sand: [], road: [], plaza: [], dock: [] };
-    var counts = { grass: 8, sand: 6, road: 8, plaza: 8, dock: 6 };
-    var painters = { grass: paintGrass, sand: paintSand, road: paintRoad, plaza: paintPlaza, dock: paintDock };
+    var counts = {
+      grass: 8, sand: 6, road: 8, plaza: 8, dock: 6,
+      dirt: 5, path: 6, shore: 6, cobble: 6, pier: 6, plank: 5,
+      floor: 5, stone: 6, wall: 5, block: 5, rug: 4, fence: 4,
+      hill: 4, flowers: 6, tree: 4, mountain: 5, bridge: 4, broken: 4,
+      river: 4
+    };
+    var painters = {
+      grass: paintGrass, sand: paintSand, road: paintRoad, plaza: paintPlaza, dock: paintDock,
+      dirt: paintDirt, path: paintPath, shore: paintShore, cobble: paintCobble, pier: paintDock,
+      plank: paintPlank, floor: paintFloor, stone: paintStone, wall: paintWall, block: paintBlock,
+      rug: paintRug, fence: paintFence, hill: paintHill, flowers: paintFlowersTile, tree: paintTreeBase,
+      mountain: paintMountain, bridge: paintBridge, broken: paintBroken, river: paintRiver
+    };
     for (var type in counts) {
+      if (!Object.prototype.hasOwnProperty.call(counts, type)) continue;
+      TILES[type] = [];
       for (var v = 0; v < counts[type]; v++) {
         var c = mkCanvas(16, 16), g = c.getContext('2d');
         painters[type](g, v);
         TILES[type].push(c);
       }
     }
-    TILES_LIT = { grass: [], sand: [], road: [], plaza: [], dock: [] };
-    for (var lt in TILES_LIT) TILES_LIT[lt] = warmGradeList(TILES[lt]);
+    TILES_LIT = {};
+    for (var lt in TILES) {
+      if (Object.prototype.hasOwnProperty.call(TILES, lt)) TILES_LIT[lt] = warmGradeList(TILES[lt]);
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -1798,48 +1997,15 @@
     }
   }
 
-  function drawTowerBeam(g, t, lit) {
-    if (!lit) return;
-    var pulse = 0.5 + 0.5 * Math.sin(t * 2.6);
-    var tw = 0.5 + 0.5 * Math.sin(t * 4.2);
-    /* crystal sits at world (200, 5); beams climb off the top of the screen */
-    P(g, 198, 0, 4, 5, '#fff8d0'); P(g, 194, 0, 3, 12, '#ffe884'); P(g, 203, 0, 3, 12, '#ffe884');
-    P(g, 190, 0, 2, 18, '#ffd05a'); P(g, 208, 0, 2, 18, '#ffd05a');
-    P(g, 186, 0, 1, 24, '#ffb13b'); P(g, 213, 0, 1, 24, '#ffb13b');
-    if (pulse > 0.45) { P(g, 197, 1, 6, 2, '#ffffff'); P(g, 199, 0, 2, 3, '#ffffff'); }
-    /* pulsing halo ring + star rays around the relit tower top */
-    var halo = ['#ffd05a', '#ffe884', '#fff3b5'];
-    for (var h = 0; h < 18; h++) {
-      if ((h + Math.floor(t * 5)) % 3 === 0) continue;
-      var ang = h * Math.PI / 9 + t * 0.35;
-      var hx = Math.round(200 + Math.cos(ang) * (11 + (h % 3)));
-      var hy = Math.round(5 + Math.sin(ang) * (7 + (h % 2)));
-      if (hx >= 0 && hx < WORLD_W && hy >= 0 && hy < 22) P(g, hx, hy, 1, 1, halo[h % halo.length]);
-    }
-    P(g, 187, 5, 7, 1, '#ffd05a'); P(g, 207, 5, 7, 1, '#ffd05a');
-    P(g, 200, 14, 1, 9, '#ffe884');
-    if (tw > 0.45) { P(g, 191, 5, 5, 1, '#fff8d0'); P(g, 205, 5, 5, 1, '#fff8d0'); P(g, 200, 0, 1, 5, '#fff8d0'); }
-    if (tw > 0.7) { P(g, 194, 0, 13, 2, '#fff8d0'); P(g, 199, 1, 3, 6, '#ffffff'); }
-    /* drifting motes of light */
-    for (var i = 0; i < 6; i++) {
-      var ph = ((t * 0.55 + i * 0.17) % 1);
-      var mx = 200 + Math.round(Math.sin(i * 2.1 + t * 0.8) * (6 + i * 3));
-      var my = Math.round(98 - ph * 92);
-      P(g, mx, my, 1, 1, i % 2 === 0 ? '#fff3b5' : '#ffd05a');
-      if (i % 3 === 0) P(g, mx, my, 2, 1, '#ffe884');
-    }
-    /* halo dust around crystal */
-    P(g, 188, 3, 2, 1, '#ffd05a'); P(g, 211, 5, 2, 1, '#ffe884'); P(g, 193, 13, 1, 1, '#fff3b5'); P(g, 207, 15, 1, 1, '#ffd05a');
-  }
-
-  function drawBoat(g, t, lit) {
-    var wl = 398;                                  /* world waterline y */
+  function drawBoat(g, t, lit, cx, wl) {
+    /* anchored at waterline (cx, wl); sprite extends upward */
+    cx = Math.round(cx); wl = Math.round(wl);
     var bob = Math.round(Math.sin(t * 1.7) * 1.0);
     /* reflection */
     for (var i = 0; i < 6; i++) {
       var yy = wl + 2 + i * 3;
       var ph = Math.floor((t * 2 + i * 0.7) * 2) % 4;
-      var x0 = 248 + i * 2 + ph, w = 42 - i * 5;
+      var x0 = cx - 22 + i * 2 + ph, w = 42 - i * 5;
       if (lit) {
         P(g, x0, yy, w, 1, i % 2 === 0 ? '#1f6f80' : '#248892');
         P(g, x0 + 4, yy + 1, Math.max(4, w - 10), 1, i % 2 === 0 ? '#185a6e' : '#1b6b7c');
@@ -1849,70 +2015,50 @@
       }
     }
     /* red hull reflection flecks */
-    P(g, 254 + (Math.floor(t * 3) % 5), wl + 4, 5, 1, lit ? '#a6333a' : '#7c2334'); P(g, 276 + (Math.floor(t * 2.3) % 7), wl + 8, 7, 1, lit ? '#8f2b34' : '#6c1e30');
-    g.drawImage(lit ? BOAT_LIT : BOAT, 234, 340 + bob);
+    P(g, cx - 16 + (Math.floor(t * 3) % 5), wl + 4, 5, 1, lit ? '#a6333a' : '#7c2334'); P(g, cx + 6 + (Math.floor(t * 2.3) % 7), wl + 8, 7, 1, lit ? '#8f2b34' : '#6c1e30');
+    g.drawImage(lit ? BOAT_LIT : BOAT, cx - 36, wl - 58 + bob);
     /* pennant on the mast */
-    var tipX = 272, tipY = 344 + bob;
+    var tipX = cx + 2, tipY = wl - 54 + bob;
     var flutter = Math.round(Math.sin(t * 6.5) * 1.2);
     P(g, tipX, tipY, 7, 3, '#d8343e');
     P(g, tipX, tipY, 5, 1, '#ff6a55'); P(g, tipX + 7, tipY + flutter, 3, 2, '#ffd05a'); P(g, tipX + 10, tipY + flutter, 2, 1, '#ffe884');
     P(g, tipX + 1, tipY + 3, 4, 1, '#9c2038');
     /* waterline foam + ripple rings around hull */
-    var fw = 46 + Math.round(Math.sin(t * 2.2) * 2);
-    for (var fx = 244; fx < 298; fx += 4) {
-      var ff = Math.floor((fx + t * 9) / 4) % 3;
+    for (var fx = cx - 26; fx < cx + 28; fx += 4) {
+      var ff = Math.floor((fx + 300 + t * 9) / 4) % 3;
       if (ff !== 1) P(g, fx, wl + bob + (ff === 0 ? 0 : 1), 3, 1, COL.foam);
       if (ff === 0) P(g, fx + 1, wl + 2 + bob, 2, 1, COL.shallow);
     }
-    P(g, 246 - 2, wl + 2 + bob, 5, 1, COL.white); P(g, 292, wl + 2 + bob, 6, 1, COL.white);
-    P(g, 302, wl + 5, 5, 1, COL.foam); P(g, 238, wl + 7, 4, 1, COL.foam);
+    P(g, cx - 26, wl + 2 + bob, 5, 1, COL.white); P(g, cx + 22, wl + 2 + bob, 6, 1, COL.white);
+    P(g, cx + 32, wl + 5, 5, 1, COL.foam); P(g, cx - 32, wl + 7, 4, 1, COL.foam);
     if (lit) {
-      P(g, 250 + Math.floor((t * 5) % 6), wl + 1 + bob, 3, 1, '#fff3b5');
-      P(g, 280 + Math.floor((t * 4) % 8), wl + 1 + bob, 2, 1, '#ffe884');
-      P(g, 266, wl + 5, 2, 1, '#ffd05a');
-      P(g, 256 + Math.floor((t * 3) % 9), wl + 8, 4, 1, '#ffd05a');
-      P(g, 286, wl + 11, 3, 1, '#ffe884');
+      P(g, cx - 20 + Math.floor((t * 5) % 6), wl + 1 + bob, 3, 1, '#fff3b5');
+      P(g, cx + 10 + Math.floor((t * 4) % 8), wl + 1 + bob, 2, 1, '#ffe884');
+      P(g, cx - 4, wl + 5, 2, 1, '#ffd05a');
+      P(g, cx - 14 + Math.floor((t * 3) % 9), wl + 8, 4, 1, '#ffd05a');
+      P(g, cx + 16, wl + 11, 3, 1, '#ffe884');
     }
   }
 
-  function drawSkiff(g, t, lit) {
-    var wl = 412;
+  function drawSkiff(g, t, lit, cx, wl) {
+    cx = Math.round(cx); wl = Math.round(wl);
     var bob = Math.round(Math.sin(t * 2.1 + 1.2) * 0.9);
     for (var i = 0; i < 4; i++) {
       var yy = wl + 2 + i * 2;
-      if (lit) P(g, 91 + i * 2 + (Math.floor(t * 2 + i) % 3), yy, 30 - i * 5, 1, i % 2 === 0 ? '#1f6f80' : '#248892');
-      else P(g, 91 + i * 2 + (Math.floor(t * 2 + i) % 3), yy, 30 - i * 5, 1, i % 2 === 0 ? '#164a66' : '#1b5b7b');
+      if (lit) P(g, cx - 17 + i * 2 + (Math.floor(t * 2 + i) % 3), yy, 30 - i * 5, 1, i % 2 === 0 ? '#1f6f80' : '#248892');
+      else P(g, cx - 17 + i * 2 + (Math.floor(t * 2 + i) % 3), yy, 30 - i * 5, 1, i % 2 === 0 ? '#164a66' : '#1b5b7b');
     }
-    g.drawImage(lit ? SKIFF_LIT : SKIFF, 84, 384 + bob);
-    for (var fx = 88; fx <= 126; fx += 4) {
-      var ff = Math.floor((fx + t * 7) / 4) % 3;
+    g.drawImage(lit ? SKIFF_LIT : SKIFF, cx - 24, wl - 28 + bob);
+    for (var fx = cx - 20; fx <= cx + 18; fx += 4) {
+      var ff = Math.floor((fx + 200 + t * 7) / 4) % 3;
       if (ff !== 1) P(g, fx, wl + bob, 3, 1, COL.foam);
       if (ff === 0) P(g, fx + 1, wl + 2 + bob, 2, 1, COL.shallow);
     }
-    P(g, 86, wl + 2 + bob, 4, 1, COL.white); P(g, 124, wl + 3, 4, 1, COL.foam);
+    P(g, cx - 22, wl + 2 + bob, 4, 1, COL.white); P(g, cx + 16, wl + 3, 4, 1, COL.foam);
     if (lit) {
-      P(g, 98 + Math.floor((t * 4) % 6), wl + 1 + bob, 2, 1, '#ffe884');
-      P(g, 108 + Math.floor((t * 3) % 8), wl + 4, 3, 1, '#ffd05a');
+      P(g, cx - 10 + Math.floor((t * 4) % 6), wl + 1 + bob, 2, 1, '#ffe884');
+      P(g, cx + Math.floor((t * 3) % 8), wl + 4, 3, 1, '#ffd05a');
     }
-  }
-
-  function drawCrateBarrel(g, t, lit) {
-    var rc = lit ? '#ffe2a0' : '#e9d3a0', rl = lit ? '#fff6d2' : '#fff0c4', rd = lit ? '#966635' : '#7f5a37';
-    var rk = lit ? '#4c2b1a' : '#3a2118';
-    /* dock-head barrel (on the sand beside the pier) */
-    g.drawImage(lit ? BARREL_LIT : BARREL, 244, 320);
-    /* T-head crate stack, animated water glint handled elsewhere */
-    g.drawImage(lit ? CRATE_LIT : CRATE, 146, 452);
-    P(g, 148, 452, 10, 1, lit ? '#ffe29a' : '#f3c986');
-    g.drawImage(lit ? CRATE_LIT : CRATE, 148, 440);   /* small crate perched on top */
-    g.drawImage(lit ? BARREL_LIT : BARREL, 243, 458);
-    /* rope coil on the top crate */
-    P(g, 149, 442, 5, 2, rc); P(g, 150, 441, 3, 1, rl); P(g, 153, 444, 1, 1, rd);
-    /* flat rope coil at the dock head */
-    P(g, 163, 326, 10, 5, rk); P(g, 164, 325, 8, 1, rk); P(g, 164, 331, 8, 1, rk);
-    P(g, 164, 326, 8, 5, lit ? '#d1a35c' : '#b08d5c'); P(g, 165, 325, 6, 1, rc); P(g, 166, 328, 4, 2, rk); P(g, 166, 327, 4, 1, rc);
-    P(g, 170, 330, 2, 1, rd);
-    if (lit) { P(g, 247, 322, 2, 1, '#ffe884'); P(g, 152, 442, 2, 1, '#ffe884'); P(g, 246, 458, 3, 1, '#ffd05a'); }
   }
 
   function drawPiling(g, x, yWater, h, t, lit) {
@@ -2142,166 +2288,23 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /*  world props (built once, sorted by baseline for painter's order)   */
+  /*  Tile-driven water, dock edges, surf, plazas and light              */
   /* ------------------------------------------------------------------ */
-  var PROPS = null;
-
-  function buildPropsList() {
-    var props = [];
-    function add(baseY, draw) { props.push({ y: baseY, draw: draw }); }
-
-    /* well and lamp posts (buildings, gate and sign events are placed from map data) */
-    add(272, function (g, t, lit) { drawWell(g, 104, 272, t, lit); });
-    add(296, function (g, t, lit) { drawLamp(g, 88, 296, t, lit); });
-    add(296, function (g, t, lit) { drawLamp(g, 312, 296, t, lit); });
-
-    /* dock-head props, T-head crates & barrel */
-    add(334, function (g, t, lit) { drawCrateBarrel(g, t, lit); });
-
-    /* bollards */
-    var bollards = [
-      [166, 335], [234, 335],          /* dock head            */
-      [179, 360], [179, 418],          /* left edge of walk     */
-      [220, 364], [220, 396], [220, 428], /* right edge, boat side */
-      [150, 442], [250, 442], [150, 474], [250, 474] /* T-head corners */
-    ];
-    for (var b = 0; b < bollards.length; b++) {
-      (function (bx, by) {
-        add(by, function (g, t, lit) { drawBollard(g, bx, by, t, lit); });
-      })(bollards[b][0], bollards[b][1]);
-    }
-
-    /* pilings */
-    var pilings = [
-      [171, 350, 20], [229, 350, 20],
-      [171, 390, 22], [229, 390, 21],
-      [171, 426, 20], [229, 426, 20],
-      [143, 484, 16], [179, 484, 13], [221, 484, 13], [257, 484, 16]
-    ];
-    for (var p = 0; p < pilings.length; p++) {
-      (function (px, py, ph) {
-        add(py, function (g, t, lit) { drawPiling(g, px, py, ph, t, lit); });
-      })(pilings[p][0], pilings[p][1], pilings[p][2]);
-    }
-
-    /* moored boats */
-    add(400, function (g, t, lit) { drawBoat(g, t, lit); });
-    add(414, function (g, t, lit) { drawSkiff(g, t, lit); });
-
-    /* rocks in the shallows */
-    add(458, function (g, t, lit) { drawRock(g, 104, 458, 28, 18, 71, t, lit); });
-    add(440, function (g, t, lit) { drawRock(g, 292, 440, 24, 15, 72, t, lit); });
-    add(486, function (g, t, lit) { drawRock(g, 354, 486, 34, 20, 73, t, lit); });
-
-    /* buoys */
-    add(376, function (g, t, lit) { drawBuoy(g, 116, 372, t, 0.4, '#e04a3e', lit); });
-    add(428, function (g, t, lit) { drawBuoy(g, 316, 426, t, 1.7, '#f1dfb2', lit); });
-    add(470, function (g, t, lit) { drawBuoy(g, 64, 466, t, 2.6, '#e04a3e', lit); });
-
-    /* gulls perched on dock furniture */
-    add(336, function (g, t) { drawGull(g, 234, 326, true, t); });
-    add(443, function (g, t) { drawGull(g, 150, 433, false, t); });
-
-    /* ---- flowers ---- */
-    var flowerSpots = [
-      /* in front of the cottages */
-      [90, 226, 0], [104, 227, 1], [142, 226, 2], [153, 227, 0],
-      [244, 227, 1], [257, 226, 0], [296, 227, 2], [310, 226, 3],
-      /* grass strips along the lane */
-      [168, 188, 1], [168, 205, 0], [168, 222, 4], [232, 188, 0], [232, 205, 1], [232, 222, 2],
-      /* square borders */
-      [84, 242, 0], [84, 262, 5], [84, 286, 1], [306, 242, 2], [306, 262, 3], [306, 286, 0],
-      [92, 274, 1], [116, 276, 3], [252, 276, 2], [276, 274, 1],
-      [88, 308, 2], [100, 312, 4], [110, 306, 0], [290, 308, 1], [300, 313, 3], [318, 306, 0],
-      /* shore */
-      [74, 326, 0], [80, 327, 4], [92, 326, 1], [126, 328, 2], [272, 328, 0], [328, 326, 2], [322, 328, 1],
-      /* left & right meadow fringe */
-      [150, 126, 1], [154, 138, 0], [246, 128, 2], [250, 140, 3],
-      [52, 238, 1], [48, 262, 0], [58, 296, 2], [48, 316, 4], [340, 238, 0], [344, 262, 3], [336, 296, 1], [348, 316, 2],
-      [40, 196, 2], [52, 214, 0], [344, 200, 1], [354, 218, 4]
-    ];
-    for (var fi = 0; fi < flowerSpots.length; fi++) {
-      (function (fx, fy, fv) {
-        add(fy, function (g, t, lit) {
-          var list = lit ? SPR_LIT.flowers : SPR.flowers;
-          var spr = list[fv % list.length];
-          g.drawImage(spr, fx - 7, fy - 10);
-          if (lit && (fx + fv) % 3 === 0) P(g, fx - 2, fy - 8, 1, 1, '#fff7c4');
-        });
-      })(flowerSpots[fi][0], flowerSpots[fi][1], flowerSpots[fi][2]);
-    }
-
-    /* ---- bushes ---- */
-    var bushes = [
-      [72, 229, 1], [328, 229, 3], [164, 232, 2], [236, 232, 0],
-      [79, 298, 0], [322, 300, 1], [62, 326, 2], [338, 324, 0],
-      [154, 160, 0], [246, 160, 2], [142, 148, 1], [258, 148, 3],
-      [20, 166, 0], [492, 168, 1], [12, 248, 2], [500, 250, 1], [30, 330, 0], [486, 330, 2],
-      [300, 178, 0], [356, 182, 1], [180, 132, 0], [222, 132, 2]
-    ];
-    for (var bi = 0; bi < bushes.length; bi++) {
-      (function (bx, by, bv) {
-        add(by, function (g, t, lit) {
-          var list = lit ? SPR_LIT.bush : SPR.bush;
-          g.drawImage(list[bv % list.length], bx - 13, by - 15);
-        });
-      })(bushes[bi][0], bushes[bi][1], bushes[bi][2]);
-    }
-
-    /* ---- trees ---- */
-    var trees = [
-      /* high northern canopy behind the tower */
-      [14, 74, 'pineT', 0], [42, 68, 'pineT', 1], [70, 74, 'pineT', 2], [98, 70, 'pineT', 0], [126, 74, 'pineS', 0],
-      [286, 72, 'pineT', 2], [314, 68, 'pineT', 0], [342, 74, 'pineT', 1], [370, 70, 'pineT', 2], [400, 74, 'pineT', 0],
-      [430, 70, 'pineT', 1], [460, 74, 'pineT', 2], [488, 72, 'pineT', 0],
-      /* north-west forest */
-      [20, 106, 'pineT', 1], [48, 98, 'pineT', 0], [76, 92, 'pineT', 2], [102, 102, 'pineT', 1], [126, 96, 'pineS', 1],
-      [38, 130, 'broad', 0], [68, 132, 'pineS', 0], [96, 136, 'broad', 1], [124, 150, 'pineS', 1],
-      [52, 158, 'pineT', 0], [24, 162, 'pineT', 1],
-      /* north-east forest */
-      [280, 94, 'pineT', 1], [308, 88, 'pineT', 2], [336, 100, 'pineT', 0], [364, 92, 'pineT', 1], [392, 98, 'pineT', 2],
-      [420, 90, 'pineT', 0], [452, 100, 'pineT', 1], [484, 96, 'pineT', 2],
-      [300, 132, 'broad', 1], [330, 144, 'pineS', 0], [362, 134, 'broad', 0], [396, 146, 'pineS', 1],
-      [430, 134, 'pineT', 0], [466, 148, 'pineS', 0], [500, 138, 'pineT', 1],
-      /* trees rising behind the cottage roofs */
-      [74, 162, 'broad', 0], [104, 156, 'pineT', 2], [132, 160, 'pineS', 1], [154, 164, 'pineS', 0],
-      [252, 158, 'pineS', 1], [284, 156, 'pineT', 0], [314, 160, 'broad', 1], [332, 166, 'broad', 0],
-      /* flanking the north road */
-      [116, 188, 'pineT', 1], [130, 206, 'pineS', 0], [58, 196, 'pineT', 2], [36, 198, 'broad', 1],
-      [358, 188, 'pineT', 2], [372, 206, 'pineS', 1], [404, 196, 'pineT', 0], [434, 200, 'broad', 0],
-      /* left forest depth */
-      [10, 152, 'pineT', 0], [28, 142, 'broad', 1], [46, 150, 'pineT', 2], [8, 200, 'pineT', 1], [30, 214, 'broad', 0],
-      [50, 224, 'pineS', 0], [14, 178, 'pineS', 1], [60, 252, 'pineS', 1], [44, 240, 'broad', 1], [22, 246, 'pineT', 2],
-      /* right forest depth */
-      [348, 232, 'broad', 0], [372, 238, 'pineT', 1], [398, 230, 'broad', 1], [430, 238, 'pineT', 2], [470, 228, 'broad', 0],
-      [502, 238, 'pineT', 1], [356, 270, 'pineT', 2], [384, 280, 'broad', 1], [414, 272, 'pineS', 0], [448, 282, 'pineT', 0],
-      [482, 274, 'broad', 1], [498, 296, 'pineS', 1], [348, 302, 'pineS', 0], [376, 312, 'pineT', 1], [410, 304, 'broad', 0],
-      [444, 314, 'pineT', 2], [478, 306, 'pineS', 0], [504, 316, 'broad', 1], [354, 324, 'broad', 1], [394, 326, 'pineS', 1],
-      [432, 326, 'pineS', 0], [468, 324, 'broad', 0], [500, 326, 'pineT', 2],
-      /* near framing trees at the square edges */
-      [72, 246, 'broad', 0], [68, 278, 'pineT', 2], [74, 308, 'broad', 1], [60, 324, 'pineS', 0],
-      [326, 246, 'broad', 1], [330, 278, 'pineT', 1], [324, 308, 'broad', 0], [338, 324, 'pineS', 1]
-    ];
-    for (var ti = 0; ti < trees.length; ti++) {
-      (function (tx, ty, kind, tv) {
-        var spr = SPR[kind][tv % SPR[kind].length];
-        var sprLit = SPR_LIT[kind][tv % SPR_LIT[kind].length];
-        add(ty, function (g, t, lit) { g.drawImage(lit ? sprLit : spr, tx - (spr.width >> 1), ty - spr.height); });
-      })(trees[ti][0], trees[ti][1], trees[ti][2], trees[ti][3]);
-    }
-
-    /* Maren stands on the square (drawn as an actor, not a prop) */
-
-    props.sort(function (a, b) { return a.y - b.y; });
-    PROPS = props;
+  function artIsWater(art) { return art === 'water' || art === 'sea' || art === 'river'; }
+  function artIsDock(art) { return art === 'dock' || art === 'pier'; }
+  function artIsStructureOverWater(art) {
+    return artIsDock(art) || art === 'bridge' || art === 'broken' || art === 'plank';
   }
 
-  /* ------------------------------------------------------------------ */
-  /*  flat dock & surf details                                           */
-  /* ------------------------------------------------------------------ */
-  function drawDockEdges(g, tx, ty, lit) {
+  function drawWaterTile(g, frame, tx, ty) {
+    var sx = ((tx * TS) % 64 + 64) % 64;
+    var sy = ((ty * TS) % 64 + 64) % 64;
+    g.drawImage(frame, sx, sy, TS, TS, tx * TS, ty * TS, TS, TS);
+  }
+
+  function drawDockEdges(g, tx, ty, lit, dockAt) {
     var x = tx * TS, y = ty * TS;
-    var L = !isDock(tx - 1, ty), R = !isDock(tx + 1, ty), T = !isDock(tx, ty - 1), B = !isDock(tx, ty + 1);
+    var L = !dockAt(tx - 1, ty), R = !dockAt(tx + 1, ty), T = !dockAt(tx, ty - 1), B = !dockAt(tx, ty + 1);
     var eD = lit ? '#4c2b1a' : '#3a2118', eL = lit ? '#ffc974' : '#e9ba7f';
     var eR = lit ? '#a86534' : '#8f5a35', eK = lit ? '#3b2013' : '#2a1710';
     if (L) { P(g, x, y, 2, 16, eD); P(g, x + 2, y, 1, 16, eL); }
@@ -2314,26 +2317,69 @@
     if (R && B) P(g, x + 13, y + 13, 3, 3, eK);
   }
 
-  function drawDockRopes(g, lit) {
-    /* ropes between bollards along the pier + mooring line to the boat */
-    drawRope(g, 166, 326, 179, 351, 3, lit);
-    drawRope(g, 179, 351, 179, 409, 2, lit);
-    drawRope(g, 179, 409, 220, 428, 0, lit);
-    drawRope(g, 220, 355, 220, 387, 3, lit);
-    drawRope(g, 220, 387, 220, 419, 3, lit);
-    drawRope(g, 150, 433, 150, 465, 2, lit);
-    drawRope(g, 250, 433, 250, 465, 2, lit);
-    drawRope(g, 150, 475, 250, 475, 4, lit);
-    /* bow line from the pier to the fishing boat, and a slack stern line */
-    drawRope(g, 220, 396, 249, 383, 5, lit);
-    drawRope(g, 220, 430, 298, 397, 9, lit);
-    drawRope(g, 234, 326, 166, 326, 2, lit);
+  function drawDockRopesGeneral(g, camX, camY, t, lit, artAt, mapW, mapH) {
+    var tx0 = Math.max(0, Math.floor(camX / TS) - 1), tx1 = Math.min(mapW - 1, Math.floor((camX + VIEW_W) / TS) + 1);
+    var ty0 = Math.max(0, Math.floor(camY / TS) - 1), ty1 = Math.min(mapH - 1, Math.floor((camY + VIEW_H) / TS) + 1);
+    for (var ty = ty0; ty <= ty1; ty++) {
+      for (var tx = tx0; tx <= tx1; tx++) {
+        if (!artIsDock(artAt(tx, ty))) continue;
+        var x = tx * TS, y = ty * TS;
+        var lw = artIsWater(artAt(tx - 1, ty));
+        var rw = artIsWater(artAt(tx + 1, ty));
+        var tw = artIsWater(artAt(tx, ty - 1));
+        var bw = artIsWater(artAt(tx, ty + 1));
+        if (lw && artIsDock(artAt(tx, ty + 1)) && artIsWater(artAt(tx - 1, ty + 1))) {
+          drawRope(g, x + 3, y + 9, x + 3, y + 25, 1, lit);
+        }
+        if (lw && artIsDock(artAt(tx, ty - 1)) && artIsWater(artAt(tx - 1, ty - 1))) {
+          drawRope(g, x + 3, y - 7, x + 3, y + 9, 1, lit);
+        }
+        if (rw && artIsDock(artAt(tx, ty + 1)) && artIsWater(artAt(tx + 1, ty + 1))) {
+          drawRope(g, x + 13, y + 9, x + 13, y + 25, 1, lit);
+        }
+        if (rw && artIsDock(artAt(tx, ty - 1)) && artIsWater(artAt(tx + 1, ty - 1))) {
+          drawRope(g, x + 13, y - 7, x + 13, y + 9, 1, lit);
+        }
+        if (tw && artIsDock(artAt(tx + 1, ty)) && artIsWater(artAt(tx + 1, ty - 1))) {
+          drawRope(g, x + 9, y + 3, x + 25, y + 3, 1, lit);
+        }
+        if (bw && artIsDock(artAt(tx + 1, ty)) && artIsWater(artAt(tx + 1, ty + 1))) {
+          drawRope(g, x + 9, y + 13, x + 25, y + 13, 1, lit);
+        }
+      }
+    }
   }
 
-  function drawPlazaDecal(g, camX, camY) {
-    /* compass / tide medallion set into the square below Maren */
-    var cx = 200, cy = 240;
-    if (camX > cx + 34 || camX + 256 < cx - 34 || camY > cy + 34 || camY + 240 < cy - 34) return;
+  function drawPlazaDecal(camX, camY, g, artAt, mapW, mapH) {
+    /* Find the largest town-square patch and inlay a compass/tide medallion. */
+    var seen = {}, best = null;
+    for (var ty = 0; ty < mapH; ty++) {
+      for (var tx = 0; tx < mapW; tx++) {
+        var key = tx + ',' + ty;
+        if (seen[key] || artAt(tx, ty) !== 'plaza') continue;
+        var stack = [[tx, ty]], count = 0, minX = tx, maxX = tx, minY = ty, maxY = ty;
+        seen[key] = true;
+        while (stack.length) {
+          var cur = stack.pop(), cx0 = cur[0], cy0 = cur[1];
+          count++;
+          if (cx0 < minX) minX = cx0; if (cx0 > maxX) maxX = cx0;
+          if (cy0 < minY) minY = cy0; if (cy0 > maxY) maxY = cy0;
+          var nb = [[cx0 + 1, cy0], [cx0 - 1, cy0], [cx0, cy0 + 1], [cx0, cy0 - 1]];
+          for (var n = 0; n < 4; n++) {
+            var nx = nb[n][0], ny = nb[n][1], nk = nx + ',' + ny;
+            if (nx < 0 || ny < 0 || nx >= mapW || ny >= mapH || seen[nk]) continue;
+            if (artAt(nx, ny) !== 'plaza') continue;
+            seen[nk] = true;
+            stack.push([nx, ny]);
+          }
+        }
+        if (!best || count > best.count) best = { count: count, minX: minX, maxX: maxX, minY: minY, maxY: maxY };
+      }
+    }
+    if (!best || best.count < 10) return;
+    var cx = Math.round(((best.minX + best.maxX + 1) / 2) * TS);
+    var cy = Math.round(((best.minY + best.maxY + 1) / 2) * TS);
+    if (camX > cx + 34 || camX + VIEW_W < cx - 34 || camY > cy + 34 || camY + VIEW_H < cy - 34) return;
     /* ring */
     for (var a = 0; a < 48; a++) {
       var ang = (a / 48) * Math.PI * 2;
@@ -2356,157 +2402,186 @@
     P(g, cx - 1, cy + 1, 2, 1, '#c08a32');
   }
 
-  function drawSurf(g, camX, camY, t, lit) {
-    if (camY > 372 || camY + 240 < 322) return;
-    var x0 = Math.floor(camX / 2) * 2, x1 = camX + 256;
+  function drawWaterEdges(g, camX, camY, t, lit, artAt, mapW, mapH) {
+    var x0 = Math.max(0, Math.floor(camX / TS) - 1), x1 = Math.min(mapW - 1, Math.floor((camX + VIEW_W) / TS) + 1);
+    var y0 = Math.max(0, Math.floor(camY / TS) - 1), y1 = Math.min(mapH - 1, Math.floor((camY + VIEW_H) / TS) + 1);
     var shallowA = lit ? '#9bf0e4' : '#57b6cf';
     var shallowB = lit ? '#66d6dc' : '#3a9fc2';
     var shallowD = lit ? '#3aaac4' : '#2c85b5';
     var foamA = lit ? '#fff6cf' : '#e6fbff';
-    for (var x = x0; x < x1; x += 2) {
-      if (x < 0 || x >= WORLD_W) continue;
-      var m = ((x % 16) + 16) % 16;
-      /* skip under the dock head */
-      if (x >= 158 && x <= 240) continue;
-      var wave = Math.sin(x * 0.115 + t * 2.3) * 1.5 + Math.sin(x * 0.33 - t * 1.6) * 0.9;
-      var foamY = 336 + Math.round(wave);
-      /* wet sand lip just above the water */
-      if (lit) P(g, x, 334, 2, 1, (m < 6) ? '#e8b877' : '#f2c98a');
-      else P(g, x, 334, 2, 1, (m < 6) ? '#c59a63' : '#d2ab74');
-      if (m < 10) P(g, x, 335, 2, 1, lit ? '#d19c5e' : '#b98d5a');
-      /* first shallow ripple */
-      P(g, x, 336 + (m % 3 === 0 ? 0 : 1), 2, 1, shallowB);
-      if (m % 4 === 0) P(g, x, 338 + ((x / 2) % 2), 2, 1, shallowA);
-      /* main foam line */
-      P(g, x, foamY, 2, 1, foamA);
-      if (wave > 0.5) { P(g, x, foamY - 1, 2, 1, COL.white); P(g, x, foamY + 1, 2, 1, shallowA); }
-      else if (wave > -0.4) P(g, x, foamY + 1, 2, 1, shallowD);
-      else if (m < 8) P(g, x, foamY, 2, 1, '#b8e8f2');
-      /* trailing lace */
-      var laceY = 342 + Math.round(Math.sin(x * 0.2 + t * 1.8 + 1.2) * 1.6);
-      if (((x / 2) + Math.floor(t * 3)) % 5 !== 0) P(g, x, laceY, 2, 1, (m % 6 === 0) ? foamA : shallowA);
-      if (((x / 2) + Math.floor(t * 2)) % 7 === 0) P(g, x, laceY + 3, 2, 1, shallowB);
-    }
-    /* foam curls at the dock-head corners */
-    var curl = Math.round(Math.sin(t * 2.4) * 1.2);
-    P(g, 158, 337 + curl, 4, 1, COL.foam); P(g, 156, 339, 3, 1, COL.shallow);
-    P(g, 238, 337 - curl, 4, 1, COL.foam); P(g, 240, 340 + curl, 3, 1, COL.shallow);
-  }
-
-  function drawLitWater(g, camX, camY, t, lit) {
-    if (camY + 240 <= SEA_Y) return;
-    var x0 = Math.floor(camX / 4) * 4, x1 = camX + 256;
-    if (lit) {
-      /* restored harbor: dense warm radiant flecks twinkling across the sea */
-      for (var lx = x0; lx < x1; lx += 4) {
-        if (lx < 0 || lx >= WORLD_W) continue;
-        for (var row = 0; row < 11; row++) {
-          var ph = hash(lx, row, 92);
-          var yy = SEA_Y + 3 + row * 18 + Math.floor(hash(lx, row, 91) * 12);
-          if (yy < camY - 2 || yy > camY + VIEW_H + 2 || yy > WORLD_H - 2) continue;
-          if (isDock(Math.floor(lx / 16), Math.floor(yy / 16))) continue;
-          var speed = 0.9 + ph * 1.3;
-          var cyc = Math.floor((t * speed + ph * 9) * 3.5);
-          var sh = ((cyc % 12) + 12) % 12;
-          if (sh === 0 || sh === 1) {
-            var bob = Math.round(Math.sin(t * 2 + ph * 12) * 1);
-            var len = 2 + Math.floor(ph * 4);
-            var fx = lx + ((cyc & 1) ? 1 : 0);
-            P(g, fx, yy + bob, len + 1, 1, sh === 0 ? '#ffe884' : '#ffd05a');
-            if (sh === 0) {
-              P(g, fx + 1, yy + bob, Math.max(1, len - 2), 1, '#fff8d0');
-              if (ph > 0.55) {
-                P(g, fx + (len >> 1), yy + bob - 1, 1, 3, '#ffffff');
-                P(g, fx + (len >> 1) - 1, yy + bob, 3, 1, '#ffffff');
-              }
+    for (var ty = y0; ty <= y1; ty++) {
+      for (var tx = x0; tx <= x1; tx++) {
+        if (!artIsWater(artAt(tx, ty))) continue;
+        var wx = tx * TS, wy = ty * TS;
+        var top = artAt(tx, ty - 1), left = artAt(tx - 1, ty), right = artAt(tx + 1, ty), bottom = artAt(tx, ty + 1);
+        var topShore = ty > 0 && top !== 'void' && !artIsWater(top) && !artIsStructureOverWater(top);
+        if (topShore) {
+          var softTop = top === 'sand' || top === 'shore' || top === 'grass' || top === 'hill' || top === 'flowers' || top === 'tree';
+          for (var dx = 0; dx < 16; dx += 2) {
+            var gx = wx + dx;
+            var m = ((gx % 16) + 16) % 16;
+            if (softTop) {
+              if (lit) P(g, gx, wy - 2, 2, 1, (m < 6) ? '#e8b877' : '#f2c98a');
+              else P(g, gx, wy - 2, 2, 1, (m < 6) ? '#c59a63' : '#d2ab74');
+              if (m < 10) P(g, gx, wy - 1, 2, 1, lit ? '#d19c5e' : '#b98d5a');
             }
-          } else if (sh === 2 && ph > 0.35) {
-            P(g, lx + 1, yy, 2, 1, '#f4b748');
-          } else if (sh === 7 && ph < 0.3) {
-            P(g, lx, yy + 1, 1, 1, '#fff3b5');
+            P(g, gx, wy + (m % 3 === 0 ? 0 : 1), 2, 1, shallowB);
+            if (m % 4 === 0) P(g, gx, wy + 2 + (((gx / 2) | 0) % 2), 2, 1, shallowA);
+            var wave = Math.sin(gx * 0.115 + t * 2.3) * 1.5 + Math.sin(gx * 0.33 - t * 1.6) * 0.9;
+            var foamY = wy + Math.round(wave);
+            P(g, gx, foamY, 2, 1, foamA);
+            if (wave > 0.5) { P(g, gx, foamY - 1, 2, 1, COL.white); P(g, gx, foamY + 1, 2, 1, shallowA); }
+            else if (wave > -0.4) P(g, gx, foamY + 1, 2, 1, shallowD);
+            else if (m < 8) P(g, gx, foamY, 2, 1, '#b8e8f2');
+            var laceY = wy + 6 + Math.round(Math.sin(gx * 0.2 + t * 1.8 + 1.2) * 1.6);
+            if ((((gx / 2) + Math.floor(t * 3)) % 5) !== 0) P(g, gx, laceY, 2, 1, (m % 6 === 0) ? foamA : shallowA);
+            if ((((gx / 2) + Math.floor(t * 2)) % 7) === 0) P(g, gx, laceY + 3, 2, 1, shallowB);
+          }
+          /* rounding foam curls at shore corners */
+          if (left !== 'void' && !artIsWater(left) && tx > 0 && !artIsStructureOverWater(left)) {
+            P(g, wx, wy + 1, 2, 2, foamA); P(g, wx + 2, wy + 3, 2, 1, shallowA);
+          }
+          if (right !== 'void' && !artIsWater(right) && tx < mapW - 1 && !artIsStructureOverWater(right)) {
+            P(g, wx + 14, wy + 1, 2, 2, foamA); P(g, wx + 12, wy + 3, 2, 1, shallowA);
+          }
+        }
+        var leftShore = tx > 0 && left !== 'void' && !artIsWater(left) && !artIsStructureOverWater(left);
+        if (leftShore) {
+          for (var dy = 1; dy < 16; dy += 4) {
+            var f = Math.floor((dy + wy + t * 8) / 4) % 3;
+            if (f !== 1) P(g, wx, wy + dy + (f ? 0 : 1), 2, 2, foamA);
+            P(g, wx + 1, wy + dy + 2, 1, 2, shallowB);
+            if (f === 0) P(g, wx + 2, wy + dy, 1, 1, COL.white);
+          }
+        }
+        var rightShore = tx < mapW - 1 && right !== 'void' && !artIsWater(right) && !artIsStructureOverWater(right);
+        if (rightShore) {
+          for (var dy2 = 1; dy2 < 16; dy2 += 4) {
+            var f2 = Math.floor((dy2 + wy + t * 8) / 4) % 3;
+            if (f2 !== 1) P(g, wx + 14, wy + dy2 + (f2 ? 0 : 1), 2, 2, foamA);
+            P(g, wx + 13, wy + dy2 + 2, 1, 2, shallowB);
+            if (f2 === 0) P(g, wx + 13, wy + dy2, 1, 1, COL.white);
+          }
+        }
+        var bottomShore = ty < mapH - 1 && bottom !== 'void' && !artIsWater(bottom) && !artIsStructureOverWater(bottom);
+        if (bottomShore) {
+          for (var dx2 = 1; dx2 < 16; dx2 += 4) {
+            var f3 = Math.floor((dx2 + wx + t * 7) / 4) % 3;
+            if (f3 !== 1) P(g, wx + dx2 + (f3 ? 0 : 1), wy + 14, 2, 2, foamA);
+            P(g, wx + dx2 + 2, wy + 13, 1, 1, shallowA);
           }
         }
       }
-      return;
     }
-    /* unlit: original sparse cool glints, preserved as approved art */
-    for (var x = x0; x < x1; x += 4) {
-      if (x < 0 || x >= WORLD_W || isDock(Math.floor(x / 16), 22)) { /* still draw over open water only */ }
-      for (var ur = 0; ur < 6; ur++) {
-        var uy = SEA_Y + 6 + ur * 16 + Math.floor(hash(x, ur, 91) * 10);
-        if (uy > camY + 240 || uy > WORLD_H - 2) continue;
-        if (isDock(Math.floor(x / 16), Math.floor(uy / 16))) continue;
-        var uph = hash(x, ur, 92);
-        var ush = Math.floor((t * (0.9 + uph * 0.8) + uph * 4) * 4 + uph * 13) % 9;
-        if (ush < 2) {
-          var ulen = 2 + Math.floor(uph * 4);
-          P(g, x + ((ush) % 2), uy, ulen, 1, ush === 0 ? '#fff3b5' : '#ffd05a');
-          if (ush === 0 && uph > 0.55) P(g, x + 1, uy, 1, 1, '#ffffff');
+  }
+
+  function drawLitWater(g, camX, camY, t, lit, artAt, mapW, mapH) {
+    var x0 = Math.max(0, Math.floor(camX / TS)), x1 = Math.min(mapW - 1, Math.floor((camX + VIEW_W - 1) / TS));
+    var y0 = Math.max(0, Math.floor(camY / TS)), y1 = Math.min(mapH - 1, Math.floor((camY + VIEW_H - 1) / TS));
+    for (var ty = y0; ty <= y1; ty++) {
+      for (var tx = x0; tx <= x1; tx++) {
+        if (!artIsWater(artAt(tx, ty))) continue;
+        var wx = tx * TS, wy = ty * TS;
+        if (lit) {
+          for (var row = 0; row < 2; row++) {
+            var ph = hash(tx * 2 + row, ty, 92);
+            var yy = wy + 2 + row * 8 + Math.floor(hash(tx, ty + row, 91) * 4);
+            var speed = 0.9 + ph * 1.3;
+            var cyc = Math.floor((t * speed + ph * 9 + tx * 0.41 + ty * 1.7) * 3.5);
+            var sh = ((cyc % 12) + 12) % 12;
+            var fx = wx + 1 + Math.floor(hash(tx + row, ty, 93) * 9);
+            if (sh === 0 || sh === 1) {
+              var bob = Math.round(Math.sin(t * 2 + ph * 12) * 1);
+              var len = Math.min(5, 2 + Math.floor(ph * 4));
+              var ex = Math.min(wx + 14, fx + len);
+              P(g, fx, yy + bob, Math.max(1, ex - fx), 1, sh === 0 ? '#ffe884' : '#ffd05a');
+              if (sh === 0) {
+                P(g, fx + 1, yy + bob, Math.max(1, ex - fx - 2), 1, '#fff8d0');
+                if (ph > 0.55) {
+                  P(g, fx + ((len >> 1) | 0), yy + bob - 1, 1, 3, '#ffffff');
+                  P(g, fx + ((len >> 1) | 0) - 1, yy + bob, 3, 1, '#ffffff');
+                }
+              }
+            } else if (sh === 2 && ph > 0.35) {
+              P(g, fx, yy, 2, 1, '#f4b748');
+            } else if (sh === 7 && ph < 0.3) {
+              P(g, fx, yy + 1, 1, 1, '#fff3b5');
+            }
+          }
+        } else {
+          for (var ur = 0; ur < 2; ur++) {
+            if (hash(tx, ty + ur, 95) > 0.48) continue;
+            var uph = hash(tx * 3 + ur, ty, 92);
+            var ush = Math.floor((t * (0.9 + uph * 0.8) + uph * 4) * 4 + uph * 13) % 9;
+            if (ush < 2) {
+              var ulen = Math.min(4, 2 + Math.floor(uph * 3));
+              var ufx = wx + 1 + Math.floor(hash(tx + ur, ty, 96) * 9);
+              P(g, ufx, wy + 3 + ur * 7, ulen, 1, ush === 0 ? '#fff3b5' : '#ffd05a');
+              if (ush === 0 && uph > 0.55) P(g, ufx + 1, wy + 3 + ur * 7, 1, 1, '#ffffff');
+            }
+          }
         }
       }
     }
   }
 
-  function drawLitShafts(g, camX, camY, t) {
-    /* broad rippling golden columns of reflected beacon light flanking the pier */
-    if (camY + VIEW_H <= SEA_Y) return;
-    var shafts = [
-      { x: 34, w: 15, y0: 342, y1: 520, ph: 5.1, sp: 1.0 },
-      { x: 100, w: 18, y0: 342, y1: 526, ph: 0.3, sp: 1.0 },
-      { x: 138, w: 11, y0: 342, y1: 496, ph: 1.9, sp: 1.25 },
-      { x: 262, w: 14, y0: 342, y1: 512, ph: 2.8, sp: 1.1 },
-      { x: 302, w: 19, y0: 342, y1: 534, ph: 4.2, sp: 0.9 },
-      { x: 366, w: 16, y0: 342, y1: 524, ph: 1.1, sp: 1.05 },
-      { x: 430, w: 15, y0: 342, y1: 514, ph: 3.4, sp: 0.95 }
-    ];
-    for (var s = 0; s < shafts.length; s++) {
-      var sh = shafts[s];
-      if (sh.x + sh.w < camX - 12 || sh.x - sh.w > camX + VIEW_W + 12) continue;
-      for (var y = sh.y0; y < sh.y1; y += 3) {
+  function drawLitShafts(g, camX, camY, t, artAt, mapW, mapH) {
+    /* Broad rippling golden columns of reflected beacon light over open water. */
+    var tx0 = Math.max(0, Math.floor(camX / TS) - 1), tx1 = Math.min(mapW - 1, Math.floor((camX + VIEW_W) / TS) + 1);
+    for (var tx = tx0; tx <= tx1; tx++) {
+      if (hash(tx, 17, 217) > 0.32) continue;
+      var top = -1, bottom = -1;
+      for (var ty = 0; ty < mapH; ty++) {
+        if (artIsWater(artAt(tx, ty))) { if (top < 0) top = ty; bottom = ty; }
+      }
+      if (top < 0 || bottom - top < 3) continue;
+      var w = 12 + Math.floor(hash(tx, 11, 218) * 9);
+      var y0 = top * TS + 6;
+      var y1 = Math.min((bottom + 1) * TS + 12, mapH * TS);
+      var ph = hash(tx, 5, 219) * 6.28;
+      var sp = 0.88 + hash(tx, 7, 220) * 0.42;
+      var cxBase = tx * TS + 8;
+      if (cxBase + w < camX - 12 || cxBase - w > camX + VIEW_W + 12) continue;
+      for (var y = y0; y < y1; y += 3) {
         if (y < camY - 2 || y > camY + VIEW_H + 2) continue;
-        var seg = (y - sh.y0) / 3;
-        var v = (y - sh.y0) / (sh.y1 - sh.y0);
-        var flow = y * 0.12 - t * 2.8 * sh.sp + sh.ph;
-        var wob = Math.sin(flow) * (1.4 + v * 3.2) + Math.sin(flow * 0.55 + sh.ph * 1.4) * 1.3;
-        var spread = Math.sin(y * 0.18 + t * 2.2 * sh.sp + sh.ph * 1.7);
-        var half = Math.max(1, Math.round(sh.w * (0.26 + 0.6 * v) * (0.55 + 0.45 * spread)));
-        var cx = Math.round(sh.x + wob);
+        var seg = (y - y0) / 3;
+        var v = (y - y0) / Math.max(1, y1 - y0);
+        var flow = y * 0.12 - t * 2.8 * sp + ph;
+        var wob = Math.sin(flow) * (1.4 + v * 3.2) + Math.sin(flow * 0.55 + ph * 1.4) * 1.3;
+        var spread = Math.sin(y * 0.18 + t * 2.2 * sp + ph * 1.7);
+        var half = Math.max(1, Math.round(w * (0.26 + 0.6 * v) * (0.55 + 0.45 * spread)));
+        var cx = Math.round(cxBase + wob);
         var yy = Math.round(y);
-        var gate = Math.sin(seg * 1.31 + t * 3.2 * sh.sp + sh.ph);
-        if (gate < -0.86) {
-          P(g, cx, yy, 2, 1, '#ffd05a');
-          continue;
-        }
-        var pulse = Math.sin(seg * 1.9 - t * 3.8 * sh.sp + sh.ph);
-        var w1 = Math.max(2, Math.round(half * (0.85 + 0.22 * Math.sin(seg * 2.2 - t * 4.1 * sh.sp))));
-        /* amber rim, gold body, cream core, white glint */
+        var gate = Math.sin(seg * 1.31 + t * 3.2 * sp + ph);
+        if (gate < -0.86) { P(g, cx, yy, 2, 1, '#ffd05a'); continue; }
+        var pulse = Math.sin(seg * 1.9 - t * 3.8 * sp + ph);
+        var w1 = Math.max(2, Math.round(half * (0.85 + 0.22 * Math.sin(seg * 2.2 - t * 4.1 * sp))));
         P(g, cx - w1 - 1, yy, w1 * 2 + 2, 1, '#c98534');
         P(g, cx - w1, yy, w1 * 2, 1, pulse > 0.2 ? '#f7c24f' : '#e6a840');
         var w2 = Math.max(1, Math.round(w1 * 0.64));
-        var ox = Math.round(Math.sin(seg * 0.7 + sh.ph) * 1.2);
+        var ox = Math.round(Math.sin(seg * 0.7 + ph) * 1.2);
         P(g, cx - w2 + ox, yy, Math.max(1, w2), 1, pulse > 0.1 ? '#ffe27a' : '#ffd15c');
-        if (pulse > 0.42) {
-          P(g, cx - w2 + ox, yy, Math.max(1, Math.round(w2 * 0.55)), 1, '#fff6c8');
-        }
+        if (pulse > 0.42) P(g, cx - w2 + ox, yy, Math.max(1, Math.round(w2 * 0.55)), 1, '#fff6c8');
         if (pulse > 0.76) P(g, cx - 1 + ox, yy, 2, 1, '#ffffff');
         if (seg % 2 === 0) {
-          var tx = cx + w1 + 2 + Math.round(Math.sin(seg * 1.17 + t * 2.4) * 2);
-          P(g, tx, yy, 2 + (Math.floor(seg) % 3), 1, '#e2a94a');
-          P(g, tx, yy, 1, 1, '#ffe27a');
+          var tx2 = cx + w1 + 2 + Math.round(Math.sin(seg * 1.17 + t * 2.4) * 2);
+          P(g, tx2, yy, 2 + (Math.floor(seg) % 3), 1, '#e2a94a');
+          P(g, tx2, yy, 1, 1, '#ffe27a');
         }
       }
     }
   }
 
-  function drawLitMotes(g, camX, camY, t) {
-    /* drifting warm golden motes over the restored harbor */
-    if (camY + VIEW_H < 150) return;
+  function drawLitMotes(g, camX, camY, t, worldW, worldH) {
+    /* drifting warm golden motes over a restored settlement */
     for (var i = 0; i < 28; i++) {
-      var bx = hash(i, 1, 221) * WORLD_W;
+      var bx = hash(i, 1, 221) * Math.max(1, worldW);
       var mx = bx + Math.sin(t * (0.5 + hash(i, 5, 226) * 0.5) + i * 1.7) * 11;
       if (mx < camX - 4 || mx > camX + VIEW_W + 4) continue;
-      var span = 240;
-      var my = 250 + ((((hash(i, 3, 223) * span - t * (4 + hash(i, 4, 224) * 5) + i * 37) % span) + span) % span);
+      var span = Math.min(240, Math.max(1, worldH));
+      var baseY = Math.max(0, worldH - 294);
+      if (baseY + span > worldH) span = Math.max(1, worldH - baseY);
+      var my = baseY + ((((hash(i, 3, 223) * span - t * (4 + hash(i, 4, 224) * 5) + i * 37) % span) + span) % span);
       if (my < camY - 4 || my > camY + VIEW_H + 4) continue;
       var tw = Math.sin(t * (2.2 + hash(i, 6, 227) * 2) + i * 2.3);
       if (tw < -0.35) continue;
@@ -2818,6 +2893,9 @@
   /* ------------------------------------------------------------------ */
   /*  init + village renderer (Atlas / Book driven)                      */
   /* ------------------------------------------------------------------ */
+  /* ------------------------------------------------------------------ */
+  /*  init + village renderer (Atlas / Book driven)                      */
+  /* ------------------------------------------------------------------ */
   function ensureInit() {
     if (TILES) return;
     buildTiles();
@@ -2827,11 +2905,10 @@
     buildHouses();
     buildGate();
     buildProps();
-    buildPropsList();
     buildTitle();
   }
 
-  var cam = { x: 0, y: 0, init: false, lastT: 0, lastFootX: 0, lastFootY: 0 };
+  var cam = { x: 0, y: 0, init: false, lastT: 0, lastFootX: 0, lastFootY: 0, mapId: '' };
 
   function drawPlayer(g, x, y, facing, step) {
     var fx = Math.round((x + 0.5) * TS);
@@ -2842,8 +2919,11 @@
     g.drawImage(spr, fx - 8, fy - 24);
   }
 
-  function drawVillager(gc, sx, sy, style, phase, t) {
-    var bob = (Math.sin(t * 2.4 + phase) > 0.55) ? -1 : 0;
+  function drawVillager(gc, sx, sy, style, phase, t, pose) {
+    var bob;
+    if (pose === 'seated') bob = 0;
+    else if (pose === 'working') bob = (Math.sin(t * 5.2 + phase) > 0.3) ? -1 : 0;
+    else bob = (Math.sin(t * 2.4 + phase) > 0.55) ? -1 : 0;
     var ox = Math.round(sx) - 8;
     var oy = Math.round(sy) - 24 + bob;
     var baseY = Math.round(sy);
@@ -2864,7 +2944,60 @@
 
     px(sx - 5, baseY - 2, 10, 2, '#1b3040');
     px(sx - 3, baseY, 6, 1, '#1b3040');
+    if (pose === 'seated' && style !== 'cat' && style !== 'dog') {
+      px(sx + 2, baseY - 18, 2, 15, '#3a2118');
+      px(sx + 3, baseY - 17, 1, 13, '#8a5a36');
+      px(sx - 5, baseY - 9, 12, 2, '#3a2118');
+      px(sx - 4, baseY - 9, 10, 1, '#a2683d');
+      px(sx - 4, baseY - 3, 2, 4, '#3a2118');
+      px(sx + 3, baseY - 3, 2, 4, '#3a2118');
+    }
 
+    if (style === 'cat') {
+      var catC = '#d9954f', catD = '#a86a32', catL = '#f4c98a', catW = '#fff4dc';
+      var tail = Math.round(Math.sin(t * 3 + phase));
+      px(sx - 6, baseY - 7, 9, 5, catC);
+      px(sx - 5, baseY - 8, 7, 1, catL);
+      px(sx - 4, baseY - 3, 2, 2, catD); px(sx + 1, baseY - 3, 2, 2, catD);
+      px(sx + 2, baseY - 11, 6, 6, catC);
+      px(sx + 3, baseY - 12, 1, 2, catD); px(sx + 6, baseY - 12, 1, 2, catD);
+      px(sx + 3, baseY - 9, 2, 2, EYE); px(sx + 6, baseY - 9, 1, 2, EYE);
+      px(sx + 4, baseY - 7, 3, 2, catW);
+      px(sx - 7, baseY - 10 + tail, 3, 1, catD);
+      px(sx - 8, baseY - 9 + tail, 1, 2, catD);
+      if (pose === 'seated') { px(sx - 4, baseY - 6, 5, 4, catC); px(sx - 5, baseY - 3, 6, 2, catL); }
+      return;
+    }
+    if (style === 'dog') {
+      var dogC = '#8a6a4a', dogD = '#5c4430', dogL = '#c9a67a';
+      var wag = Math.round(Math.sin(t * 5 + phase) * 1.5);
+      px(sx - 7, baseY - 11, 12, 7, dogC);
+      px(sx - 6, baseY - 10, 9, 2, dogL);
+      px(sx + 4, baseY - 15, 6, 6, dogC);
+      px(sx + 3, baseY - 16, 2, 4, dogD); px(sx + 8, baseY - 16, 2, 4, dogD);
+      px(sx + 5, baseY - 13, 1, 1, EYE); px(sx + 8, baseY - 13, 1, 1, EYE);
+      px(sx + 9, baseY - 11, 2, 2, dogD);
+      px(sx - 6, baseY - 4, 2, 4, dogD); px(sx - 2, baseY - 4, 2, 4, dogD);
+      px(sx + 1, baseY - 4, 2, 4, dogD); px(sx + 4, baseY - 4, 2, 4, dogD);
+      px(sx - 9, baseY - 12 + wag, 3, 2, dogC); px(sx - 10, baseY - 14 + wag, 2, 2, dogD);
+      if (pose === 'seated') { px(sx - 4, baseY - 9, 6, 7, dogC); px(sx - 5, baseY - 3, 7, 2, dogL); }
+      return;
+    }
+    if (style === 'child') {
+      px(sx - 4, baseY - 2, 8, 2, '#1b3040');
+      px(sx - 3, baseY - 15, 6, 7, O);
+      px(sx - 2, baseY - 14, 4, 5, '#d9a441');
+      px(sx - 2, baseY - 11, 4, 1, '#7a4a22');
+      px(sx - 2, baseY - 8, 2, 4, '#2f4a66'); px(sx + 1, baseY - 8, 2, 4, '#2f4a66');
+      px(sx - 3, baseY - 4, 2, 2, BOOT); px(sx + 1, baseY - 4, 2, 2, BOOT);
+      px(sx - 4, baseY - 14, 2, 4, '#c08c37'); px(sx + 2, baseY - 14, 2, 4, '#c08c37');
+      px(sx - 3, baseY - 21, 6, 7, O);
+      px(sx - 2, baseY - 20, 4, 4, SKIN);
+      px(sx - 2, baseY - 21, 4, 2, '#8a5a3c');
+      px(sx - 1, baseY - 18, 1, 1, EYE); px(sx + 1, baseY - 18, 1, 1, EYE);
+      px(sx - 2, baseY - 16, 1, 1, SKD); px(sx + 1, baseY - 16, 1, 1, SKD);
+      return;
+    }
     if (style === 'fisher') {
       D(4, 10, 8, 9, O);
       D(4, 19, 3, 5, O); D(9, 19, 3, 5, O);
@@ -2877,6 +3010,46 @@
       D(6, 5, 4, 1, '#8a5a3c'); D(7, 6, 1, 1, EYE); D(9, 6, 1, 1, EYE); D(6, 7, 1, 1, SKD); D(10, 7, 1, 1, SKD);
       D(4, 2, 8, 3, '#2f6f9e'); D(5, 2, 5, 1, '#6fb5cf'); D(4, 4, 8, 1, '#1f4f78');
       D(13, 2, 1, 20, '#c9a46a'); D(13, 3, 2, 1, '#d8edf2');
+      return;
+    }
+    if (style === 'guard') {
+      D(3, 10, 10, 10, O);
+      D(4, 19, 3, 5, O); D(9, 19, 3, 5, O);
+      D(4, 11, 8, 7, '#7f90a8'); D(4, 11, 2, 6, '#b4c2d2'); D(5, 18, 6, 1, '#26324a');
+      D(5, 19, 2, 3, '#39465c'); D(10, 19, 2, 3, '#39465c');
+      D(4, 22, 3, 1, BOOT); D(9, 22, 3, 1, BOOT);
+      D(1, 11, 3, 5, '#7f90a8'); D(12, 11, 3, 5, '#7f90a8');
+      D(5, 5, 6, 5, O); D(5, 4, 6, 3, '#9baec4'); D(6, 4, 4, 1, '#dbe4ec');
+      D(6, 6, 4, 3, SKIN); D(7, 7, 1, 1, EYE); D(9, 7, 1, 1, EYE); D(6, 9, 4, 1, '#4a5a74');
+      D(13, 2, 1, 20, '#8a5a36'); D(12, 0, 3, 3, '#dbe4ec'); D(13, 0, 1, 3, '#ffffff');
+      D(6, 2, 4, 2, '#d8343e');
+      return;
+    }
+    if (style === 'sailor') {
+      D(4, 10, 8, 9, O);
+      D(4, 19, 3, 5, O); D(9, 19, 3, 5, O);
+      D(5, 11, 6, 7, '#e8e0c8');
+      D(5, 12, 6, 1, '#2f5d8c'); D(5, 14, 6, 1, '#2f5d8c'); D(5, 16, 6, 1, '#2f5d8c');
+      D(5, 18, 6, 1, '#7a2f3c');
+      D(5, 19, 2, 3, '#2f4a66'); D(10, 19, 2, 3, '#2f4a66');
+      D(4, 22, 3, 1, BOOT); D(9, 22, 3, 1, BOOT);
+      D(3, 12, 2, 4, '#d9c9a8'); D(11, 12, 2, 4, '#d9c9a8');
+      D(5, 5, 6, 5, O); D(6, 6, 4, 3, SKIN); D(7, 7, 1, 1, EYE); D(9, 7, 1, 1, EYE);
+      D(5, 4, 6, 2, '#d8343e'); D(4, 5, 1, 2, '#d8343e'); D(6, 4, 4, 1, '#ff6a55');
+      D(13, 5, 1, 17, '#c9a46a');
+      return;
+    }
+    if (style === 'worker') {
+      D(4, 10, 8, 9, O);
+      D(4, 19, 3, 5, O); D(9, 19, 3, 5, O);
+      D(5, 11, 6, 7, '#8a6a4a'); D(5, 11, 2, 6, '#b38e66');
+      D(5, 16, 6, 1, '#4a3a2c'); D(5, 18, 6, 1, '#d9b25c');
+      D(5, 19, 2, 3, '#4a3a2c'); D(10, 19, 2, 3, '#4a3a2c');
+      D(4, 22, 3, 1, BOOT); D(9, 22, 3, 1, BOOT);
+      D(3, 12, 2, 4, '#8a6a4a'); D(11, 12, 2, 4, '#8a6a4a');
+      D(5, 5, 6, 5, O); D(6, 6, 4, 3, SKIN); D(5, 4, 6, 2, '#6a8a4a'); D(6, 4, 4, 1, '#9bc074');
+      D(7, 7, 1, 1, EYE); D(9, 7, 1, 1, EYE);
+      D(13, 8, 1, 14, '#8a5a36'); D(11, 6, 4, 2, '#8d9bb0'); D(12, 6, 2, 1, '#dbe4ec');
       return;
     }
     if (style === 'scholar' || style === 'priest') {
@@ -2970,6 +3143,12 @@
     elder: 'scholar',
     scholar: 'scholar',
     fisher: 'fisher',
+    guard: 'guard',
+    sailor: 'sailor',
+    worker: 'worker',
+    child: 'child',
+    cat: 'cat',
+    dog: 'dog',
     innkeeper: 'innkeeper',
     smith: 'smith',
     merchant: 'shopkeeper',
@@ -2985,18 +3164,27 @@
     npc: 'traveler'
   };
 
+  function ownProp(obj, key) {
+    return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
+  }
+
   function npcArtOf(ev) {
     return String((ev && ev.art) || '').toLowerCase();
   }
 
   function isNpcEvent(ev) {
     var art = npcArtOf(ev);
-    return !!(art && Object.prototype.hasOwnProperty.call(NPC_STYLES, art));
+    return !!(art && ownProp(NPC_STYLES, art));
   }
 
   function npcStyleFor(ev) {
+    var st = String((ev && ev.style) || '').toLowerCase();
+    if (st) {
+      if (ownProp(NPC_STYLES, st)) return NPC_STYLES[st];
+      return st;
+    }
     var art = npcArtOf(ev);
-    if (art && art !== 'npc' && Object.prototype.hasOwnProperty.call(NPC_STYLES, art)) {
+    if (art && art !== 'npc' && ownProp(NPC_STYLES, art)) {
       return NPC_STYLES[art];
     }
     var key = String((ev && (ev.name || ev.speaker)) || '').toLowerCase();
@@ -3004,12 +3192,84 @@
     if (key.indexOf('fisher') >= 0) return 'fisher';
     if (key.indexOf('innkeeper') >= 0) return 'innkeeper';
     if (key.indexOf('smith') >= 0 || key.indexOf('forge') >= 0) return 'smith';
-    if (key.indexOf('shop') >= 0 || key.indexOf('trader') >= 0) return 'shopkeeper';
+    if (key.indexOf('shop') >= 0 || key.indexOf('trader') >= 0 || key.indexOf('merchant') >= 0) return 'shopkeeper';
     if (key.indexOf('priest') >= 0 || key.indexOf('temple') >= 0 || key.indexOf('shrine') >= 0) return 'priest';
     if (key.indexOf('tavern') >= 0 || key.indexOf('bard') >= 0 || key.indexOf('sailor') >= 0) return 'tavern';
     if (key.indexOf('scholar') >= 0 || key.indexOf('elder') >= 0) return 'scholar';
+    if (key.indexOf('guard') >= 0) return 'guard';
+    if (key.indexOf('worker') >= 0) return 'worker';
+    if (key.indexOf('child') >= 0) return 'child';
     if (key.indexOf('traveler') >= 0 || key.indexOf('patron') >= 0 || key.indexOf('customer') >= 0 || key.indexOf('rumor') >= 0) return 'traveler';
     return 'traveler';
+  }
+
+  function motionOf(ev) {
+    var m = ev && ev.motion;
+    if (typeof m === 'string') return { kind: m };
+    return (m && typeof m === 'object') ? m : null;
+  }
+
+  function npcPosition(ev, t, phase) {
+    var bx = (Number(ev && ev.x) + 0.5) * TS;
+    var by = (Number(ev && ev.y) + 0.5) * TS;
+    if (!isFinite(bx)) bx = 0;
+    if (!isFinite(by)) by = 0;
+    var m = motionOf(ev);
+    var kind = m && m.kind ? String(m.kind).toLowerCase() : '';
+    if (kind === 'wander') {
+      var r = Number(m.radius);
+      if (!isFinite(r) || r < 0) r = 2;
+      var amp = r * TS * 0.48;
+      var sp = 0.55 + (phase % 1) * 0.2;
+      return {
+        x: bx + Math.sin(t * sp + phase) * amp,
+        y: by + Math.cos(t * sp * 0.73 + phase * 1.7) * amp * 0.6,
+        pose: 'walk'
+      };
+    }
+    if (kind === 'patrol') {
+      var pts = [{ x: bx, y: by }];
+      if (Array.isArray(m.points)) {
+        for (var i = 0; i < m.points.length; i++) {
+          var pt = m.points[i];
+          if (!pt) continue;
+          var pxv = Number(pt.x), pyv = Number(pt.y);
+          if (!isFinite(pxv) || !isFinite(pyv)) continue;
+          var cx = (pxv + 0.5) * TS, cy = (pyv + 0.5) * TS;
+          var last = pts[pts.length - 1];
+          if (Math.abs(last.x - cx) > 0.01 || Math.abs(last.y - cy) > 0.01) pts.push({ x: cx, y: cy });
+        }
+      }
+      if (pts.length > 1) {
+        var total = 0, lens = [];
+        for (var s = 0; s < pts.length - 1; s++) {
+          var lx = pts[s + 1].x - pts[s].x, ly = pts[s + 1].y - pts[s].y;
+          var len = Math.sqrt(lx * lx + ly * ly);
+          lens.push(len);
+          total += len;
+        }
+        if (total > 0.001) {
+          var dist = (t * 28 + phase * 37) % (total * 2);
+          if (dist < 0) dist = -dist;
+          if (dist > total) dist = total * 2 - dist;
+          for (var k = 0; k < lens.length; k++) {
+            if (dist <= lens[k] || k === lens.length - 1) {
+              var u = lens[k] > 0 ? dist / lens[k] : 0;
+              if (u > 1) u = 1;
+              return {
+                x: pts[k].x + (pts[k + 1].x - pts[k].x) * u,
+                y: pts[k].y + (pts[k + 1].y - pts[k].y) * u,
+                pose: 'walk'
+              };
+            }
+            dist -= lens[k];
+          }
+        }
+      }
+      return { x: bx, y: by, pose: 'walk' };
+    }
+    if (kind === 'seated' || kind === 'working') return { x: bx, y: by, pose: kind };
+    return { x: bx, y: by, pose: 'idle' };
   }
 
   function buildingDoorTile(b) {
@@ -3030,10 +3290,72 @@
 
   function buildingVariant(b, ordinal) {
     var art = String((b && b.art) || '').toLowerCase();
-    if (art === 'gate') return 'gate';
-    if (art === 'store' || art === 'shop') return 'right';
-    if (art === 'inn' || art === 'house') return 'left';
+    var style = String((b && b.style) || '').toLowerCase();
+    if (art === 'gate' || style === 'gate') return 'gate';
+    if (art === 'store' || art === 'shop' ||
+        style === 'store' || style === 'shop' || style === 'warehouse' || style === 'smith' || style === 'stall') return 'right';
+    if (art === 'inn' || art === 'house' || style === 'inn' || style === 'elder') return 'left';
     return (ordinal % 2 === 0) ? 'left' : 'right';
+  }
+
+  function enrichBuilding(b, map) {
+    if (!b || typeof b !== 'object') return b;
+    var out = {};
+    var k;
+    for (k in b) if (ownProp(b, k)) out[k] = b[k];
+    var raw = null, tpl = null;
+    if (map && Array.isArray(map.buildings)) {
+      for (var i = 0; i < map.buildings.length; i++) {
+        var rb = map.buildings[i];
+        if (rb && rb.id === b.id) { raw = rb; break; }
+      }
+    }
+    if (raw) {
+      if (raw.template && typeof raw.template === 'object') tpl = raw.template;
+      else if (typeof raw.template === 'string' && map && map.templates && ownProp(map.templates, raw.template)) tpl = map.templates[raw.template];
+    }
+    if (!tpl && map && map.templates && typeof b.template === 'string' && ownProp(map.templates, b.template)) tpl = map.templates[b.template];
+    var keys = ['style', 'roof', 'walls', 'sign', 'art'];
+    if (raw) {
+      for (k = 0; k < keys.length; k++) {
+        var rk = keys[k];
+        if ((out[rk] === undefined || out[rk] === null || out[rk] === '') && raw[rk] !== undefined && raw[rk] !== null) out[rk] = raw[rk];
+      }
+    }
+    if (tpl) {
+      for (k = 0; k < keys.length; k++) {
+        var tk = keys[k];
+        if ((out[tk] === undefined || out[tk] === null || out[tk] === '') && tpl[tk] !== undefined && tpl[tk] !== null) out[tk] = tpl[tk];
+      }
+    }
+    return out;
+  }
+
+  function settlementArtOf() {
+    var root = (typeof window !== 'undefined' && window) ? window
+      : (typeof globalThis !== 'undefined' ? globalThis : null);
+    return (root && root.SettlementArt && typeof root.SettlementArt === 'object') ? root.SettlementArt : null;
+  }
+
+  function trySettlementBuilding(ctx, b, doorX, doorY, t, lit) {
+    var SA = settlementArtOf();
+    if (!SA || typeof SA.building !== 'function') return false;
+    try { return !!SA.building(ctx, b, doorX, doorY, t, lit); }
+    catch (err) { return false; }
+  }
+
+  function trySettlementProp(ctx, ev, x, y, t, lit) {
+    var SA = settlementArtOf();
+    if (!SA || typeof SA.prop !== 'function') return false;
+    try { return !!SA.prop(ctx, ev, x, y, t, lit); }
+    catch (err) { return false; }
+  }
+
+  function trySettlementNpc(ctx, ev, x, y, t, lit) {
+    var SA = settlementArtOf();
+    if (!SA || typeof SA.npc !== 'function') return false;
+    try { return !!SA.npc(ctx, ev, x, y, t, lit); }
+    catch (err) { return false; }
   }
 
   function drawVillageBuilding(ctx, b, t, lit, variant) {
@@ -3065,11 +3387,493 @@
     }
   }
 
+  /* ------------------------------------------------------------------ */
+  /*  Event prop, NPC and landmark fallbacks                             */
+  /* ------------------------------------------------------------------ */
+  function drawFountainProp(g, cx, baseY, t, lit) {
+    P(g, cx - 15, baseY - 3, 30, 4, '#1e2738');
+    P(g, cx - 13, baseY - 12, 26, 10, '#39465c');
+    P(g, cx - 12, baseY - 12, 24, 3, '#b4bfca');
+    P(g, cx - 12, baseY - 9, 3, 7, '#8e9aa8');
+    P(g, cx + 9, baseY - 9, 3, 7, '#566378');
+    P(g, cx - 9, baseY - 10, 18, 5, lit ? '#3d9fc4' : '#2c85b5');
+    P(g, cx - 7, baseY - 10, 8, 1, lit ? '#9bf0e4' : '#57b6cf');
+    P(g, cx - 2, baseY - 21, 4, 11, '#8e9aa8');
+    P(g, cx - 1, baseY - 20, 2, 10, '#c9d4dc');
+    P(g, cx - 5, baseY - 23, 10, 3, '#8e9aa8');
+    P(g, cx - 4, baseY - 24, 8, 2, '#d5dee5');
+    for (var i = 0; i < 6; i++) {
+      var ph = (t * 0.9 + i / 6) % 1;
+      var dx = Math.round(Math.sin(i * 2.4 + t * 1.4) * (4 + ph * 6));
+      var dy = Math.round(ph * 10);
+      P(g, cx + dx, baseY - 22 + dy, 1, 2, lit ? '#9bf0e4' : '#7fd4e4');
+      if (i % 2 === 0) P(g, cx - dx, baseY - 18 + (dy >> 1), 1, 1, '#e6fbff');
+    }
+    if (lit) {
+      P(g, cx - 8, baseY - 9, 2, 1, '#fff8d0');
+      P(g, cx + 4 + Math.floor((t * 4) % 4), baseY - 9, 2, 1, '#ffe884');
+    }
+  }
+
+  function drawPropArt(g, prop, x, y, t, lit, ev, boatOffX) {
+    /* x,y = tile top-left pixels, ctx already camera-translated */
+    var p = String(prop || '').toLowerCase();
+    x = Math.round(x); y = Math.round(y);
+    var r = hash(x, y, 911);
+    function q(lx, ly, w, h, c) { P(g, x + lx, y + ly, w, h, c); }
+    var O = '#161a2c', W = '#6a4029', WL = '#a2683d', WH = '#dba469', WD = '#3a2118';
+    var ST = '#8e9aa8', STL = '#b4bfca', STD = '#566378';
+    var MET = '#8d9bb0', METL = '#dbe4ec', METD = '#3a465c';
+    var fire1 = '#ff9a3b', fire2 = '#ffe06a', fire3 = '#fff3b5';
+    var flick = Math.floor((t * 8 + x * 0.13 + y * 0.07) % 3);
+    if (flick < 0) flick += 3;
+
+    if (p === 'table') {
+      q(-2, 6, 20, 3, O); q(-1, 6, 18, 2, W); q(-1, 6, 18, 1, WH);
+      q(0, 9, 2, 6, WD); q(14, 9, 2, 6, WD); q(-2, 14, 4, 2, WD); q(12, 14, 4, 2, WD);
+      q(3, 4, 3, 2, '#e8dcc0'); q(4, 3, 1, 1, '#d9b25c');
+    } else if (p === 'chair') {
+      q(4, 2, 2, 9, O); q(5, 3, 1, 8, W); q(3, 8, 10, 2, O); q(4, 8, 8, 1, WL);
+      q(11, 5, 2, 10, WD); q(4, 10, 2, 5, WD); q(5, 10, 1, 4, W); q(12, 10, 1, 5, W);
+    } else if (p === 'wardrobe') {
+      q(0, -6, 16, 22, O); q(1, -5, 14, 20, W); q(1, -5, 14, 1, WH);
+      q(8, -5, 1, 20, WD); q(2, -4, 5, 18, WL); q(10, -4, 4, 18, '#8a5533');
+      q(2, -4, 1, 18, WH); q(5, -2, 1, 4, '#d9b25c'); q(10, -2, 1, 4, '#d9b25c');
+      q(-1, -8, 18, 2, WD); q(-1, -8, 18, 1, WH);
+    } else if (p === 'shelf') {
+      q(1, 0, 14, 15, O); q(2, 1, 12, 13, '#3a2a22');
+      q(2, 5, 12, 1, WL); q(2, 10, 12, 1, WL); q(2, 1, 12, 1, W);
+      q(3, 2, 2, 3, '#2f8088'); q(6, 3, 2, 2, '#d9b25c'); q(9, 2, 3, 3, '#b04a4a');
+      q(3, 7, 3, 3, '#6a9a4a'); q(8, 6, 2, 4, '#d9d0b4'); q(11, 7, 2, 3, '#5b8ac4');
+      q(4, 11, 4, 3, '#c98b55'); q(10, 11, 3, 3, '#8a5a3c');
+    } else if (p === 'bottle') {
+      q(5, 7, 2, 7, '#2f8088'); q(5, 5, 2, 1, '#7fd4c4'); q(5, 6, 2, 1, '#3fa6a0');
+      q(9, 9, 2, 5, '#b04a4a'); q(9, 8, 2, 1, '#ff8f7a'); q(12, 10, 2, 4, '#6a9a4a'); q(12, 9, 2, 1, '#b8dc9a');
+      q(4, 14, 11, 2, O); q(5, 14, 9, 1, WL);
+    } else if (p === 'forge') {
+      q(0, 2, 16, 14, O); q(1, 3, 14, 12, STD);
+      q(1, 5, 14, 1, '#3f4a62'); q(3, 9, 10, 1, '#3f4a62');
+      q(2, -3, 6, 7, '#4a566e'); q(3, -2, 4, 6, '#7a8799');
+      q(4, 8, 8, 6, '#241512');
+      q(5, 9 + (flick === 0 ? 1 : 0), 6, 4, fire1);
+      q(6, 10, 4, 2, fire2); q(7, 11, 2, 1, fire3);
+      if (lit) { q(3, 5, 2, 1, '#ffe884'); q(11, 6, 2, 1, '#ffd05a'); q(6, 1, 4, 1, '#ffd05a'); }
+    } else if (p === 'anvil') {
+      q(3, 12, 10, 4, O); q(4, 12, 8, 3, W); q(4, 12, 8, 1, WH);
+      q(1, 6, 14, 3, O); q(2, 6, 11, 2, METD);
+      q(3, 5, 9, 2, MET); q(2, 5, 2, 2, METL); q(0, 6, 2, 2, METD);
+      q(7, 8, 2, 4, METD); q(6, 11, 4, 1, MET);
+      q(4, 5, 4, 1, METL);
+    } else if (p === 'pew') {
+      q(0, 7, 16, 3, O); q(1, 7, 14, 2, W); q(1, 7, 14, 1, WH);
+      q(0, 2, 16, 3, O); q(1, 2, 14, 2, W); q(1, 2, 14, 1, WL);
+      q(1, 4, 2, 11, WD); q(13, 4, 2, 11, WD); q(1, 13, 2, 2, W); q(13, 13, 2, 2, W);
+      q(7, 3, 2, 5, W);
+    } else if (p === 'altar') {
+      q(0, 8, 16, 8, O); q(1, 9, 14, 6, ST); q(1, 9, 3, 6, STL); q(13, 9, 2, 6, STD);
+      q(0, 6, 16, 3, O); q(1, 6, 14, 2, STL); q(1, 6, 14, 1, '#eef4f7');
+      q(4, 6, 8, 9, '#efe5c8'); q(4, 6, 2, 9, '#fff8e0'); q(10, 6, 2, 9, '#c9b58a');
+      q(6, 9, 4, 2, '#d9b25c');
+      if (p === 'altar') {
+        q(5, 2, 2, 4, '#f4ecd0'); q(5, 1, 2, 1, lit ? '#ffe06a' : '#ffb13b');
+        q(9, 3, 2, 3, '#f4ecd0'); q(9, 2, 2, 1, lit ? '#fff3b5' : '#ffd05a');
+        if (lit) { q(7, 13, 2, 2, '#9ff4ff'); q(3, 3, 2, 2, '#ffe884'); q(12, 2, 2, 2, '#ffe884'); }
+      }
+    } else if (p === 'candle') {
+      q(6, 10, 4, 5, '#8a6a3a'); q(7, 6, 2, 5, '#f4ecd0'); q(7, 6, 1, 4, '#ffffff');
+      q(7, 3, 2, 3, lit ? '#ffe06a' : '#ffb13b'); q(7, 2, 1, 2, lit ? '#fff8d0' : '#fff3b5');
+      if (flick === 0) q(8, 2, 1, 1, '#ffffff');
+      q(5, 14, 6, 2, O); q(6, 14, 4, 1, WL);
+      if (lit) { q(5, 5, 1, 1, '#fff3b5'); q(10, 7, 1, 1, '#ffe884'); }
+    } else if (p === 'lamp') {
+      drawLamp(g, x + 8, y + 16, t, lit);
+    } else if (p === 'barrel') {
+      g.drawImage(lit ? BARREL_LIT : BARREL, x + 2, y + 2);
+    } else if (p === 'crate') {
+      g.drawImage(lit ? CRATE_LIT : CRATE, x + 1, y + 1);
+    } else if (p === 'plant') {
+      q(5, 11, 7, 5, O); q(6, 11, 5, 4, '#b06a44'); q(6, 11, 5, 1, '#d99c5c');
+      q(4, 4, 7, 7, O); q(5, 5, 5, 5, '#2f8a52'); q(6, 3, 4, 5, '#3f9c56');
+      q(5, 5, 2, 2, '#7fd486'); q(9, 7, 2, 2, '#57b96a'); q(4, 8, 2, 2, '#1f6b4a');
+      if (r > 0.55) { q(7, 2, 2, 2, '#ff7a9c'); q(7, 2, 1, 1, '#ffd0dc'); }
+    } else if (p === 'painting') {
+      q(2, 0, 12, 15, O); q(3, 1, 10, 13, '#d9b25c'); q(4, 2, 8, 11, '#e8dcc0');
+      q(4, 3, 8, 6, '#5a9cc2'); q(5, 4, 2, 2, '#fff3d4'); q(4, 8, 8, 3, '#3f9c56');
+      q(6, 9, 2, 2, '#2f7a52'); q(10, 10, 2, 2, '#e2b66b'); q(4, 11, 8, 2, '#a2683d');
+      q(2, 15, 12, 1, WD);
+    } else if (p === 'book') {
+      q(2, 10, 12, 4, O); q(3, 10, 10, 3, '#8c3a35'); q(3, 10, 10, 1, '#e8dcc0'); q(3, 12, 10, 1, '#fff3d4');
+      q(4, 7, 10, 3, O); q(5, 7, 8, 2, '#2f6f9e'); q(5, 7, 8, 1, '#dbe4ec');
+      q(3, 11, 1, 2, '#d9b25c');
+      if (r > 0.4) { q(5, 4, 8, 3, O); q(6, 4, 6, 2, '#5b8a4a'); q(6, 4, 6, 1, '#b8dc9a'); }
+    } else if (p === 'fireplace') {
+      q(0, -3, 16, 19, O); q(1, -2, 14, 17, STD); q(2, -1, 12, 2, ST); q(2, 2, 3, 6, '#6a778a'); q(11, 2, 2, 6, '#3f4a62');
+      q(0, -4, 16, 3, O); q(1, -4, 14, 2, W); q(1, -4, 14, 1, WH);
+      q(4, 4, 8, 10, '#1c1412'); q(4, 12, 8, 2, WD);
+      q(5, 8 + (flick === 0 ? 1 : 0), 6, 5, fire1);
+      q(6, 9, 4, 3, fire2); q(7, 10 + (flick === 1 ? 1 : 0), 2, 2, fire3);
+      if (lit) { q(2, 1, 2, 1, '#ffe884'); q(12, 1, 2, 1, '#ffd05a'); q(5, -6, 2, 2, '#ffd05a'); }
+    } else if (p === 'partition') {
+      q(0, -1, 16, 17, O); q(1, 0, 14, 15, W); q(1, 0, 14, 1, WH);
+      for (var pv = 3; pv < 14; pv += 3) q(2, pv, 12, 1, WD);
+      q(7, 0, 1, 15, WD); q(1, 14, 14, 2, WD); q(2, 1, 2, 12, WL);
+      if (r > 0.5) q(4, 4, 3, 7, '#8a5a36');
+    } else if (p === 'stairup') {
+      q(0, 1, 16, 15, O); q(1, 2, 14, 13, STD);
+      q(2, 12, 12, 3, ST); q(3, 9, 10, 3, '#9aa7b6'); q(4, 6, 8, 3, STL); q(5, 3, 6, 3, '#d5dee5');
+      q(1, 2, 2, 13, W); q(13, 2, 2, 13, WD);
+      q(2, 3, 2, 2, '#d9b25c');
+    } else if (p === 'stairdown') {
+      q(0, 1, 16, 15, O); q(2, 2, 12, 13, '#0c1422');
+      q(2, 3, 12, 2, '#33415a'); q(3, 6, 10, 2, '#26324a'); q(4, 9, 8, 2, '#1a2438'); q(5, 12, 6, 2, '#101826');
+      q(1, 2, 2, 13, W); q(13, 2, 2, 13, WD);
+      q(7, 5, 2, 2, '#9ff4ff'); q(7, 8, 2, 2, '#7fd4e4');
+    } else if (p === 'net') {
+      q(2, 3, 2, 13, O); q(3, 3, 1, 12, W); q(12, 3, 2, 13, O); q(13, 3, 1, 12, WL);
+      for (var ny = 5; ny <= 13; ny += 3) {
+        P(g, x + 3, y + ny, 11, 1, lit ? '#fff0c4' : '#e9d3a0');
+        linePx(g, x + 4, y + ny, x + 8, y + ny + 3, lit ? '#d7b77f' : '#b99464');
+      }
+      linePx(g, x + 4, y + 5, x + 13, y + 13, '#d7b77f');
+      linePx(g, x + 13, y + 5, x + 4, y + 12, '#b99464');
+      q(5, 6, 2, 2, '#ff7a9c'); q(9, 9, 2, 2, '#57b6cf'); q(4, 12, 2, 2, '#ffe06a');
+    } else if (p === 'cart') {
+      q(0, 5, 16, 6, O); q(1, 5, 14, 5, W); q(1, 5, 14, 1, WH); q(1, 9, 14, 1, WD);
+      q(-3, 6, 4, 2, WD); q(-4, 8, 5, 1, W);
+      discPx(g, x + 4, y + 13, 3, O); discPx(g, x + 4, y + 13, 2, '#c9a46a'); P(g, x + 4, y + 13, 1, 1, WD);
+      discPx(g, x + 12, y + 13, 3, O); discPx(g, x + 12, y + 13, 2, '#c9a46a'); P(g, x + 12, y + 13, 1, 1, WD);
+      q(4, 2, 4, 4, '#d9b25c'); q(9, 3, 4, 3, '#6a9a4a');
+    } else if (p === 'stall') {
+      var awn = r < 0.5 ? ['#c44a32', '#f0e0c0'] : (r < 0.78 ? ['#2f8088', '#f0e0c0'] : ['#5b8a4a', '#f0e0c0']);
+      q(0, -1, 16, 5, O);
+      for (var sx0 = 0; sx0 < 4; sx0++) q(1 + sx0 * 4, 0, 3, 3, sx0 % 2 === 0 ? awn[0] : awn[1]);
+      q(1, 4, 2, 12, W); q(13, 4, 2, 12, WD); q(3, 8, 10, 3, O); q(3, 8, 10, 2, WL); q(3, 8, 10, 1, WH);
+      q(4, 6, 2, 2, '#ff7a9c'); q(7, 6, 2, 2, '#ffe06a'); q(10, 6, 2, 2, '#6a9a4a');
+      q(4, 11, 2, 4, '#d9b25c'); q(8, 11, 3, 4, '#8a5a3c'); q(12, 12, 2, 3, '#b06a44');
+    } else if (p === 'boat') {
+      drawBoat(g, t, lit, x + 8 + (Number(boatOffX) || 0), y + 13);
+    } else if (p === 'fence') {
+      q(0, 6, 16, 2, O); q(0, 6, 16, 1, W); q(0, 10, 16, 2, O); q(0, 10, 16, 1, WL);
+      q(2, 3, 2, 12, O); q(3, 3, 1, 11, W); q(12, 3, 2, 12, O); q(13, 3, 1, 11, WL);
+      P(g, x + 3, y + 6, 10, 1, '#8a5a36');
+    } else if (p === 'well') {
+      drawWell(g, x + 8, y + 16, t, lit);
+    } else if (p === 'fountain') {
+      drawFountainProp(g, x + 8, y + 16, t, lit);
+    } else if (p === 'flower') {
+      var flist = lit ? SPR_LIT.flowers : SPR.flowers;
+      var fspr = flist[Math.floor(r * flist.length) % flist.length];
+      g.drawImage(fspr, x + 1, y + 5);
+    } else if (p === 'tree') {
+      var kinds = ['pineT', 'pineS', 'broad'];
+      var kind = kinds[Math.floor(r * 3) % 3];
+      var listT = lit ? SPR_LIT[kind] : SPR[kind];
+      var tspr = listT[Math.floor(hash(x, y, 912) * listT.length) % listT.length];
+      g.drawImage(tspr, x + 8 - (tspr.width >> 1), y + 16 - tspr.height);
+    } else if (p === 'bush') {
+      var blist = lit ? SPR_LIT.bush : SPR.bush;
+      var bspr = blist[Math.floor(r * blist.length) % blist.length];
+      g.drawImage(bspr, x + 8 - (bspr.width >> 1), y + 1);
+    } else if (p === 'rock') {
+      q(1, 9, 14, 6, O); q(2, 8, 12, 6, '#48566c'); q(3, 6, 10, 4, '#6f8094');
+      q(4, 5, 7, 2, '#8e9aa8'); q(5, 5, 3, 1, '#c4cfd8'); q(9, 9, 4, 3, '#39465c');
+      q(3, 14, 10, 1, '#1d2638');
+    } else if (p === 'post') {
+      q(6, 2, 4, 14, O); q(7, 2, 2, 13, W); q(7, 3, 1, 10, WL);
+      q(5, 1, 6, 2, O); q(6, 1, 4, 1, WH); q(6, 8, 4, 1, '#d7b77f');
+    } else if (p === 'laundry') {
+      q(1, 2, 2, 14, O); q(2, 2, 1, 13, W); q(13, 2, 2, 14, O); q(14, 2, 1, 13, WL);
+      P(g, x + 3, y + 4, 11, 1, '#d7b77f');
+      var sway = Math.round(Math.sin(t * 2 + x) * 0.6);
+      q(4 + sway, 5, 3, 5, '#f4ecd0'); q(4 + sway, 5, 3, 1, '#d8343e');
+      q(8, 5, 3, 6, '#5b8ac4'); q(8, 5, 3, 1, '#ffffff');
+      q(11 + sway, 5, 2, 4, '#e2a0b4');
+    } else if (p === 'garden') {
+      q(0, 4, 16, 11, O); q(1, 4, 14, 10, '#6a4a30'); q(1, 4, 14, 1, '#8a6444');
+      for (var gr = 1; gr < 14; gr += 4) {
+        P(g, x + 1, y + 4 + gr, 14, 1, '#4a3322');
+        for (var gc = 2; gc < 13; gc += 4) {
+          P(g, x + gc, y + 3 + gr, 1, 2, '#3f9c56');
+          P(g, x + gc + 1, y + 2 + gr, 1, 1, '#7fd486');
+        }
+      }
+    } else if (p === 'sack') {
+      q(3, 7, 10, 9, O); q(4, 8, 8, 7, '#c9a46a'); q(5, 8, 2, 6, '#e0c08c');
+      q(6, 5, 4, 3, '#8a6a3a'); q(5, 3, 6, 2, '#b89358'); q(5, 3, 6, 1, '#d9b97a');
+      q(4, 14, 8, 1, '#8a6a3a'); q(8, 10, 2, 2, '#a9854f');
+    } else if (p === 'counter') {
+      q(0, 4, 16, 4, O); q(1, 4, 14, 3, W); q(1, 4, 14, 1, WH); q(1, 7, 14, 2, WD);
+      q(1, 9, 2, 7, W); q(13, 9, 2, 7, WD); q(4, 9, 8, 4, '#7a4c2e'); q(4, 9, 8, 1, WL);
+    } else if (p === 'bed') {
+      q(0, 5, 16, 10, O); q(1, 6, 14, 8, '#8a5a3c'); q(4, 6, 11, 4, '#b04a4a'); q(5, 6, 9, 1, '#d96a62');
+      q(2, 5, 4, 4, '#f4ecd0'); q(2, 5, 4, 1, '#ffffff'); q(1, 13, 2, 2, WD); q(13, 13, 2, 2, WD);
+    } else if (p === 'crystal') {
+      q(4, 12, 8, 4, O); q(5, 12, 6, 3, ST); q(5, 12, 6, 1, STL);
+      q(6, 2, 4, 10, '#2d7f9a'); q(7, 1, 2, 2, '#9ff4ff'); q(7, 3, 2, 8, '#5fd6ea');
+      q(7, 4, 1, 5, lit ? '#fff8d0' : '#e6ffff'); q(5, 6, 2, 3, '#3a9fbd'); q(9, 6, 2, 3, '#3a9fbd');
+      if (lit) { q(5, 1, 1, 1, '#fff3b5'); q(11, 4, 1, 1, '#ffe884'); q(3, 8, 1, 1, '#ffd05a'); }
+    } else if (p === 'switch' || p === 'drain' || p === 'lever') {
+      q(3, 11, 10, 4, O); q(4, 11, 8, 3, STD); q(4, 11, 8, 1, ST);
+      q(7, 5, 2, 7, METD); q(7, 4, 2, 2, '#d9b25c'); q(6, 3, 4, 2, MET);
+      if (lit) q(9, 3, 1, 1, '#9ff4ff');
+    } else if (p === 'chest') {
+      q(1, 5, 14, 10, O); q(2, 6, 12, 8, W); q(2, 6, 12, 1, WH);
+      q(1, 9, 14, 2, '#d9b25c'); q(7, 8, 2, 4, '#d9b25c'); q(7, 9, 1, 2, '#4a2c1a');
+      q(2, 11, 3, 2, WL); q(11, 11, 3, 2, '#8a5533');
+      if (lit) q(7, 9, 1, 1, '#fff8d0');
+    } else if (p === 'door') {
+      q(2, 1, 12, 15, O); q(3, 2, 10, 13, W); q(4, 3, 4, 11, WL); q(8, 3, 4, 11, '#7a4c2e');
+      q(7, 2, 2, 13, WD); q(10, 8, 1, 2, '#ffd05a');
+    } else if (p === 'skiff') {
+      drawSkiff(g, t, lit, x + 8 + (Number(boatOffX) || 0), y + 13);
+    } else {
+      /* register/notice board for unknown props so every event is visible */
+      q(2, 4, 12, 11, O); q(3, 5, 10, 9, '#c98b55'); q(4, 6, 8, 1, '#f0e0c0');
+      q(4, 8, 8, 1, '#8a5a3c'); q(4, 10, 6, 1, '#8a5a3c'); q(4, 12, 4, 1, '#d8343e');
+      q(3, 14, 2, 2, WD); q(11, 14, 2, 2, WD);
+    }
+  }
+
+  function drawSpecialEvent(g, ev, tileX, tileY, t, lit, boatOffX) {
+    var art = String((ev && ev.art) || '').toLowerCase();
+    var cx = tileX + 8, base = tileY + 16;
+    if (art === 'sign' || art === 'notice') { drawNotice(g, cx, tileY + 17, t, lit); return; }
+    if (art === 'well') { drawWell(g, cx, base, t, lit); return; }
+    if (art === 'lamp') { drawLamp(g, cx, base, t, lit); return; }
+    if (art === 'fountain') { drawFountainProp(g, cx, base, t, lit); return; }
+    if (art === 'boat' || art === 'skiff') { drawPropArt(g, art, tileX, tileY, t, lit, ev, boatOffX); return; }
+    if (art === 'pier') { drawBollard(g, cx, base - 2, t, lit); return; }
+    if (art === 'forest') { drawPropArt(g, 'tree', tileX, tileY, t, lit, ev); return; }
+    if (art === 'shrine') { drawPropArt(g, 'altar', tileX, tileY, t, lit, ev); return; }
+    if (art === 'pet') { drawVillager(g, cx, base - 2, 'cat', 0, t, 'idle'); return; }
+    if (art === 'offering') {
+      P(g, cx - 5, base - 4, 10, 4, '#39465c'); P(g, cx - 4, base - 4, 8, 1, '#b4bfca');
+      var pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
+      discPx(g, cx, base - 10, 4, '#2d7f9a'); discPx(g, cx, base - 10, 3, pulse > 0.5 ? '#9ff4ff' : '#5fd6ea');
+      P(g, cx - 1, base - 11, 2, 2, '#e6ffff');
+      return;
+    }
+    if (art === 'rock') { drawPropArt(g, 'rock', tileX, tileY, t, lit, ev); return; }
+    if (art === 'chest') { drawPropArt(g, 'chest', tileX, tileY, t, lit, ev); return; }
+    if (art === 'bed') { drawPropArt(g, 'bed', tileX, tileY, t, lit, ev); return; }
+    if (art === 'counter') { drawPropArt(g, 'counter', tileX, tileY, t, lit, ev); return; }
+    if (art === 'crystal') { drawPropArt(g, 'crystal', tileX, tileY, t, lit, ev); return; }
+    if (art === 'switch' || art === 'drain') { drawPropArt(g, 'switch', tileX, tileY, t, lit, ev); return; }
+    if (art === 'stairsup' || art === 'stairs') { drawPropArt(g, 'stairUp', tileX, tileY, t, lit, ev); return; }
+    if (art === 'stairsdown') { drawPropArt(g, 'stairDown', tileX, tileY, t, lit, ev); return; }
+    if (art === 'door') { drawPropArt(g, 'door', tileX, tileY, t, lit, ev); return; }
+    if (art === 'altar') { drawPropArt(g, 'altar', tileX, tileY, t, lit, ev); return; }
+    if (art === 'fight') {
+      P(g, cx - 7, base - 3, 14, 3, '#39181e'); P(g, cx - 6, base - 4, 12, 2, '#c9b28a');
+      linePx(g, cx - 5, base - 16, cx + 4, base - 6, '#dbe4ec');
+      linePx(g, cx + 5, base - 16, cx - 4, base - 6, '#dbe4ec');
+      P(g, cx - 6, base - 16, 4, 2, '#ffd05a'); P(g, cx + 3, base - 16, 4, 2, '#ffd05a');
+      if (lit) P(g, cx - 1, base - 12, 2, 2, '#fff3b5');
+      return;
+    }
+    if (art === 'tower') {
+      P(g, cx - 8, base - 22, 16, 22, '#1b2740'); P(g, cx - 6, base - 20, 12, 20, '#4c5d78');
+      P(g, cx - 6, base - 20, 3, 20, '#8ea0b6'); P(g, cx + 4, base - 20, 2, 20, '#2e3b54');
+      P(g, cx - 8, base - 26, 16, 5, '#26324a'); P(g, cx - 5, base - 2, 10, 2, '#141d30');
+      P(g, cx - 2, base - 14, 4, 6, lit ? '#ffe884' : '#29476a');
+      return;
+    }
+    if (art === 'gate') { drawPropArt(g, 'fence', tileX, tileY, t, lit, ev); return; }
+    if (art === 'cottage' || art === 'house' || art === 'store' || art === 'shop' || art === 'inn' || art === 'temple' || art === 'town' || art === 'beach' || art === 'bridge' || art === 'ending' || art === 'maren' || art === 'elder' || art === 'fisher' || art === 'villager' || art === 'merchant' || art === 'innkeeper' || art === 'temple' || art === 'smith') {
+      drawPropArt(g, 'post', tileX, tileY, t, lit, ev);
+      return;
+    }
+    drawPropArt(g, 'crate', tileX, tileY, t, lit, ev);
+  }
+
+  function drawDecorationTree(g, kind, variant, tx, ty, t, lit, jitterX, baseOffset) {
+    var list = lit ? SPR_LIT[kind] : SPR[kind];
+    if (!list || !list.length) return;
+    var spr = list[((variant % list.length) + list.length) % list.length];
+    var bx = tx * TS + 8 + jitterX;
+    var by = (ty + 1) * TS + baseOffset;
+    g.drawImage(spr, Math.round(bx - (spr.width >> 1)), Math.round(by - spr.height));
+  }
+
+  function decorateTile(y, fn, list) {
+    list.push({ y: y, draw: fn });
+  }
+
+  function pushTreeDecoration(list, tx, ty, v, lit, jitter) {
+    var kinds = ['pineT', 'pineS', 'broad'];
+    var kind = kinds[((Math.floor(v * 3) % 3) + 3) % 3];
+    var variant = Math.floor(hash(tx, ty, 707) * 4);
+    decorateTile((ty + 1) * TS, function (gc, tt, ll) {
+      drawDecorationTree(gc, kind, variant, tx, ty, tt, ll, jitter, 0);
+    }, list);
+  }
+
+  function pushBushDecoration(list, tx, ty, v, lit) {
+    var bx = tx * TS + 8 + Math.round((hash(tx, ty, 708) - 0.5) * 5);
+    var by = (ty + 1) * TS - 1;
+    var variant = Math.floor(hash(tx, ty, 709) * 4);
+    decorateTile(by, function (gc, tt, ll) {
+      var listB = ll ? SPR_LIT.bush : SPR.bush;
+      var spr = listB[((variant % listB.length) + listB.length) % listB.length];
+      gc.drawImage(spr, Math.round(bx - (spr.width >> 1)), Math.round(by - spr.height));
+    }, list);
+  }
+
+  function pushFlowerDecoration(list, tx, ty, v, lit) {
+    var fx = tx * TS + 5 + Math.round(hash(tx, ty, 710) * 6);
+    var fy = (ty + 1) * TS - 1;
+    var variant = Math.floor(hash(tx, ty, 711) * 6);
+    decorateTile(fy, function (gc, tt, ll) {
+      var listF = ll ? SPR_LIT.flowers : SPR.flowers;
+      var spr = listF[((variant % listF.length) + listF.length) % listF.length];
+      gc.drawImage(spr, Math.round(fx - 7), Math.round(fy - 10));
+      if (ll && (tx + ty) % 3 === 0) P(gc, fx - 2, fy - 8, 1, 1, '#fff7c4');
+    }, list);
+  }
+
+  function buildDecorations(list, tx0, tx1, ty0, ty1, mapW, mapH, reserved, artAt, tileAt) {
+    var dtx0 = Math.max(0, tx0 - 2), dtx1 = Math.min(mapW - 1, tx1 + 2);
+    var dty0 = Math.max(0, ty0 - 4), dty1 = Math.min(mapH - 1, ty1 + 2);
+    for (var ty = dty0; ty <= dty1; ty++) {
+      for (var tx = dtx0; tx <= dtx1; tx++) {
+        var art = artAt(tx, ty);
+        var key = tx + ',' + ty;
+        var isRes = !!reserved[key];
+        if (art === 'tree') {
+          if (!isRes) pushTreeDecoration(list, tx, ty, hash(tx, ty, 705), false, Math.round((hash(tx, ty, 706) - 0.5) * 4));
+          continue;
+        }
+        if (art === 'grass' || art === 'hill' || art === 'flowers') {
+          if (!isRes) {
+            var tile = tileAt(tx, ty);
+            var walk = !!(tile && tile.walk);
+            var h1 = hash(tx, ty, 701), h2 = hash(tx, ty, 702), h3 = hash(tx, ty, 703);
+            if (!walk) {
+              if (h1 < 0.085) pushTreeDecoration(list, tx, ty, h1 * 12, false, Math.round((h2 - 0.5) * 4));
+              else if (h2 < 0.055) pushBushDecoration(list, tx, ty, h2, false);
+              else if (h3 < 0.085) pushFlowerDecoration(list, tx, ty, h3, false);
+            } else if (art === 'grass' && h3 < 0.03) {
+              pushFlowerDecoration(list, tx, ty, h3, false);
+            }
+          }
+        }
+        if (artIsDock(art)) {
+          var leftW = artIsWater(artAt(tx - 1, ty)), rightW = artIsWater(artAt(tx + 1, ty));
+          var topW = artIsWater(artAt(tx, ty - 1)), botW = artIsWater(artAt(tx, ty + 1));
+          var hb = hash(tx, ty, 711);
+          if ((leftW || rightW) && hb < 0.40) {
+            var sideLeft = leftW && (!rightW || hb < 0.2);
+            var bx = tx * TS + (sideLeft ? 3 : 13);
+            var by = ty * TS + 6 + Math.floor(hash(tx, ty, 712) * 8);
+            (function (x0, y0) {
+              decorateTile(y0, function (gc, tt, ll) { drawBollard(gc, x0, y0, tt, ll); }, list);
+            })(bx, by);
+          }
+          if (botW && hash(tx, ty, 713) < 0.30) {
+            (function (x0, y0) {
+              decorateTile(y0, function (gc, tt, ll) { drawBollard(gc, x0, y0, tt, ll); }, list);
+            })(tx * TS + 8, ty * TS + 14);
+          }
+          if (topW && hash(tx, ty, 714) < 0.25) {
+            (function (x0, y0) {
+              decorateTile(y0, function (gc, tt, ll) { drawBollard(gc, x0, y0, tt, ll); }, list);
+            })(tx * TS + 8, ty * TS + 11);
+          }
+          if (!isRes && hash(tx, ty, 715) < 0.05) {
+            var isCrate = hash(tx, ty, 716) < 0.55;
+            var cx0 = tx * TS + 5 + Math.floor(hash(tx, ty, 717) * 4);
+            var cy0 = ty * TS + 16;
+            (function (xx, yy, crate, ll0) {
+              decorateTile(yy, function (gc, tt, ll) {
+                if (crate) gc.drawImage(ll ? CRATE_LIT : CRATE, xx, yy - 14);
+                else gc.drawImage(ll ? BARREL_LIT : BARREL, xx, yy - 14);
+              }, list);
+            })(cx0, cy0, isCrate);
+          }
+          if (hash(tx, ty, 718) < 0.018) {
+            var gx0 = tx * TS + 4 + Math.floor(hash(tx, ty, 719) * 8);
+            var gy0 = ty * TS + 14;
+            var gl = hash(tx, ty, 720) < 0.5;
+            (function (xx, yy, left, phase) {
+              decorateTile(yy, function (gc, tt, ll) { drawGull(gc, xx, yy, left, tt + phase); }, list);
+            })(gx0, gy0, gl, hash(tx, ty, 721));
+          }
+        }
+        if (artIsWater(art)) {
+          var dl = artIsDock(artAt(tx - 1, ty)), dr = artIsDock(artAt(tx + 1, ty));
+          var dt = artIsDock(artAt(tx, ty - 1)), db = artIsDock(artAt(tx, ty + 1));
+          if ((dl || dr || dt || db) && hash(tx, ty, 731) < 0.26) {
+            var pxl = tx * TS + 8 + (dl ? 4 : (dr ? -4 : 0));
+            var pyl = ty * TS + 10 + (dt ? 3 : (db ? -3 : 0));
+            var phl = 14 + Math.floor(hash(tx, ty, 732) * 7);
+            (function (xx, yy, hh) {
+              decorateTile(yy, function (gc, tt, ll) { drawPiling(gc, xx, yy, hh, tt, ll); }, list);
+            })(pxl, pyl, phl);
+          }
+          var waterNeighbors = 0;
+          for (var wy0 = -1; wy0 <= 1; wy0++) {
+            for (var wx0 = -1; wx0 <= 1; wx0++) {
+              if (!wx0 && !wy0) continue;
+              if (artIsWater(artAt(tx + wx0, ty + wy0))) waterNeighbors++;
+            }
+          }
+          var nearRes = false;
+          if (isRes) nearRes = true;
+          else {
+            for (var nry = -2; nry <= 2 && !nearRes; nry++) {
+              for (var nrx = -2; nrx <= 2; nrx++) {
+                if (reserved[(tx + nrx) + ',' + (ty + nry)]) { nearRes = true; break; }
+              }
+            }
+          }
+          if (!nearRes && (dl || dr || dt || db) && waterNeighbors >= 4 && tx > 1 && tx < mapW - 2 && hash(tx, ty, 741) < 0.022) {
+            var boatKind = hash(tx, ty, 742) < 0.48 ? 'boat' : 'skiff';
+            var bcx = tx * TS + 8, bwl = ty * TS + 13;
+            (function (cx0, wl0, kind0, phase0) {
+              decorateTile(wl0, function (gc, tt, ll) {
+                if (kind0 === 'boat') drawBoat(gc, tt + phase0, ll, cx0, wl0);
+                else drawSkiff(gc, tt + phase0, ll, cx0, wl0);
+              }, list);
+            })(bcx, bwl, boatKind, hash(tx, ty, 743) * 3);
+          } else if (waterNeighbors >= 7 && hash(tx, ty, 751) < 0.0055) {
+            var bx1 = tx * TS + 8, by1 = ty * TS + 5;
+            var body = hash(tx, ty, 752) < 0.5 ? '#e04a3e' : '#f1dfb2';
+            var phase1 = hash(tx, ty, 753) * 3;
+            (function (xx, yy, ph0, bd) {
+              decorateTile(yy + 8, function (gc, tt, ll) { drawBuoy(gc, xx, yy, tt, ph0, bd, ll); }, list);
+            })(bx1, by1, phase1, body);
+          } else if (waterNeighbors >= 8 && hash(tx, ty, 761) < 0.0045) {
+            var rx1 = tx * TS + 8, ry1 = ty * TS + 10;
+            var rw = 20 + Math.floor(hash(tx, ty, 762) * 10);
+            var rh = 13 + Math.floor(hash(tx, ty, 763) * 5);
+            var rseed = Math.floor(hash(tx, ty, 764) * 900);
+            (function (xx, yy, ww, hh, sd) {
+              decorateTile(yy, function (gc, tt, ll) { drawRock(gc, xx, yy, ww, hh, sd, tt, ll); }, list);
+            })(rx1, ry1, rw, rh, rseed);
+          }
+        }
+        if ((art === 'sand' || art === 'shore') && !isRes && hash(tx, ty, 771) < 0.012) {
+          var adjWater = artIsWater(artAt(tx - 1, ty)) || artIsWater(artAt(tx + 1, ty)) ||
+            artIsWater(artAt(tx, ty - 1)) || artIsWater(artAt(tx, ty + 1));
+          if (adjWater) {
+            var sxg = tx * TS + 4 + Math.floor(hash(tx, ty, 772) * 8);
+            var syg = ty * TS + 13;
+            var sleft = hash(tx, ty, 773) < 0.5;
+            (function (xx, yy, left, ph0) {
+              decorateTile(yy, function (gc, tt, ll) { drawGull(gc, xx, yy, left, tt + ph0); }, list);
+            })(sxg, syg, sleft, hash(tx, ty, 774));
+          }
+        }
+      }
+    }
+  }
+
   function drawVillage(ctx, gState, x, y, facing, step, t) {
     ensureInit();
     x = (typeof x === 'number' && isFinite(x)) ? x : 12;
     y = (typeof y === 'number' && isFinite(y)) ? y : 24;
-    t = +t || 0;
+    t = Number(t);
+    if (!isFinite(t)) t = 0;
     gState = normalizeState(gState);
     var lit = lightFlagOf(gState);
 
@@ -3083,10 +3887,39 @@
     }
     var worldW = mapW * TS, worldH = mapH * TS;
 
+    var tileCache = {};
+    function tileAt(tx, ty) {
+      if (!map || tx < 0 || ty < 0 || tx >= mapW || ty >= mapH) return null;
+      var key = tx + ',' + ty;
+      if (ownProp(tileCache, key)) return tileCache[key];
+      var tile = (A && typeof A.tile === 'function') ? A.tile(gState, tx, ty) : null;
+      tileCache[key] = tile || null;
+      return tileCache[key];
+    }
+    function artAt(tx, ty) {
+      var tile = tileAt(tx, ty);
+      return (tile && tile.art) ? String(tile.art) : 'void';
+    }
+
+    var activeEvents = (A && map && typeof A.events === 'function') ? (A.events(gState) || []) : [];
+    var rawBuildings = (A && map && typeof A.buildings === 'function') ? (A.buildings(gState) || []) : [];
+    var buildingList = [];
+    var cottageOrdinal = 0;
+    for (var bi = 0; bi < rawBuildings.length; bi++) {
+      var rb = rawBuildings[bi];
+      if (!rb || rb.active === false) continue;
+      var eb = enrichBuilding(rb, map);
+      var variant = buildingVariant(eb, cottageOrdinal);
+      if (variant !== 'gate') cottageOrdinal++;
+      buildingList.push({ raw: rb, b: eb, variant: variant });
+    }
+
     var footX = (x + 0.5) * TS, footY = (y + 0.5) * TS;
-    var tx = clamp(footX - 128, 0, Math.max(0, worldW - VIEW_W));
-    var ty = clamp(footY - 132, 0, Math.max(0, worldH - VIEW_H));
-    if (!cam.init || t < cam.lastT || (t - cam.lastT) > 0.22 ||
+    var maxCamX = Math.max(0, worldW - VIEW_W), maxCamY = Math.max(0, worldH - VIEW_H);
+    var tx = clamp(footX - 128, 0, maxCamX);
+    var ty = clamp(footY - 132, 0, maxCamY);
+    var mapKey = (map && map.id !== undefined) ? String(map.id) : String(gState.map || '');
+    if (!cam.init || cam.mapId !== mapKey || t < cam.lastT || (t - cam.lastT) > 0.22 ||
         Math.abs(footX - cam.lastFootX) > 96 || Math.abs(footY - cam.lastFootY) > 96) {
       cam.x = tx; cam.y = ty; cam.init = true;
     } else {
@@ -3095,134 +3928,164 @@
       cam.x += (tx - cam.x) * k;
       cam.y += (ty - cam.y) * k;
     }
-    cam.lastT = t; cam.lastFootX = footX; cam.lastFootY = footY;
-    var camX = clamp(Math.round(cam.x), 0, Math.max(0, worldW - VIEW_W));
-    var camY = clamp(Math.round(cam.y), 0, Math.max(0, worldH - VIEW_H));
+    cam.lastT = t; cam.lastFootX = footX; cam.lastFootY = footY; cam.mapId = mapKey;
+    var camX, camY;
+    if (worldW <= VIEW_W) camX = -Math.round((VIEW_W - worldW) / 2);
+    else camX = clamp(Math.round(cam.x), 0, maxCamX);
+    if (worldH <= VIEW_H) camY = -Math.round((VIEW_H - worldH) / 2);
+    else camY = clamp(Math.round(cam.y), 0, maxCamY);
 
     ctx.save();
     ctx.fillStyle = '#0a1428';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     ctx.translate(-camX, -camY);
 
-    var tx0 = Math.floor(camX / TS), tx1 = Math.floor((camX + VIEW_W - 1) / TS);
-    var ty0 = Math.floor(camY / TS), ty1 = Math.floor((camY + VIEW_H - 1) / TS);
-    var i;
+    var visTx0 = Math.floor(camX / TS), visTx1 = Math.floor((camX + VIEW_W - 1) / TS);
+    var visTy0 = Math.floor(camY / TS), visTy1 = Math.floor((camY + VIEW_H - 1) / TS);
 
-    /* 1 — animated sea below the shoreline */
-    if (map && camY + VIEW_H > SEA_Y) {
-      var frames = getWaterFrames(lit);
-      var wf = frames[Math.floor(t * 7) % WATER_FRAMES];
-      var sx0 = Math.max(0, Math.floor(camX / 64) * 64);
-      var sx1 = Math.min(worldW, camX + VIEW_W + 64);
-      var sy0 = Math.max(SEA_Y, Math.floor(camY / 64) * 64);
-      var sy1 = Math.min(worldH, camY + VIEW_H + 64);
-      for (var wy = sy0; wy < sy1; wy += 64) {
-        for (var wx = sx0; wx < sx1; wx += 64) {
-          ctx.drawImage(wf, wx, wy);
-        }
+    /* 1 — animated water tiles */
+    var frames = getWaterFrames(lit);
+    var wf = frames[(((Math.floor(t * 7) % WATER_FRAMES) + WATER_FRAMES) % WATER_FRAMES)];
+    for (var wty = visTy0; wty <= visTy1; wty++) {
+      for (var wtx = visTx0; wtx <= visTx1; wtx++) {
+        if (!artIsWater(artAt(wtx, wty))) continue;
+        drawWaterTile(ctx, wf, wtx, wty);
       }
-      if (lit) drawLitShafts(ctx, camX, camY, t);
-      drawLitWater(ctx, camX, camY, t, lit);
-      drawSurf(ctx, camX, camY, t, lit);
     }
 
-    /* 2 — shore + village ground tiles via Atlas */
+    /* 2 — animated light shafts and water glints (under land tiles) */
+    if (lit) drawLitShafts(ctx, camX, camY, t, artAt, mapW, mapH);
+    drawLitWater(ctx, camX, camY, t, lit, artAt, mapW, mapH);
+
+    /* 3 — map-driven terrain tiles */
     var tileSet = lit ? TILES_LIT : TILES;
-    for (var ty2 = ty0; ty2 <= ty1; ty2++) {
-      for (var tx2 = tx0; tx2 <= tx1; tx2++) {
-        var tile = (A && map && typeof A.tile === 'function') ? A.tile(gState, tx2, ty2) : null;
-        if (!tile) continue;
-        var art = tile.art;
-        if (!art || art === 'water' || art === 'void') continue;
-        if (art === 'dock' && ty2 < 20) continue;
+    for (var ty2 = visTy0; ty2 <= visTy1; ty2++) {
+      for (var tx2 = visTx0; tx2 <= visTx1; tx2++) {
+        var art = artAt(tx2, ty2);
+        if (!art || art === 'void' || artIsWater(art)) continue;
         var arr = tileSet[art] || tileSet.grass;
         if (!arr || !arr.length) continue;
-        var vi = Math.floor(hash(tx2, ty2, 97 + art.charCodeAt(0)) * arr.length);
+        var vi = Math.floor(hash(tx2, ty2, 97 + art.charCodeAt(0)) * arr.length) % arr.length;
         ctx.drawImage(arr[vi], tx2 * TS, ty2 * TS);
       }
     }
-    /* 2b — dock tile edge trim */
-    for (ty2 = Math.max(ty0, 19); ty2 <= ty1; ty2++) {
-      for (tx2 = tx0; tx2 <= tx1; tx2++) {
-        var te = (A && map && typeof A.tile === 'function') ? A.tile(gState, tx2, ty2) : null;
-        if (te && te.art === 'dock') drawDockEdges(ctx, tx2, ty2, lit);
+
+    /* 4 — shoreline foam and wet edges around every water body */
+    drawWaterEdges(ctx, camX, camY, t, lit, artAt, mapW, mapH);
+
+    /* 5 — dock tile trim, ropes and plaza medallion */
+    var dockAt = function (a, b) { return artIsDock(artAt(a, b)); };
+    for (var dty = Math.max(0, visTy0); dty <= Math.min(mapH - 1, visTy1); dty++) {
+      for (var dtx = Math.max(0, visTx0); dtx <= Math.min(mapW - 1, visTx1); dtx++) {
+        if (artIsDock(artAt(dtx, dty))) drawDockEdges(ctx, dtx, dty, lit, dockAt);
       }
     }
-    /* 2c — square medallion, dock rope lines */
-    drawPlazaDecal(ctx, camX, camY);
-    if (camY + VIEW_H > 318 && camY < 500) {
-      if (camX + VIEW_W > 140 && camX < 310) drawDockRopes(ctx, lit);
+    drawDockRopesGeneral(ctx, camX, camY, t, lit, artAt, mapW, mapH);
+    drawPlazaDecal(camX, camY, ctx, artAt, mapW, mapH);
+
+    /* 6 — reserve tiles around buildings/events so generated greenery stays clear */
+    var reserved = {};
+    function reserve(txr, tyr) {
+      if (txr >= 0 && tyr >= 0 && txr < mapW && tyr < mapH) reserved[txr + ',' + tyr] = true;
+    }
+    for (var rbi = 0; rbi < buildingList.length; rbi++) {
+      var rb0 = buildingList[rbi].raw;
+      var bw = Number(rb0.w), bh = Number(rb0.h);
+      if (!isFinite(bw) || bw < 1) bw = 5;
+      if (!isFinite(bh) || bh < 1) bh = 4;
+      var bx0 = Math.floor(Number(rb0.x) || 0), by0 = Math.floor(Number(rb0.y) || 0);
+      for (var rdy = -1; rdy <= Math.ceil(bh); rdy++) {
+        for (var rdx = -1; rdx <= Math.ceil(bw); rdx++) reserve(bx0 + rdx, by0 + rdy);
+      }
+    }
+    for (var rei = 0; rei < activeEvents.length; rei++) {
+      var rev = activeEvents[rei];
+      if (!rev) continue;
+      var rex = Number(rev.x), rey = Number(rev.y);
+      if (isFinite(rex) && isFinite(rey)) {
+        for (var rry = -1; rry <= 1; rry++) {
+          for (var rrx = -1; rrx <= 1; rrx++) reserve(Math.floor(rex) + rrx, Math.floor(rey) + rry);
+        }
+      }
     }
 
-    /* 3 — buildings and active map events sorted with scenery and player */
+    /* 7 — depth-sorted actors */
     var actors = [];
-    var bList = (A && map && typeof A.buildings === 'function') ? A.buildings(gState) : [];
-    var cottageOrdinal = 0;
-    for (i = 0; i < bList.length; i++) {
-      (function (bld) {
-        if (!bld || !bld.active) return;
+    for (var bIdx = 0; bIdx < buildingList.length; bIdx++) {
+      (function (entry) {
+        var bld = entry.b;
         var door = buildingDoorTile(bld);
-        var variant = buildingVariant(bld, cottageOrdinal);
-        if (variant !== 'gate') cottageOrdinal++;
-        var by = door.y * TS + (variant === 'gate' ? 24 : (variant === 'right' ? 23 : 22));
+        var doorXpx = door.x * TS, doorYpx = door.y * TS;
+        var baseY = doorYpx + (entry.variant === 'gate' ? 24 : (entry.variant === 'right' ? 23 : 22));
         actors.push({
-          y: by,
-          draw: function (gc, tt, ll) { drawVillageBuilding(gc, bld, tt, ll, variant); }
+          y: baseY,
+          draw: function (gc, tt, ll) {
+            if (trySettlementBuilding(gc, bld, doorXpx, doorYpx, tt, ll)) return;
+            drawVillageBuilding(gc, bld, tt, ll, entry.variant);
+          }
         });
-      })(bList[i]);
+      })(buildingList[bIdx]);
     }
-    var activeEvents = (A && map && typeof A.events === 'function') ? A.events(gState) : [];
-    for (i = 0; i < activeEvents.length; i++) {
+
+    for (var evIdx = 0; evIdx < activeEvents.length; evIdx++) {
       (function (ev, idx) {
         if (!ev || ev._building || ev.building) return;
         var evx = Number(ev.x), evy = Number(ev.y);
         if (!isFinite(evx) || !isFinite(evy)) return;
-        var ex = (evx + 0.5) * TS;
-        var ey = (evy + 0.5) * TS;
+        var tileX = evx * TS, tileY = evy * TS;
+        var ex = (evx + 0.5) * TS, ey = (evy + 0.5) * TS;
         var art = String(ev.art || '').toLowerCase();
-        if (art === 'sign' || art === 'notice') {
+        var boatOff = 0;
+        if (artIsDock(artAt(Math.floor(evx) - 1, Math.floor(evy)))) boatOff = 33;
+        else if (artIsDock(artAt(Math.floor(evx) + 1, Math.floor(evy)))) boatOff = -33;
+        if (art === 'prop') {
+          var propName = String(ev.prop || '').toLowerCase();
+          var worldProp = propName === 'lamp' || propName === 'well' || propName === 'fountain' || propName === 'boat' || propName === 'skiff';
           actors.push({
-            y: ey + 9,
-            draw: function (gc, tt, ll) { drawNotice(gc, ex, ey + 9, tt, ll); }
-          });
-        } else if (art === 'well') {
-          actors.push({
-            y: ey + 8,
-            draw: function (gc, tt, ll) { drawWell(gc, ex, ey + 8, tt, ll); }
-          });
-        } else if (art === 'lamp') {
-          actors.push({
-            y: ey + 8,
-            draw: function (gc, tt, ll) { drawLamp(gc, ex, ey + 8, tt, ll); }
-          });
-        } else if (isNpcEvent(ev)) {
-          var style = npcStyleFor(ev);
-          var phase = (idx * 1.7) % 5;
-          actors.push({
-            y: ey,
+            y: tileY + 15,
             draw: function (gc, tt, ll) {
-              if (style === 'maren') drawMaren(gc, ex, ey, tt, ll);
-              else drawVillager(gc, ex, ey, style, phase, tt);
+              if (!worldProp && trySettlementProp(gc, ev, tileX, tileY, tt, ll)) return;
+              drawPropArt(gc, ev.prop, tileX, tileY, tt, ll, ev, (propName === 'boat' || propName === 'skiff') ? boatOff : 0);
             }
           });
+          return;
         }
-      })(activeEvents[i], i);
+        if (isNpcEvent(ev)) {
+          var style = npcStyleFor(ev);
+          var phase = (idx * 1.7) % 5;
+          var pos0 = npcPosition(ev, t, phase);
+          actors.push({
+            y: pos0.y + 7,
+            draw: function (gc, tt, ll) {
+              var pos = npcPosition(ev, tt, phase);
+              if (style === 'maren') {
+                drawMaren(gc, pos.x, pos.y, tt, ll);
+                return;
+              }
+              if (art === 'npc' && trySettlementNpc(gc, ev, tileX, tileY, tt, ll)) return;
+              drawVillager(gc, pos.x, pos.y, style, phase, tt, pos.pose);
+            }
+          });
+          return;
+        }
+        var base = (art === 'sign' || art === 'notice' || art === 'well' || art === 'lamp') ? tileY + 17 : tileY + 15;
+        actors.push({
+          y: base,
+          draw: function (gc, tt, ll) { drawSpecialEvent(gc, ev, tileX, tileY, tt, ll, boatOff); }
+        });
+      })(activeEvents[evIdx], evIdx);
     }
+
+    /* 8 — tile-derived decorations (flowers, shrubs, trees, docks, boats, rocks) */
+    var decorations = [];
+    buildDecorations(decorations, visTx0, visTx1, visTy0, visTy1, mapW, mapH, reserved, artAt, tileAt);
+    for (var di = 0; di < decorations.length; di++) actors.push(decorations[di]);
+
     actors.push({ y: footY, draw: function (gc) { drawPlayer(gc, x, y, facing, step); } });
     actors.sort(function (a, b2) { return a.y - b2.y; });
+    for (var ai = 0; ai < actors.length; ai++) actors[ai].draw(ctx, t, lit);
 
-    var ai = 0;
-    for (i = 0; i < PROPS.length; i++) {
-      var prop = PROPS[i];
-      while (ai < actors.length && actors[ai].y <= prop.y) {
-        actors[ai].draw(ctx, t, lit);
-        ai++;
-      }
-      prop.draw(ctx, t, lit);
-    }
-    while (ai < actors.length) { actors[ai].draw(ctx, t, lit); ai++; }
-
-    if (lit) drawLitMotes(ctx, camX, camY, t);
+    if (lit) drawLitMotes(ctx, camX, camY, t, worldW, worldH);
 
     ctx.restore();
   }
@@ -3231,7 +4094,7 @@
     draw: drawVillage,
     title: drawTitle,
     terrain: ['grass', 'sand', 'road', 'sea', 'river', 'mountain', 'tree', 'floor', 'wall', 'bridge', 'broken', 'path', 'plank', 'rug', 'stone', 'water', 'flowers', 'block', 'dirt', 'dock', 'pier', 'cobble', 'plaza', 'shore', 'fence', 'hill'],
-    arts: ['town', 'tower', 'forest', 'shrine', 'beach', 'bridge', 'chest', 'fight', 'npc', 'pet', 'offering', 'stairs', 'door', 'bed', 'counter', 'crystal', 'switch', 'rock', 'sign', 'gate', 'cottage', 'maren', 'elder', 'fisher', 'villager', 'merchant', 'innkeeper', 'smith', 'temple', 'shop', 'inn', 'store', 'house', 'well', 'lamp', 'notice', 'boat', 'skiff', 'pier', 'drain', 'fountain', 'ending']
+    arts: ['town', 'tower', 'forest', 'shrine', 'beach', 'bridge', 'chest', 'fight', 'npc', 'pet', 'offering', 'stairs', 'door', 'bed', 'counter', 'crystal', 'switch', 'rock', 'sign', 'gate', 'cottage', 'maren', 'elder', 'fisher', 'villager', 'merchant', 'innkeeper', 'smith', 'temple', 'shop', 'inn', 'store', 'house', 'well', 'lamp', 'notice', 'boat', 'skiff', 'pier', 'drain', 'fountain', 'ending', 'prop', 'stairsUp', 'stairsDown', 'altar']
   };
   window.FieldArt = {
     draw: function (ctx, gOrX, xOrY, yOrFacing, facingOrStep, stepOrT, tOrLit) {

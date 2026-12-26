@@ -31,6 +31,29 @@
     say: true, go: true, battle: true, take: true, give: true, set: true,
     gold: true, xp: true, service: true, rest: true, stage: true, ending: true
   };
+  var BUILDING_ARTS = { cottage: true, gate: true };
+  var BUILDING_STYLES = {
+    inn: true, apothecary: true, smith: true, temple: true, tavern: true,
+    elder: true, warehouse: true, fisher: true, cottage: true, gate: true,
+    stall: true
+  };
+  var BUILDING_WALLS = { stone: true, timber: true };
+  var PROP_IDS = {
+    table: true, chair: true, wardrobe: true, shelf: true, bottle: true,
+    forge: true, anvil: true, pew: true, altar: true, candle: true,
+    lamp: true, barrel: true, crate: true, plant: true, painting: true,
+    book: true, fireplace: true, partition: true, stairUp: true,
+    stairDown: true, net: true, cart: true, stall: true, boat: true,
+    fence: true, well: true, fountain: true, flower: true, tree: true,
+    bush: true, rock: true, post: true, laundry: true, garden: true,
+    sack: true
+  };
+  var NPC_STYLES = {
+    guard: true, sailor: true, worker: true, merchant: true, elder: true,
+    priest: true, child: true, villager: true, smith: true, fisher: true,
+    maren: true, cat: true, dog: true
+  };
+  var MOTION_KINDS = { wander: true, patrol: true, seated: true, working: true };
 
   var ISLAND_TERRAIN = [
     'grass', 'sand', 'road', 'sea', 'river', 'mountain', 'tree', 'floor', 'wall',
@@ -58,8 +81,9 @@
   var VILLAGE_EVENTS = ISLAND_EVENTS.concat([
     'maren', 'elder', 'fisher', 'villager', 'merchant', 'innkeeper', 'smith',
     'temple', 'shop', 'inn', 'store', 'house', 'well', 'lamp', 'notice',
-    'boat', 'skiff', 'pier', 'drain', 'fountain', 'ending'
+    'boat', 'skiff', 'pier', 'drain', 'fountain', 'ending', 'prop'
   ]);
+  var LOCAL_EVENTS = ISLAND_EVENTS.concat(['prop']);
 
   /* Explicit registries are mutable so renderers/tools can register assets. */
   var explicitRegistry = {
@@ -309,7 +333,12 @@
       addList(terrain, VILLAGE_TERRAIN);
       addList(events, VILLAGE_EVENTS);
       renderer = 'VillageArt';
-    } else if (profile === 'overworld' || profile === 'local') {
+    } else if (profile === 'local') {
+      addList(terrain, ISLAND_TERRAIN);
+      addList(terrain, LOCAL_TERRAIN);
+      addList(events, LOCAL_EVENTS);
+      renderer = 'IslandArt';
+    } else if (profile === 'overworld') {
       addList(terrain, ISLAND_TERRAIN);
       addList(terrain, LOCAL_TERRAIN);
       addList(events, ISLAND_EVENTS);
@@ -326,6 +355,7 @@
       addList(events, ISLAND_EVENTS);
       addList(events, TOWER_EVENTS);
       addList(events, VILLAGE_EVENTS);
+      addList(events, LOCAL_EVENTS);
     }
 
     function collectFor(source) {
@@ -475,6 +505,7 @@
 
       /* ---------------- catalog and item/enemy universes ---------------- */
       var itemSet = {};
+      var gearSet = {};
       var enemySet = {};
       var catalog = isObj(book.catalog) ? book.catalog : null;
       var catalogFile = sources.catalog;
@@ -486,6 +517,9 @@
         fail(catalogFile, 'catalog', 'items must be an object keyed by item id.');
       } else {
         for (var ik in catalog.items) if (own(catalog.items, ik)) addSimple(itemSet, ik);
+      }
+      if (isObj(catalog.gear)) {
+        for (var gk in catalog.gear) if (own(catalog.gear, gk)) addSimple(gearSet, gk);
       }
       if (!isObj(catalog.enemies)) {
         fail(catalogFile, 'catalog', 'enemies must be an object keyed by enemy id.');
@@ -705,6 +739,159 @@
         }
       }
 
+      function templateDims(tpl) {
+        var door = isObj(tpl && tpl.door) ? tpl.door : {};
+        return {
+          w: tpl && tpl.w !== undefined ? tpl.w : 5,
+          h: tpl && tpl.h !== undefined ? tpl.h : 4,
+          doorX: door.x !== undefined ? door.x : 2,
+          doorY: door.y !== undefined ? door.y : 3
+        };
+      }
+
+      function validateBuildingLook(file, record, obj) {
+        if (obj.style !== undefined) {
+          if (typeof obj.style !== 'string' || !own(BUILDING_STYLES, obj.style)) {
+            fail(file, record, 'style "' + String(obj.style) +
+              '" must be one of inn, apothecary, smith, temple, tavern, elder, warehouse, fisher, cottage, gate, stall.');
+          }
+        }
+        if (obj.roof !== undefined) {
+          if (typeof obj.roof !== 'string' || !/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(obj.roof)) {
+            fail(file, record, 'roof must be a hex color string such as "#b5533c" when present.');
+          }
+        }
+        if (obj.walls !== undefined) {
+          if (typeof obj.walls !== 'string' || !own(BUILDING_WALLS, obj.walls)) {
+            fail(file, record, 'walls must be "stone" or "timber" when present.');
+          }
+        }
+        if (obj.sign !== undefined) {
+          var signStyle = null;
+          if (typeof obj.sign === 'string') signStyle = obj.sign;
+          else if (isObj(obj.sign) && typeof obj.sign.style === 'string') signStyle = obj.sign.style;
+          if (signStyle === null || !isText(signStyle) || !own(BUILDING_STYLES, signStyle)) {
+            fail(file, record, 'sign must be a known style name when present (inn, apothecary, smith, temple, tavern, elder, warehouse, fisher, cottage, gate, stall).');
+          }
+        }
+      }
+
+      function validateMotion(file, record, ev, inBounds, width, height) {
+        var motion = ev.motion;
+        if (!isObj(motion)) {
+          fail(file, record, 'motion must be an object { kind, radius, points }.');
+          return;
+        }
+        for (var mk in motion) {
+          if (!own(motion, mk)) continue;
+          if (mk !== 'kind' && mk !== 'radius' && mk !== 'points') {
+            fail(file, record, 'unknown motion field "' + mk + '". Allowed: kind, radius, points.');
+          }
+        }
+        var kind = motion.kind;
+        if (typeof kind !== 'string' || !own(MOTION_KINDS, kind)) {
+          fail(file, record, 'motion.kind "' + String(kind) +
+            '" must be one of wander, patrol, seated, working.');
+        }
+        var radius = null;
+        if (motion.radius !== undefined) {
+          if (!isInt(motion.radius) || motion.radius < 1) {
+            fail(file, record, 'motion.radius must be a positive integer.');
+          } else {
+            radius = motion.radius;
+          }
+        } else if (kind === 'wander') {
+          radius = 2;
+        }
+        if (kind === 'patrol') {
+          if (!Array.isArray(motion.points) || motion.points.length === 0) {
+            fail(file, record, 'motion.points must be a non-empty array of { x, y } points for patrol.');
+          }
+        } else if (motion.points !== undefined && !Array.isArray(motion.points)) {
+          fail(file, record, 'motion.points must be an array of { x, y } points.');
+        }
+        if (Array.isArray(motion.points)) {
+          for (var pi = 0; pi < motion.points.length; pi++) {
+            var pt = motion.points[pi];
+            var prec = record + ' motion.points[' + pi + ']';
+            if (!isObj(pt)) {
+              fail(file, prec, 'motion point must be an object { x, y }.');
+              continue;
+            }
+            if (!isInt(pt.x) || !isInt(pt.y)) {
+              fail(file, prec, 'motion point x and y must be integers.');
+            } else if (!inBounds(pt.x, pt.y)) {
+              fail(file, prec, 'motion point (' + pt.x + ',' + pt.y + ') is out of bounds for ' +
+                width + 'x' + height + '.');
+            }
+          }
+        }
+        if ((kind === 'wander' || kind === 'patrol') && radius !== null &&
+            isInt(ev.x) && isInt(ev.y) && inBounds(ev.x, ev.y)) {
+          if (!inBounds(ev.x - radius, ev.y - radius) || !inBounds(ev.x + radius, ev.y + radius)) {
+            fail(file, record, 'motion.radius ' + radius + ' around (' + ev.x + ',' + ev.y +
+              ') extends outside map bounds ' + width + 'x' + height + '.');
+          }
+        }
+      }
+
+      function validateBusiness(file, record, business) {
+        if (!isObj(business)) {
+          fail(file, record, 'business must be an object { stock, cost, rumors }.');
+          return;
+        }
+        for (var bk in business) {
+          if (!own(business, bk)) continue;
+          if (bk !== 'stock' && bk !== 'cost' && bk !== 'rumors') {
+            fail(file, record, 'unknown business field "' + bk + '". Allowed: stock, cost, rumors.');
+          }
+        }
+        if (business.stock !== undefined) {
+          if (!Array.isArray(business.stock)) {
+            fail(file, record, 'business.stock must be an array of { id, price } entries.');
+          } else {
+            for (var si = 0; si < business.stock.length; si++) {
+              var entry = business.stock[si];
+              var srec = record + ' business.stock[' + si + ']';
+              if (!isObj(entry)) {
+                fail(file, srec, 'stock entry must be an object { id, price }.');
+                continue;
+              }
+              if (!isKey(entry.id)) {
+                fail(file, srec, 'stock id must be a non-empty item or gear id.');
+              } else if (!own(itemSet, entry.id) && !own(gearSet, entry.id)) {
+                fail(file, srec, 'unknown stock id "' + entry.id +
+                  '" (not in catalog.items, catalog.gear or manifest.questItems).');
+              }
+              if (!isInt(entry.price) || entry.price < 0) {
+                fail(file, srec, 'stock price must be a non-negative integer.');
+              }
+            }
+          }
+        }
+        if (business.cost !== undefined) {
+          if (!isInt(business.cost) || business.cost < 0) {
+            fail(file, record, 'business.cost must be a non-negative integer.');
+          }
+        }
+        if (business.rumors !== undefined) {
+          if (!Array.isArray(business.rumors)) {
+            fail(file, record, 'business.rumors must be an array of [title, text] pairs.');
+          } else {
+            for (var ri = 0; ri < business.rumors.length; ri++) {
+              var rumor = business.rumors[ri];
+              var rrec = record + ' business.rumors[' + ri + ']';
+              if (!Array.isArray(rumor) || rumor.length !== 2) {
+                fail(file, rrec, 'rumor must be a [title, text] pair.');
+                continue;
+              }
+              if (!isText(rumor[0])) fail(file, rrec, 'rumor title must be a non-empty string.');
+              if (!isText(rumor[1])) fail(file, rrec, 'rumor text must be a non-empty string.');
+            }
+          }
+        }
+      }
+
       function registerId(file, record, id) {
         if (!isKey(id)) return;
         if (own(ctx.seenIds, id)) {
@@ -882,8 +1069,43 @@
               } else if (!own(art.events, ev.art)) {
                 fail(file, erec, 'unknown ' + (profile || 'map') + ' event art "' + ev.art + '".');
               }
+              if (ev.art === 'prop') {
+                if (!isKey(ev.prop)) {
+                  fail(file, erec, 'prop must be a non-empty prop id when art is "prop".');
+                } else if (!own(PROP_IDS, ev.prop)) {
+                  fail(file, erec, 'unknown prop "' + ev.prop + '". Allowed: table, chair, wardrobe, shelf, bottle, forge, anvil, pew, altar, candle, lamp, barrel, crate, plant, painting, book, fireplace, partition, stairUp, stairDown, net, cart, stall, boat, fence, well, fountain, flower, tree, bush, rock, post, laundry, garden, sack.');
+                }
+              } else if (ev.prop !== undefined) {
+                if (!isKey(ev.prop)) {
+                  fail(file, erec, 'prop must be a non-empty prop id when present.');
+                } else if (!own(PROP_IDS, ev.prop)) {
+                  fail(file, erec, 'unknown prop "' + ev.prop + '".');
+                }
+              }
               if (ev.name !== undefined && typeof ev.name !== 'string') {
                 fail(file, erec, 'name must be a string when present.');
+              }
+              if (ev.style !== undefined) {
+                if (ev.art !== 'npc') {
+                  fail(file, erec, 'style is only valid on art "npc" events.');
+                } else if (typeof ev.style !== 'string' || !own(NPC_STYLES, ev.style)) {
+                  fail(file, erec, 'unknown npc style "' + String(ev.style) +
+                    '". Allowed: guard, sailor, worker, merchant, elder, priest, child, villager, smith, fisher, maren, cat, dog.');
+                }
+              }
+              if (ev.motion !== undefined) {
+                if (ev.art !== 'npc') {
+                  fail(file, erec, 'motion is only valid on art "npc" events.');
+                } else {
+                  validateMotion(file, erec, ev, inBounds, width, height);
+                }
+              }
+              if (ev.business !== undefined) {
+                if (ev.art !== 'npc') {
+                  fail(file, erec, 'business is only valid on art "npc" events.');
+                } else {
+                  validateBusiness(file, erec, ev.business);
+                }
               }
               if (own(ev, 'when')) validateCondition(file, erec, ev.when);
               if (!own(ev, 'cases')) {
@@ -906,27 +1128,33 @@
           if (!isObj(tpl)) { fail(file, trec2, 'template must be an object.'); continue; }
           if (!isText(tpl.art)) {
             fail(file, trec2, 'art must be a non-empty building art name.');
-          } else if (!own(art.events, tpl.art) && !own(art.terrain, tpl.art)) {
-            fail(file, trec2, 'unknown ' + (profile || 'map') + ' building art "' + tpl.art + '".');
+          } else if (!own(BUILDING_ARTS, tpl.art)) {
+            fail(file, trec2, 'unknown ' + (profile || 'map') + ' building art "' + tpl.art +
+              '". Allowed: cottage, gate.');
           }
-          if (!isInt(tpl.w) || tpl.w < 1) fail(file, trec2, 'w must be a positive integer.');
-          if (!isInt(tpl.h) || tpl.h < 1) fail(file, trec2, 'h must be a positive integer.');
-          if (!isObj(tpl.door)) {
-            fail(file, trec2, 'door must be an object { x, y }.');
+          var tplW = tpl.w === undefined ? 5 : tpl.w;
+          var tplH = tpl.h === undefined ? 4 : tpl.h;
+          if (!isInt(tplW) || tplW < 1) fail(file, trec2, 'w must be a positive integer (default 5).');
+          if (!isInt(tplH) || tplH < 1) fail(file, trec2, 'h must be a positive integer (default 4).');
+          if (tpl.door !== undefined && !isObj(tpl.door)) {
+            fail(file, trec2, 'door must be an object { x, y } (default { "x": 2, "y": 3 }).');
           } else {
-            if (!isInt(tpl.door.x) || tpl.door.x < 0 || (isInt(tpl.w) && tpl.w >= 1 && tpl.door.x >= tpl.w)) {
-              fail(file, trec2, 'door.x must be an integer within the template width.');
+            var tplDoorX = (isObj(tpl.door) && tpl.door.x !== undefined) ? tpl.door.x : 2;
+            var tplDoorY = (isObj(tpl.door) && tpl.door.y !== undefined) ? tpl.door.y : 3;
+            if (!isInt(tplDoorX) || tplDoorX < 0 || (isInt(tplW) && tplW >= 1 && tplDoorX >= tplW)) {
+              fail(file, trec2, 'door.x must be an integer within the template width (default 2).');
             }
-            if (!isInt(tpl.door.y) || tpl.door.y < 0 || (isInt(tpl.h) && tpl.h >= 1 && tpl.door.y >= tpl.h)) {
-              fail(file, trec2, 'door.y must be an integer within the template height.');
+            if (!isInt(tplDoorY) || tplDoorY < 0 || (isInt(tplH) && tplH >= 1 && tplDoorY >= tplH)) {
+              fail(file, trec2, 'door.y must be an integer within the template height (default 3).');
             }
-            if (tpl.door.art !== undefined) {
+            if (isObj(tpl.door) && tpl.door.art !== undefined) {
               if (!isText(tpl.door.art)) fail(file, trec2, 'door.art must be a non-empty event art name.');
               else if (!own(art.events, tpl.door.art)) {
                 fail(file, trec2, 'unknown ' + (profile || 'map') + ' door art "' + tpl.door.art + '".');
               }
             }
           }
+          validateBuildingLook(file, trec2, tpl);
           if (tpl.cases !== undefined) validateCases(file, trec2, tpl.cases);
         }
 
@@ -952,14 +1180,16 @@
               } else {
                 btpl = templates[b.template];
               }
+              var btplSize = btpl ? templateDims(btpl) : null;
               if (!isInt(b.x) || !isInt(b.y)) {
                 fail(file, brec, 'x and y must be integers.');
-              } else if (btpl && isInt(btpl.w) && isInt(btpl.h) && btpl.w >= 1 && btpl.h >= 1) {
-                if (b.x < 0 || b.y < 0 || b.x + btpl.w > (width || 0) || b.y + btpl.h > (height || 0)) {
-                  fail(file, brec, 'footprint (' + b.x + ',' + b.y + ' ' + btpl.w + 'x' + btpl.h +
+              } else if (btplSize && isInt(btplSize.w) && isInt(btplSize.h) && btplSize.w >= 1 && btplSize.h >= 1) {
+                if (b.x < 0 || b.y < 0 || b.x + btplSize.w > (width || 0) || b.y + btplSize.h > (height || 0)) {
+                  fail(file, brec, 'footprint (' + b.x + ',' + b.y + ' ' + btplSize.w + 'x' + btplSize.h +
                     ') extends outside map bounds ' + width + 'x' + height + '.');
                 }
               }
+              validateBuildingLook(file, brec, b);
               if (b.when !== undefined) validateCondition(file, brec, b.when);
               if (b.name !== undefined && typeof b.name !== 'string') {
                 fail(file, brec, 'name must be a string when present.');
@@ -975,9 +1205,17 @@
               } else {
                 fail(file, brec, 'cases must be an array (or the template must define cases).');
               }
-              if (isKey(b.id) && isInt(b.x) && isInt(b.y) && btpl && isObj(btpl.door) &&
-                  isInt(btpl.door.x) && isInt(btpl.door.y)) {
+              if (isKey(b.id) && isInt(b.x) && isInt(b.y) && btpl && btplSize &&
+                  isInt(btplSize.doorX) && isInt(btplSize.doorY)) {
                 var rp = atlas.spawn(mapId, 'return-' + b.id);
+                var defaultDoor = !isObj(btpl.door) || btpl.door.x === undefined || btpl.door.y === undefined;
+                if (!isObj(rp) && defaultDoor) {
+                  rp = {
+                    x: b.x + btplSize.doorX,
+                    y: b.y + btplSize.doorY + 1,
+                    facing: 'down'
+                  };
+                }
                 if (!isObj(rp)) {
                   fail(file, brec, 'auto return spawn "return-' + b.id + '" could not be resolved.');
                 } else {

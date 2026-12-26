@@ -69,6 +69,13 @@
   var effectQueue = null;
   var effectDone = null;
   var effectSpeaker = '';
+  var effectBusiness = undefined;
+  var residentMapId = null;
+  var residentState = {};
+  var residentOrder = [];
+  var residentElapsed = 0;
+  var residentTick = 0;
+  var RESIDENT_STEP = 0.72;
   var encounterGrace = ARRIVAL_GRACE;
   var encounterCooldown = 0;
   var pendingBattleQueue = null;
@@ -472,29 +479,75 @@
     return names;
   }
 
+  function reachableFromMapSpawns(obj) {
+    var map = mapOf(obj.map);
+    if (!map) return null;
+    var rows = Array.isArray(map.rows) ? map.rows : [];
+    var h = rows.length;
+    var w = h ? String(rows[0] || '').length : 0;
+    if (!w || !h) return null;
+    var seen = {};
+    var queue = [];
+    if (isPlainObject(map.spawns)) {
+      for (var k in map.spawns) {
+        if (!own(map.spawns, k)) continue;
+        var sp = map.spawns[k];
+        if (!isPlainObject(sp)) continue;
+        var sx = Math.floor(Number(sp.x));
+        var sy = Math.floor(Number(sp.y));
+        if (!isFinite(sx) || !isFinite(sy)) continue;
+        var sk = sx + ',' + sy;
+        if (seen[sk] || !tileWalkAt(obj, sx, sy)) continue;
+        seen[sk] = true;
+        queue.push({ x: sx, y: sy });
+      }
+    }
+    if (!queue.length) return null;
+    var head = 0;
+    while (head < queue.length) {
+      var cur = queue[head++];
+      var dirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+      for (var d = 0; d < dirs.length; d++) {
+        var nx = cur.x + dirs[d][0];
+        var ny = cur.y + dirs[d][1];
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        var nk = nx + ',' + ny;
+        if (seen[nk]) continue;
+        if (!tileWalkAt(obj, nx, ny)) continue;
+        seen[nk] = true;
+        queue.push({ x: nx, y: ny });
+      }
+    }
+    return seen;
+  }
+
   function placeSafely(out, fromX, fromY, facing, keepFacingIfValid) {
     var map = mapOf(out.map);
     if (!map) return;
+    var reachable = reachableFromMapSpawns(out);
     var fx = Math.floor(Number(fromX));
     var fy = Math.floor(Number(fromY));
     var ok = false;
     if (isFinite(fx) && isFinite(fy) && fx === Number(fromX) && fy === Number(fromY)) {
-      if (tileWalkAt(out, fx, fy)) {
+      var savedKey = fx + ',' + fy;
+      if (tileWalkAt(out, fx, fy) && (!reachable || reachable[savedKey])) {
         out.x = fx; out.y = fy;
         out.facing = DIRS[facing] ? facing : 'down';
         ok = true;
       } else {
-        /* Search the nearest walkable tile without crossing blocked terrain. */
+        /* Search the nearest walkable, reachable tile without crossing blocked terrain. */
         for (var r = 1; r <= 12 && !ok; r++) {
           for (var dy = -r; dy <= r && !ok; dy++) {
             for (var dx = -r; dx <= r && !ok; dx++) {
               if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
-              if (tileWalkAt(out, Math.floor(fromX) + dx, Math.floor(fromY) + dy)) {
-                out.x = Math.floor(fromX) + dx;
-                out.y = Math.floor(fromY) + dy;
-                out.facing = DIRS[facing] ? facing : 'down';
-                ok = true;
-              }
+              var cx = Math.floor(fromX) + dx;
+              var cy = Math.floor(fromY) + dy;
+              if (!tileWalkAt(out, cx, cy)) continue;
+              if (reachable && !reachable[cx + ',' + cy]) continue;
+              out.x = cx;
+              out.y = cy;
+              out.facing = DIRS[facing] ? facing : 'down';
+              ok = true;
             }
           }
         }
@@ -545,6 +598,7 @@
 
   function normalizeCampaignData(src) {
     if (!isPlainObject(src)) return null;
+    invalidateResidents();
     var out = baseStateFromSave(src);
     var mf = manifestOf();
     var hadMap = !!out.map;
@@ -1157,6 +1211,7 @@
     pendingBattleQueue = null;
     pendingBattleRest = null;
     pendingBattleAfter = null;
+    effectBusiness = undefined;
   }
 
   function isPermanentEffect(key) {
@@ -1209,7 +1264,7 @@
 
   function pumpEffects() {
     if (!effectQueue) return;
-    while (effectQueue.length) {
+    while (effectQueue && effectQueue.length) {
       var eff = effectQueue.shift();
       var key = effectKey(eff);
       if (!key) continue;
@@ -1227,8 +1282,8 @@
       if (key === 'service') {
         var kind = String(eff.service || '').toLowerCase();
         if (!SERVICES[kind]) continue;
-        openTown(kind, function () { pumpEffects(); });
-        if (mode === 'town' || mode === 'menu' || mode === 'dialogue') return;
+        openTown(kind, function () { pumpEffects(); }, effectBusiness);
+        if (!effectQueue || mode === 'town' || mode === 'menu' || mode === 'dialogue') return;
         continue;
       }
       if (key === 'battle') {
@@ -1242,6 +1297,8 @@
       if (key === 'ending') {
         effectQueue = null;
         effectDone = null;
+        effectSpeaker = '';
+        effectBusiness = undefined;
         clearEventBattle();
         startEnding();
         return;
@@ -1252,6 +1309,7 @@
     effectQueue = null;
     effectDone = null;
     effectSpeaker = '';
+    effectBusiness = undefined;
     if (typeof done === 'function') done();
     else if (mode === 'field') saveGame();
   }
@@ -1295,12 +1353,16 @@
       clearEventBattle();
       effectQueue = null;
       effectDone = null;
+      effectSpeaker = '';
+      effectBusiness = undefined;
       beginDialogue(pagesFromSay('The battle could not begin.', ''), true, 'field', null);
     }
   }
 
   function triggerEvent(ev) {
     if (!g || !isPlainObject(ev)) return;
+    faceResidentTowardPlayer(ev);
+    effectBusiness = ev.business;
     var cases = Array.isArray(ev.cases) ? ev.cases : null;
     if (!cases) {
       if (Array.isArray(ev.effects)) cases = [{ effects: ev.effects }];
@@ -1312,13 +1374,22 @@
       if (!isPlainObject(c)) continue;
       if (atlasTest(g, c.when)) { picked = c; break; }
     }
-    if (!picked) { if (mode === 'field') saveGame(); return; }
-    var effects = Array.isArray(picked.effects) ? picked.effects : [];
-    if (!checkEffectsAtomic(effects)) {
+    if (!picked) {
+      effectBusiness = undefined;
       if (mode === 'field') saveGame();
       return;
     }
-    if (!effects.length) { if (mode === 'field') saveGame(); return; }
+    var effects = Array.isArray(picked.effects) ? picked.effects : [];
+    if (!checkEffectsAtomic(effects)) {
+      effectBusiness = undefined;
+      if (mode === 'field') saveGame();
+      return;
+    }
+    if (!effects.length) {
+      effectBusiness = undefined;
+      if (mode === 'field') saveGame();
+      return;
+    }
     var battles = [], rest = [];
     for (var j = 0; j < effects.length; j++) {
       if (effectKey(effects[j]) === 'battle') battles.push(effects[j].battle);
@@ -1364,7 +1435,7 @@
     });
   }
 
-  function openTown(kind, onDone) {
+  function openTown(kind, onDone, business) {
     if (!g) return;
     kind = String(kind == null ? 'menu' : kind).toLowerCase();
     var T = window.Town;
@@ -1395,7 +1466,7 @@
       if (typeof onDone === 'function') onDone();
     }
     try {
-      T.open(g, kind, close);
+      T.open(g, kind, close, business);
     } catch (err) {
       if (token === townToken) {
         finished = true;
@@ -1444,6 +1515,415 @@
   /* ------------------------------------------------------------------ *
    * Movement, encounters, battles and transfers
    * ------------------------------------------------------------------ */
+  function isResidentEvent(ev) {
+    if (!isPlainObject(ev)) return false;
+    var art = String(ev.art || '').toLowerCase();
+    if (art === 'npc' || art === 'pet') return true;
+    if (art === 'maren' || art === 'elder' || art === 'scholar' || art === 'fisher' ||
+        art === 'innkeeper' || art === 'smith' || art === 'merchant' || art === 'shop' ||
+        art === 'shopkeeper' || art === 'priest' || art === 'temple' || art === 'shrine' ||
+        art === 'tavern' || art === 'bard' || art === 'traveler' || art === 'villager' ||
+        art === 'guard' || art === 'sailor' || art === 'worker' || art === 'child' ||
+        art === 'cat' || art === 'dog') return true;
+    return isPlainObject(ev.motion);
+  }
+
+  function residentKeyFor(ev, idx) {
+    if (ev && typeof ev.id === 'string' && ev.id) return ev.id;
+    return '#' + idx;
+  }
+
+  function clearResidentOverlay() {
+    var A = window.Atlas;
+    if (A && typeof A.clearNpcPositions === 'function') {
+      try { A.clearNpcPositions(); } catch (err) { /* ignore */ }
+    }
+  }
+
+  function publishResidentOverlay() {
+    var A = window.Atlas;
+    if (!g || !A || typeof A.setNpcPositions !== 'function') return;
+    var positions = {};
+    for (var i = 0; i < residentOrder.length; i++) {
+      var st = residentOrder[i];
+      positions[st.key] = { x: st.x, y: st.y, facing: st.facing };
+    }
+    try { A.setNpcPositions(g.map, positions); } catch (err) { /* ignore */ }
+  }
+
+  function initResidents() {
+    residentMapId = (g && typeof g.map === 'string') ? g.map : '';
+    residentElapsed = 0;
+    residentTick = 0;
+    residentState = {};
+    residentOrder = [];
+    clearResidentOverlay();
+    if (!g) return;
+    var map = mapOf(g.map);
+    if (!map) return;
+    var list = Array.isArray(map.events) ? map.events : [];
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      if (!isResidentEvent(e) || !atlasTest(g, e.when)) continue;
+      var x = Math.floor(Number(e.x));
+      var y = Math.floor(Number(e.y));
+      if (!isFinite(x) || !isFinite(y)) continue;
+      var key = residentKeyFor(e, i);
+      if (Object.prototype.hasOwnProperty.call(residentState, key)) key = key + '#' + i;
+      var facing = DIRS[e.facing] ? e.facing : 'down';
+      var st = {
+        key: key,
+        x: x,
+        y: y,
+        homeX: x,
+        homeY: y,
+        facing: facing,
+        baseFacing: facing,
+        motion: isPlainObject(e.motion) ? e.motion : null,
+        wp: 0,
+        tick: 0
+      };
+      residentState[key] = st;
+      residentOrder.push(st);
+    }
+    publishResidentOverlay();
+  }
+
+  function invalidateResidents() {
+    residentMapId = null;
+    residentState = {};
+    residentOrder = [];
+    residentElapsed = 0;
+    residentTick = 0;
+    clearResidentOverlay();
+  }
+
+  function ensureResidents() {
+    if (!g) return;
+    if (residentMapId !== g.map) initResidents();
+  }
+
+  function residentByEvent(ev) {
+    if (!ev) return null;
+    if (typeof ev.id === 'string' && residentState[ev.id]) return residentState[ev.id];
+    for (var i = 0; i < residentOrder.length; i++) {
+      var st = residentOrder[i];
+      if (st.x === ev.x && st.y === ev.y) return st;
+    }
+    return null;
+  }
+
+  function faceResidentToward(st, px, py) {
+    if (!st || !isFinite(px) || !isFinite(py)) return;
+    var dx = px - st.x;
+    var dy = py - st.y;
+    if (dx === 0 && dy === 0) return;
+    if (Math.abs(dx) > Math.abs(dy)) st.facing = dx < 0 ? 'left' : 'right';
+    else if (dy !== 0) st.facing = dy < 0 ? 'up' : 'down';
+    else st.facing = dx < 0 ? 'left' : 'right';
+  }
+
+  function faceResidentTowardPlayer(ev) {
+    if (!g || !isResidentEvent(ev)) return;
+    ensureResidents();
+    var st = residentByEvent(ev);
+    if (!st) return;
+    faceResidentToward(st, g.x, g.y);
+    publishResidentOverlay();
+  }
+
+  function faceAdjacentResidents() {
+    if (!g) return;
+    for (var i = 0; i < residentOrder.length; i++) {
+      var st = residentOrder[i];
+      var kind = st.motion && typeof st.motion.kind === 'string'
+        ? st.motion.kind.toLowerCase() : '';
+      if (kind === 'wander' || kind === 'patrol') continue;
+      var dist = Math.abs(st.x - g.x) + Math.abs(st.y - g.y);
+      if (dist === 1) faceResidentToward(st, g.x, g.y);
+      else if (dist > 1 && st.facing !== st.baseFacing) st.facing = st.baseFacing;
+    }
+  }
+
+  function residentReservedTiles() {
+    var res = {};
+    if (!g) return res;
+    function add(x, y) {
+      x = Math.floor(Number(x));
+      y = Math.floor(Number(y));
+      if (!isFinite(x) || !isFinite(y)) return;
+      res[x + ',' + y] = true;
+    }
+    var map = mapOf(g.map);
+    if (map && isPlainObject(map.spawns)) {
+      for (var sk in map.spawns) {
+        if (!own(map.spawns, sk)) continue;
+        var sp = map.spawns[sk];
+        if (isPlainObject(sp)) add(sp.x, sp.y);
+      }
+    }
+    var A = window.Atlas;
+    var builds = A && typeof A.buildings === 'function' ? A.buildings(g) : [];
+    for (var i = 0; i < builds.length; i++) {
+      var b = builds[i];
+      if (!b || !b.active) continue;
+      var dx = Number(b.doorX);
+      var dy = Number(b.doorY);
+      if (!isFinite(dx) || !isFinite(dy)) continue;
+      add(dx, dy);
+      add(dx, dy + 1);
+      add(dx - 1, dy + 1);
+      add(dx + 1, dy + 1);
+    }
+    var active = atlasEvents(g);
+    for (var j = 0; j < active.length; j++) {
+      var ev = active[j];
+      if (!ev || ev._building || ev.building) continue;
+      if (String(ev.art || '').toLowerCase() !== 'door') continue;
+      add(ev.x, ev.y);
+      add(ev.x, ev.y - 1);
+      add(ev.x, ev.y + 1);
+      add(ev.x - 1, ev.y);
+      add(ev.x + 1, ev.y);
+    }
+    add(g.x, g.y);
+    if (move) {
+      add(move.fx, move.fy);
+      add(move.tx, move.ty);
+    }
+    return res;
+  }
+
+  function residentBaseWalk(x, y) {
+    var A = window.Atlas;
+    if (!A || typeof A.tile !== 'function') return false;
+    var t = A.tile(g, x, y, { ignoreNpc: true });
+    return !!(t && t.walk === true);
+  }
+
+  function residentOccupant(st, x, y) {
+    for (var i = 0; i < residentOrder.length; i++) {
+      var other = residentOrder[i];
+      if (other === st) continue;
+      if (other.x === x && other.y === y) return other;
+    }
+    return null;
+  }
+
+  function residentPreservesPaths(st, cx, cy, reserved) {
+    var map = mapOf(g.map);
+    if (!map) return true;
+    var rows = Array.isArray(map.rows) ? map.rows : [];
+    var h = rows.length;
+    if (!h) return true;
+    var w = String(rows[0] || '').length;
+    if (!w) return true;
+    var rootX = g.x, rootY = g.y;
+    if (!residentBaseWalk(rootX, rootY) || residentOccupant(st, rootX, rootY)) {
+      rootX = -1; rootY = -1;
+      for (var rk in reserved) {
+        if (!own(reserved, rk)) continue;
+        var parts = rk.split(',');
+        var rx = Number(parts[0]), ry = Number(parts[1]);
+        if (residentBaseWalk(rx, ry) && !residentOccupant(st, rx, ry) &&
+            !(rx === cx && ry === cy)) {
+          rootX = rx; rootY = ry; break;
+        }
+      }
+    }
+    if (rootX < 0 || rootY < 0) return true;
+
+    function bfs(blockX, blockY) {
+      var seen = {};
+      var startKey = rootX + ',' + rootY;
+      if (residentOccupant(st, rootX, rootY)) return seen;
+      seen[startKey] = true;
+      var queue = [{ x: rootX, y: rootY }];
+      var head = 0;
+      while (head < queue.length) {
+        var cur = queue[head++];
+        var dirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+        for (var d = 0; d < dirs.length; d++) {
+          var nx = cur.x + dirs[d][0];
+          var ny = cur.y + dirs[d][1];
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          var k = nx + ',' + ny;
+          if (seen[k]) continue;
+          if (nx === blockX && ny === blockY) continue;
+          if (!residentBaseWalk(nx, ny)) continue;
+          if (residentOccupant(st, nx, ny)) continue;
+          seen[k] = true;
+          queue.push({ x: nx, y: ny });
+        }
+      }
+      return seen;
+    }
+
+    var before = bfs(-9999, -9999);
+    var candidateKey = cx + ',' + cy;
+    var keys = [];
+    for (var rk2 in before) {
+      if (!own(before, rk2) || rk2 === candidateKey) continue;
+      keys.push(rk2);
+    }
+    if (!keys.length) return true;
+    var after = bfs(cx, cy);
+    for (var ki = 0; ki < keys.length; ki++) {
+      if (!after[keys[ki]]) return false;
+    }
+    return true;
+  }
+
+  function residentCanStep(st, x, y, reserved) {
+    if (!isFinite(x) || !isFinite(y)) return false;
+    x = Math.floor(x);
+    y = Math.floor(y);
+    var k = x + ',' + y;
+    if (reserved[k]) return false;
+    if (!residentBaseWalk(x, y)) return false;
+    if (residentOccupant(st, x, y)) return false;
+    return residentPreservesPaths(st, x, y, reserved);
+  }
+
+  function residentHash(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function residentNextStep(st, tx, ty, reserved) {
+    var map = mapOf(g.map);
+    var rows = map && Array.isArray(map.rows) ? map.rows : [];
+    var h = rows.length;
+    var w = h ? String(rows[0] || '').length : 0;
+    if (!w || !h) return null;
+    if (st.x === tx && st.y === ty) return null;
+    var startKey = st.x + ',' + st.y;
+    var seen = {};
+    seen[startKey] = true;
+    var queue = [{ x: st.x, y: st.y, fx: null, fy: null }];
+    var head = 0;
+    var dirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    while (head < queue.length) {
+      var cur = queue[head++];
+      for (var d = 0; d < dirs.length; d++) {
+        var nx = cur.x + dirs[d][0];
+        var ny = cur.y + dirs[d][1];
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        var k = nx + ',' + ny;
+        if (seen[k]) continue;
+        if (!residentBaseWalk(nx, ny)) continue;
+        if (residentOccupant(st, nx, ny)) continue;
+        if (reserved[k]) continue;
+        var fx = cur.fx === null ? nx : cur.fx;
+        var fy = cur.fy === null ? ny : cur.fy;
+        if (nx === tx && ny === ty) return { x: fx, y: fy };
+        seen[k] = true;
+        queue.push({ x: nx, y: ny, fx: fx, fy: fy });
+      }
+    }
+    return null;
+  }
+
+  function residentStepFor(st, reserved) {
+    var motion = st.motion;
+    if (!isPlainObject(motion) || typeof motion.kind !== 'string') return null;
+    var kind = motion.kind.toLowerCase();
+    if (kind === 'wander') {
+      var radius = Number(motion.radius);
+      if (!isFinite(radius) || radius < 0) radius = 2;
+      radius = Math.floor(radius);
+      var dirs = [
+        { x: 0, y: -1, facing: 'up' },
+        { x: 1, y: 0, facing: 'right' },
+        { x: 0, y: 1, facing: 'down' },
+        { x: -1, y: 0, facing: 'left' }
+      ];
+      var candidates = [];
+      for (var i = 0; i < dirs.length; i++) {
+        var nx = st.x + dirs[i].x;
+        var ny = st.y + dirs[i].y;
+        if (Math.abs(nx - st.homeX) + Math.abs(ny - st.homeY) > radius) continue;
+        if (!residentCanStep(st, nx, ny, reserved)) continue;
+        candidates.push({ x: nx, y: ny, facing: dirs[i].facing });
+      }
+      if (!candidates.length) return null;
+      var seed = residentHash(st.key + ':' + residentTick + ':' + st.tick);
+      return candidates[seed % candidates.length];
+    }
+    if (kind === 'patrol') {
+      var raw = Array.isArray(motion.points) ? motion.points : [];
+      var pts = [];
+      for (var p = 0; p < raw.length; p++) {
+        if (!isPlainObject(raw[p])) continue;
+        var px = Number(raw[p].x);
+        var py = Number(raw[p].y);
+        if (!isFinite(px) || !isFinite(py)) continue;
+        pts.push({ x: Math.floor(px), y: Math.floor(py) });
+      }
+      if (!pts.length) return null;
+      if (st.wp < 0 || st.wp >= pts.length) st.wp = 0;
+      for (var guard = 0; guard < pts.length; guard++) {
+        var cur = pts[st.wp];
+        if (st.x === cur.x && st.y === cur.y) {
+          st.wp = (st.wp + 1) % pts.length;
+          continue;
+        }
+        break;
+      }
+      var target = pts[st.wp];
+      if (st.x === target.x && st.y === target.y) return null;
+      var next = residentNextStep(st, target.x, target.y, reserved);
+      if (!next) return null;
+      if (!residentCanStep(st, next.x, next.y, reserved)) return null;
+      var facing = 'down';
+      if (next.x > st.x) facing = 'right';
+      else if (next.x < st.x) facing = 'left';
+      else if (next.y < st.y) facing = 'up';
+      return { x: next.x, y: next.y, facing: facing };
+    }
+    return null;
+  }
+
+  function moveResident(st, reserved) {
+    st.tick += 1;
+    var step = residentStepFor(st, reserved);
+    if (!step) return false;
+    st.x = step.x;
+    st.y = step.y;
+    st.facing = step.facing;
+    return true;
+  }
+
+  function updateResidents(dt) {
+    if (!g || mode !== 'field' || dialogue) return;
+    ensureResidents();
+    faceAdjacentResidents();
+    if (!residentOrder.length) {
+      publishResidentOverlay();
+      return;
+    }
+    residentElapsed += (isFinite(dt) && dt > 0) ? dt : 0;
+    if (residentElapsed < RESIDENT_STEP) {
+      publishResidentOverlay();
+      return;
+    }
+    var steps = Math.floor(residentElapsed / RESIDENT_STEP);
+    residentElapsed -= steps * RESIDENT_STEP;
+    if (steps > 4) steps = 4;
+    for (var s = 0; s < steps; s++) {
+      residentTick += 1;
+      var reserved = residentReservedTiles();
+      for (var i = 0; i < residentOrder.length; i++) {
+        moveResident(residentOrder[i], reserved);
+      }
+    }
+    publishResidentOverlay();
+  }
+
   function eventAt(x, y) {
     if (!g) return null;
     var list = atlasEvents(g);
@@ -1681,6 +2161,7 @@
     encounterGrace = ARRIVAL_GRACE;
     encounterCooldown = 0;
     clearPresses();
+    invalidateResidents();
     saveGame();
     if (opts && typeof opts.onDefeat === 'function') opts.onDefeat(result);
     beginDialogue(pagesFromSay('You wake somewhere safe. The party is restored, and the road is still open.', ''), true, 'field', function () {
@@ -1705,6 +2186,7 @@
     encounterGrace = ARRIVAL_GRACE;
     encounterCooldown = 0;
     clearPresses();
+    invalidateResidents();
     saveGame();
     return true;
   }
@@ -1735,7 +2217,10 @@
     encounterCooldown = 0;
     effectQueue = null;
     effectDone = null;
+    effectSpeaker = '';
+    effectBusiness = undefined;
     clearEventBattle();
+    invalidateResidents();
     mode = 'beam';
     beamElapsed = 0;
     clearPresses();
@@ -1955,6 +2440,8 @@
     effectQueue = null;
     effectDone = null;
     effectSpeaker = '';
+    effectBusiness = undefined;
+    invalidateResidents();
     menuDone = null;
     beamElapsed = 0;
     encounterGrace = ARRIVAL_GRACE;
@@ -2016,8 +2503,10 @@
    * ------------------------------------------------------------------ */
   function update(dt) {
     if (dialogue) updateDialogue(dt);
-    if (mode === 'field') updateField(dt);
-    else if (mode === 'beam') {
+    if (mode === 'field') {
+      updateField(dt);
+      if (mode === 'field' && !dialogue) updateResidents(dt);
+    } else if (mode === 'beam') {
       beamElapsed += dt;
       if (beamElapsed >= BEAM_TOTAL) enterReward();
     }

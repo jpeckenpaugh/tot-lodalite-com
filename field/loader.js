@@ -34,7 +34,7 @@
     'validation.js',
     'campaign.js'
   ];
-  var ASSET_VERSION = '4';
+  var ASSET_VERSION = '5';
   var diagnostics = {
     campaign: null,
     manifestUrl: null,

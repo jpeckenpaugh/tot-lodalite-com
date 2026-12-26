@@ -1,0 +1,323 @@
+{
+  "id": "smith",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "##################",
+    "#..........ssssss#",
+    "#..........ssssss#",
+    "#..........ssssss#",
+    "#..........ssssss#",
+    "#..........ssssss#",
+    "#..........ssssss#",
+    "#..........ssssss#",
+    "#..........ssssss#",
+    "#................#",
+    "#................#",
+    "########.#########"
+  ],
+  "tiles": {
+    "#": { "art": "wall", "walk": false },
+    ".": { "art": "floor", "walk": true },
+    "s": { "art": "stone", "walk": true }
+  },
+  "spawns": {
+    "south": { "x": 8, "y": 10, "facing": "up" }
+  },
+  "events": [
+    {
+      "id": "smith-exit",
+      "x": 8,
+      "y": 11,
+      "art": "door",
+      "cases": [
+        { "effects": [ { "go": { "map": "village", "spawn": "return-smith" } } ] }
+      ]
+    },
+    {
+      "id": "store-smith",
+      "x": 12,
+      "y": 5,
+      "art": "npc",
+      "name": "Smith",
+      "style": "smith",
+      "motion": { "kind": "working" },
+      "business": {
+        "stock": [
+          { "id": "iron_sword", "price": 55 },
+          { "id": "steel_blade", "price": 150 },
+          { "id": "oak_staff", "price": 45 },
+          { "id": "willow_staff", "price": 130 },
+          { "id": "ash_wand", "price": 60 },
+          { "id": "storm_wand", "price": 165 },
+          { "id": "short_bow", "price": 55 },
+          { "id": "yew_longbow", "price": 150 },
+          { "id": "leather_vest", "price": 40 },
+          { "id": "chain_mail", "price": 110 },
+          { "id": "plate_armor", "price": 180 },
+          { "id": "monk_gi", "price": 85 },
+          { "id": "silk_robe", "price": 70 },
+          { "id": "mystic_robe", "price": 140 },
+          { "id": "hunter_cloak", "price": 60 },
+          { "id": "ranger_coat", "price": 135 },
+          { "id": "copper_ring", "price": 30 },
+          { "id": "tide_charm", "price": 65 },
+          { "id": "power_band", "price": 90 },
+          { "id": "swift_feather", "price": 75 },
+          { "id": "ember_pendant", "price": 85 },
+          { "id": "guardian_seal", "price": 110 },
+          { "id": "moon_amulet", "price": 105 },
+          { "id": "sage_lens", "price": 100 }
+        ]
+      },
+      "cases": [
+        { "effects": [ { "service": "smith" } ] }
+      ]
+    },
+    {
+      "id": "smith-forge",
+      "x": 14,
+      "y": 2,
+      "art": "prop",
+      "prop": "forge",
+      "cases": [
+        { "effects": [ { "say": "The forge breathes orange heat. A blade glows cherry-red in the coals." } ] }
+      ]
+    },
+    {
+      "id": "smith-anvil",
+      "x": 13,
+      "y": 4,
+      "art": "prop",
+      "prop": "anvil",
+      "cases": [
+        { "effects": [ { "say": "The anvil is polished smooth at the center from years of careful hammer blows." } ] }
+      ]
+    },
+    {
+      "id": "store-ore",
+      "x": 16,
+      "y": 5,
+      "art": "prop",
+      "prop": "rock",
+      "cases": [
+        { "effects": [ { "say": "A basket of dark ore waits beside the forge. The smith says storm-iron hums when lightning is near." } ] }
+      ]
+    },
+    {
+      "id": "smith-barrel",
+      "x": 16,
+      "y": 2,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        { "effects": [ { "say": "The quench barrel hisses faintly whenever a hot blade is plunged in." } ] }
+      ]
+    },
+    {
+      "id": "store-apprentice",
+      "x": 10,
+      "y": 3,
+      "art": "npc",
+      "name": "Apprentice",
+      "style": "worker",
+      "motion": { "kind": "working" },
+      "cases": [
+        {
+          "when": { "flag": "warden" },
+          "effects": [
+            { "say": "You beat the Iron Warden? The smith will want to hear how lightning cracked its plating." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "The smith says lightning is the surest answer to machines. Stock up on ether before climbing the tower." },
+            { "say": "Rumors travel fast here: try the tavern for the latest, and the apothecary for remedies." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "smith-shelf-left",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Tongs, files and whetstones hang from hooks on the shelf." } ] }
+      ]
+    },
+    {
+      "id": "smith-bottle-a",
+      "x": 3,
+      "y": 1,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        { "effects": [ { "say": "A bottle of lamp oil stands ready for the forge lantern." } ] }
+      ]
+    },
+    {
+      "id": "smith-shelf-right",
+      "x": 4,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Bucklers and leather bracers are stacked in neat piles." } ] }
+      ]
+    },
+    {
+      "id": "smith-bottle-b",
+      "x": 5,
+      "y": 1,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        { "effects": [ { "say": "A dark bottle of rust-eating oil sits on the shelf." } ] }
+      ]
+    },
+    {
+      "id": "smith-partition",
+      "x": 6,
+      "y": 1,
+      "art": "prop",
+      "prop": "partition",
+      "cases": [
+        { "effects": [ { "say": "A folding screen screens off the fitting corner." } ] }
+      ]
+    },
+    {
+      "id": "smith-painting",
+      "x": 8,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        { "effects": [ { "say": "The painting shows a bright lightning bolt striking an ancient metal giant." } ] }
+      ]
+    },
+    {
+      "id": "smith-book",
+      "x": 10,
+      "y": 1,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        { "effects": [ { "say": "The forge ledger is full of careful measurements and sketches of gear." } ] }
+      ]
+    },
+    {
+      "id": "smith-table",
+      "x": 4,
+      "y": 7,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        { "effects": [ { "say": "A work table holds a half-finished buckle and a small tin of rivets." } ] }
+      ]
+    },
+    {
+      "id": "smith-chair-a",
+      "x": 3,
+      "y": 7,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A plain work stool is scuffed by boots." } ] }
+      ]
+    },
+    {
+      "id": "smith-chair-b",
+      "x": 5,
+      "y": 7,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A chair holds a coiled leather strap waiting for repair." } ] }
+      ]
+    },
+    {
+      "id": "smith-lamp",
+      "x": 1,
+      "y": 4,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        { "effects": [ { "say": "A shielded lamp lights the workbench with a steady amber glow." } ] }
+      ]
+    },
+    {
+      "id": "smith-plant",
+      "x": 1,
+      "y": 6,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A tough little fern somehow thrives in the warm forge air." } ] }
+      ]
+    },
+    {
+      "id": "smith-sign",
+      "x": 1,
+      "y": 9,
+      "art": "sign",
+      "cases": [
+        { "effects": [ { "say": "DRIFTWOOD SMITH: WEAPONS, ARMOR AND HONEST REPAIRS. The smith works the stone floor by the forge." } ] }
+      ]
+    },
+    {
+      "id": "smith-barrel-low",
+      "x": 3,
+      "y": 10,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        { "effects": [ { "say": "A barrel of charcoal briquettes sits beside the wall." } ] }
+      ]
+    },
+    {
+      "id": "smith-sack",
+      "x": 2,
+      "y": 10,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        { "effects": [ { "say": "A sack of pale sand is used for casting small metal parts." } ] }
+      ]
+    },
+    {
+      "id": "smith-cart",
+      "x": 16,
+      "y": 9,
+      "art": "prop",
+      "prop": "cart",
+      "cases": [
+        { "effects": [ { "say": "A low handcart waits to carry finished blades to the harbor." } ] }
+      ]
+    },
+    {
+      "id": "smith-scrapCrate",
+      "x": 16,
+      "y": 10,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "when": { "unset": "smithScrapClaimed" },
+          "effects": [
+            { "give": "potion" },
+            { "gold": 10 },
+            { "set": "smithScrapClaimed" },
+            { "say": "A crate of metal offcuts hides a small pouch with a POTION and 10 gold, tucked away for a rainy day." }
+          ]
+        },
+        { "effects": [ { "say": "The offcut crate is empty now." } ] }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": { "chance": 0, "groups": [] }
+}

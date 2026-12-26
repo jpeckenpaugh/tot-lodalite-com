@@ -1,0 +1,341 @@
+{
+  "id": "fisher",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "####################",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "#......pppppp......#",
+    "#......pppppp......#",
+    "#......pppppp......#",
+    "#......pppppp......#",
+    "#......pppppp......#",
+    "#..................#",
+    "#..................#",
+    "#########.##########"
+  ],
+  "tiles": {
+    "#": { "art": "wall", "walk": false },
+    ".": { "art": "floor", "walk": true },
+    "p": { "art": "plank", "walk": true }
+  },
+  "spawns": {
+    "south": { "x": 9, "y": 11, "facing": "up" }
+  },
+  "events": [
+    {
+      "id": "fisher-exit",
+      "x": 9,
+      "y": 12,
+      "art": "door",
+      "cases": [
+        { "effects": [ { "go": { "map": "village", "spawn": "return-fisher" } } ] }
+      ]
+    },
+    {
+      "id": "fisher-net-a",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "net",
+      "cases": [
+        { "effects": [ { "say": "A fishing net hangs drying, studded with little cork floats." } ] }
+      ]
+    },
+    {
+      "id": "fisher-net-b",
+      "x": 3,
+      "y": 1,
+      "art": "prop",
+      "prop": "net",
+      "cases": [
+        { "effects": [ { "say": "This net has been mended with bright blue twine." } ] }
+      ]
+    },
+    {
+      "id": "fisher-shelf",
+      "x": 5,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Coils of line, hooks and wooden floats line the shelf." } ] }
+      ]
+    },
+    {
+      "id": "fisher-bottle-a",
+      "x": 6,
+      "y": 1,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        { "effects": [ { "say": "A bottle of lamp oil sits ready for the dawn launch." } ] }
+      ]
+    },
+    {
+      "id": "fisher-bottle-b",
+      "x": 7,
+      "y": 1,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        { "effects": [ { "say": "A jug of sharp vinegar is kept for cleaning fish." } ] }
+      ]
+    },
+    {
+      "id": "fisher-shelf-b",
+      "x": 8,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Neatly folded oilskins and a pair of sea boots sit on the shelf." } ] }
+      ]
+    },
+    {
+      "id": "fisher-painting",
+      "x": 10,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        { "effects": [ { "say": "The painting shows a small cat asleep on a pile of nets beside the harbor." } ] }
+      ]
+    },
+    {
+      "id": "fisher-lamp",
+      "x": 11,
+      "y": 1,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        { "effects": [ { "say": "A storm lamp hangs ready for foggy mornings on the water." } ] }
+      ]
+    },
+    {
+      "id": "fisher-book",
+      "x": 12,
+      "y": 1,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        { "effects": [ { "say": "A water-stained logbook records catches, tides and the names of passing boats." } ] }
+      ]
+    },
+    {
+      "id": "fisher-barrel",
+      "x": 14,
+      "y": 1,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        { "effects": [ { "say": "A barrel of salt is kept close by for preserving the morning catch." } ] }
+      ]
+    },
+    {
+      "id": "fisher-crate",
+      "x": 15,
+      "y": 1,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        { "effects": [ { "say": "A crate of cork floats rattles softly in the harbor breeze." } ] }
+      ]
+    },
+    {
+      "id": "fisher-sack",
+      "x": 16,
+      "y": 1,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        { "effects": [ { "say": "A sack of bait is tied shut with a sailor's knot." } ] }
+      ]
+    },
+    {
+      "id": "fisher-boat",
+      "x": 18,
+      "y": 3,
+      "art": "prop",
+      "prop": "boat",
+      "cases": [
+        { "effects": [ { "say": "A little wooden boat rests in its cradle, freshly painted and ready for the tide." } ] }
+      ]
+    },
+    {
+      "id": "fisher-laundry",
+      "x": 17,
+      "y": 5,
+      "art": "prop",
+      "prop": "laundry",
+      "cases": [
+        { "effects": [ { "say": "Salt-crusted shirts hang drying in the sea wind." } ] }
+      ]
+    },
+    {
+      "id": "fisher-fence",
+      "x": 18,
+      "y": 6,
+      "art": "prop",
+      "prop": "fence",
+      "cases": [
+        { "effects": [ { "say": "A low wooden rail keeps wet nets off the clean floor." } ] }
+      ]
+    },
+    {
+      "id": "fisher-table",
+      "x": 4,
+      "y": 7,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        { "effects": [ { "say": "A work table is spread with hooks, feathers and bright lures." } ] }
+      ]
+    },
+    {
+      "id": "fisher-chair-a",
+      "x": 3,
+      "y": 7,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A low stool is worn smooth by long evenings of mending nets." } ] }
+      ]
+    },
+    {
+      "id": "fisher-chair-b",
+      "x": 5,
+      "y": 7,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A chair holds a coil of fresh rope." } ] }
+      ]
+    },
+    {
+      "id": "fisher-barrel-left",
+      "x": 1,
+      "y": 10,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        { "effects": [ { "say": "A barrel of fresh rain water sits by the door." } ] }
+      ]
+    },
+    {
+      "id": "fisher-sack-left",
+      "x": 2,
+      "y": 10,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        { "effects": [ { "say": "A sack of sea salt is propped against the wall." } ] }
+      ]
+    },
+    {
+      "id": "fisher-plant",
+      "x": 17,
+      "y": 10,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A hardy plant grows in a chipped stoneware pot." } ] }
+      ]
+    },
+    {
+      "id": "fisher-flower",
+      "x": 18,
+      "y": 9,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        { "effects": [ { "say": "A little pot of sea-pinks brightens the fish house." } ] }
+      ]
+    },
+    {
+      "id": "fisher-tackleChest",
+      "x": 16,
+      "y": 10,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "when": { "unset": "fisherTackleClaimed" },
+          "effects": [
+            { "give": "leaf" },
+            { "gold": 10 },
+            { "set": "fisherTackleClaimed" },
+            { "say": "A fisherman's tackle crate holds a golden PHOENIX LEAF wrapped in oilcloth and 10 gold tucked under the tray." }
+          ]
+        },
+        { "effects": [ { "say": "The tackle crate holds only spare hooks and line now." } ] }
+      ]
+    },
+    {
+      "id": "fisher-netmender",
+      "x": 14,
+      "y": 6,
+      "art": "npc",
+      "name": "Netmender",
+      "style": "fisher",
+      "motion": { "kind": "working" },
+      "cases": [
+        {
+          "when": { "flag": "petReturned" },
+          "effects": [
+            { "say": "The harbor cat is home safe! I mended a net in her honor. May the tide favor your nets too." }
+          ]
+        },
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "The beacon is bright and the fish are jumping. What a morning to be on the water!" }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "The old fisher down at the pier lost a little cat on the Eastern Beach. If you spot her, send her home." },
+            { "say": "The Whispering Woods lie west of the island gate. They say a gift at the old shrine mends the stone bridge." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fisher-deckhand",
+      "x": 10,
+      "y": 8,
+      "art": "npc",
+      "name": "Deckhand",
+      "style": "sailor",
+      "motion": {
+        "kind": "patrol",
+        "points": [
+          { "x": 14, "y": 8 },
+          { "x": 11, "y": 6 }
+        ]
+      },
+      "cases": [
+        { "effects": [ { "say": "The deckhand checks the mooring lines and hums an old harbor song." } ] }
+      ]
+    },
+    {
+      "id": "fisher-cat",
+      "x": 7,
+      "y": 9,
+      "art": "npc",
+      "name": "Boathouse Cat",
+      "style": "cat",
+      "motion": { "kind": "seated" },
+      "cases": [
+        { "effects": [ { "say": "The boathouse cat stretches on the warm planks and purrs like a tiny engine." } ] }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": { "chance": 0, "groups": [] }
+}

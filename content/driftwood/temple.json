@@ -1,0 +1,422 @@
+{
+  "id": "temple",
+  "profile": "local",
+  "theme": "village",
+  "rows": [
+    "####################",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "#......ssssss......#",
+    "#......ssssss......#",
+    "#......ssssss......#",
+    "#......ssssss......#",
+    "#......ssssss......#",
+    "#......ssssss......#",
+    "#......ssssss......#",
+    "#..................#",
+    "#..................#",
+    "#########.##########"
+  ],
+  "tiles": {
+    "#": { "art": "wall", "walk": false },
+    ".": { "art": "floor", "walk": true },
+    "s": { "art": "stone", "walk": true }
+  },
+  "spawns": {
+    "south": { "x": 9, "y": 12, "facing": "up" }
+  },
+  "events": [
+    {
+      "id": "temple-exit",
+      "x": 9,
+      "y": 13,
+      "art": "door",
+      "cases": [
+        { "effects": [ { "go": { "map": "village", "spawn": "return-temple" } } ] }
+      ]
+    },
+    {
+      "id": "temple-altar",
+      "x": 9,
+      "y": 1,
+      "art": "prop",
+      "prop": "altar",
+      "cases": [
+        { "effects": [ { "say": "The stone altar is worn smooth by generations of quiet prayers. A silver tide-shell rests at its center." } ] }
+      ]
+    },
+    {
+      "id": "temple-candle-left",
+      "x": 7,
+      "y": 1,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        { "effects": [ { "say": "A tall altar candle burns with a calm golden flame." } ] }
+      ]
+    },
+    {
+      "id": "temple-candle-right",
+      "x": 11,
+      "y": 1,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        { "effects": [ { "say": "The twin candle's flame leans gently toward the altar." } ] }
+      ]
+    },
+    {
+      "id": "temple-painting-left",
+      "x": 3,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        { "effects": [ { "say": "A faded painting shows the crystal tower shining over a calm sea." } ] }
+      ]
+    },
+    {
+      "id": "temple-shelf-left",
+      "x": 5,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Candles, clean linens and small oil flasks line the shelf." } ] }
+      ]
+    },
+    {
+      "id": "temple-shelf-right",
+      "x": 13,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "A neat stack of folded prayer shawls sits on the shelf." } ] }
+      ]
+    },
+    {
+      "id": "temple-painting-right",
+      "x": 16,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        { "effects": [ { "say": "The painting shows a quiet harbor at dawn, gulls wheeling above the docks." } ] }
+      ]
+    },
+    {
+      "id": "temple-book",
+      "x": 5,
+      "y": 2,
+      "art": "prop",
+      "prop": "book",
+      "cases": [
+        { "effects": [ { "say": "The open book records names of travelers who lit a candle for safe passage." } ] }
+      ]
+    },
+    {
+      "id": "temple-partition",
+      "x": 15,
+      "y": 2,
+      "art": "prop",
+      "prop": "partition",
+      "cases": [
+        { "effects": [ { "say": "A carved wooden screen shelters the quiet prayer corner." } ] }
+      ]
+    },
+    {
+      "id": "temple-plant-left",
+      "x": 2,
+      "y": 2,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A peace lily grows beside the cool stone wall." } ] }
+      ]
+    },
+    {
+      "id": "temple-plant-right",
+      "x": 17,
+      "y": 2,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "The leaves of this plant catch the candlelight." } ] }
+      ]
+    },
+    {
+      "id": "inn-priest",
+      "x": 9,
+      "y": 3,
+      "art": "npc",
+      "name": "Temple Priest",
+      "style": "priest",
+      "motion": { "kind": "working" },
+      "business": {
+        "cost": 15,
+        "rumors": [
+          ["TEMPLE BLESSING", "THE TEMPLE REVIVES THE FALLEN FOR 15 GOLD. THE CRYSTAL LIGHT BLESSES ALL WHO REST HERE."],
+          ["MACHINES", "TOWER MACHINES FEAR LIGHTNING. LET ORIN CALL IT, AND THEIR PLATES WILL CRACK."]
+        ]
+      },
+      "cases": [
+        { "effects": [ { "service": "temple" } ] }
+      ]
+    },
+    {
+      "id": "temple-candle-mid-left",
+      "x": 4,
+      "y": 4,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        { "effects": [ { "say": "A small candle glows in a niche worn into the wall." } ] }
+      ]
+    },
+    {
+      "id": "temple-candle-mid-right",
+      "x": 14,
+      "y": 4,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        { "effects": [ { "say": "The candle flame flickers as a draft crosses the nave." } ] }
+      ]
+    },
+    {
+      "id": "temple-flower-left",
+      "x": 3,
+      "y": 5,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        { "effects": [ { "say": "White lilies in a stone vase sweeten the air." } ] }
+      ]
+    },
+    {
+      "id": "temple-flower-right",
+      "x": 16,
+      "y": 5,
+      "art": "prop",
+      "prop": "flower",
+      "cases": [
+        { "effects": [ { "say": "Fresh sea-pinks brighten the offering table." } ] }
+      ]
+    },
+    {
+      "id": "temple-pew-left-a",
+      "x": 5,
+      "y": 6,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        { "effects": [ { "say": "The oak pew is polished by years of quiet gatherings." } ] }
+      ]
+    },
+    {
+      "id": "temple-pew-left-b",
+      "x": 6,
+      "y": 6,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        { "effects": [ { "say": "A worn hymn book rests in the pew rack." } ] }
+      ]
+    },
+    {
+      "id": "temple-pew-left-c",
+      "x": 7,
+      "y": 6,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        { "effects": [ { "say": "The left pew faces the altar across the stone aisle." } ] }
+      ]
+    },
+    {
+      "id": "temple-pew-right-a",
+      "x": 11,
+      "y": 6,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        { "effects": [ { "say": "The right pew is warmed by a slant of afternoon light." } ] }
+      ]
+    },
+    {
+      "id": "temple-pew-right-b",
+      "x": 12,
+      "y": 6,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        { "effects": [ { "say": "Someone has left a small shell on the pew seat." } ] }
+      ]
+    },
+    {
+      "id": "temple-pew-right-c",
+      "x": 13,
+      "y": 6,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        { "effects": [ { "say": "The pew creaks softly as the congregation shifts." } ] }
+      ]
+    },
+    {
+      "id": "temple-pew-left-d",
+      "x": 5,
+      "y": 9,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        { "effects": [ { "say": "A second row of pews waits behind the first." } ] }
+      ]
+    },
+    {
+      "id": "temple-pew-left-e",
+      "x": 6,
+      "y": 9,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        { "effects": [ { "say": "A folded shawl rests on the seat." } ] }
+      ]
+    },
+    {
+      "id": "temple-pew-left-f",
+      "x": 7,
+      "y": 9,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        { "effects": [ { "say": "The far-left pew is neatly kept." } ] }
+      ]
+    },
+    {
+      "id": "temple-pew-right-d",
+      "x": 11,
+      "y": 9,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        { "effects": [ { "say": "A quiet corner of the nave." } ] }
+      ]
+    },
+    {
+      "id": "temple-pew-right-e",
+      "x": 12,
+      "y": 9,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        { "effects": [ { "say": "The pew rail is carved with a simple wave pattern." } ] }
+      ]
+    },
+    {
+      "id": "temple-pew-right-f",
+      "x": 13,
+      "y": 9,
+      "art": "prop",
+      "prop": "pew",
+      "cases": [
+        { "effects": [ { "say": "A small cushion makes this seat a favorite." } ] }
+      ]
+    },
+    {
+      "id": "temple-font",
+      "x": 15,
+      "y": 8,
+      "art": "prop",
+      "prop": "fountain",
+      "cases": [
+        { "effects": [ { "say": "Clear water wells up in the stone font with a soft, musical trickle." } ] }
+      ]
+    },
+    {
+      "id": "temple-table",
+      "x": 3,
+      "y": 8,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        { "effects": [ { "say": "A side table holds a bowl of salt, a bell and a box of matches." } ] }
+      ]
+    },
+    {
+      "id": "temple-devotee",
+      "x": 5,
+      "y": 8,
+      "art": "npc",
+      "name": "Temple Devotee",
+      "style": "villager",
+      "motion": { "kind": "seated" },
+      "cases": [
+        {
+          "when": { "flag": "crystalRestored" },
+          "effects": [
+            { "say": "The crystal shines again. I lit a candle for the heroes who climbed the tower." }
+          ]
+        },
+        {
+          "when": { "flag": "crossing" },
+          "effects": [
+            { "say": "The old bridge is whole! The priest says even the stone remembers the tide's kindness." }
+          ]
+        },
+        {
+          "effects": [
+            { "say": "I come here to listen to the fountain. It sounds like the sea on a calm morning." },
+            { "say": "The priest can revive fallen companions for 15 gold. The innkeeper keeps beds for the weary." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "temple-child",
+      "x": 15,
+      "y": 11,
+      "art": "npc",
+      "name": "Temple Child",
+      "style": "child",
+      "motion": { "kind": "wander", "radius": 2 },
+      "cases": [
+        { "effects": [ { "say": "I like to watch the candle flames dance! The priest says they are little ships of light." } ] }
+      ]
+    },
+    {
+      "id": "temple-box",
+      "x": 17,
+      "y": 11,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "when": { "unset": "templeBoxClaimed" },
+          "effects": [
+            { "give": "potion" },
+            { "set": "templeBoxClaimed" },
+            { "say": "The parish care box holds a spare POTION marked for travelers. You take it with the priest's blessing." }
+          ]
+        },
+        { "effects": [ { "say": "The parish care box is empty now." } ] }
+      ]
+    },
+    {
+      "id": "temple-plant-southwest",
+      "x": 2,
+      "y": 11,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A broad-leafed plant softens the corner by the door." } ] }
+      ]
+    }
+  ],
+  "buildings": [],
+  "templates": {},
+  "overlays": [],
+  "encounters": { "chance": 0, "groups": [] }
+}

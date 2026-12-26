@@ -6,7 +6,8 @@
    RPG.rest(g)                        restore HP/MP, revive, clear ailments
    RPG.random(g)                      seeded float in [0, 1)
    RPG.objective(g)                   current hint line from stage + flags
-   Town.open(g, kind, close)          kind: menu/inn/temple/smith/shop/tavern
+   Town.open(g, kind, close, business) kind: menu/inn/temple/smith/shop/tavern
+                                       business optional: {stock:[{id,price}],cost,rumors:[[title,text]]}
    Town.input(key)                    up/down/left/right/a/b/start
    Town.draw(ctx, t)                  256 x 240 overlay using Pixel.box/text */
 (function () {
@@ -850,20 +851,49 @@
   function menuView() { return { type: 'menu', cur: 0 }; }
   function heroView(idx) { return { type: 'hero', hero: idx, cur: 0 }; }
 
+  function parseRumorList(raw) {
+    var out = [];
+    if (!Array.isArray(raw)) return out;
+    for (var i = 0; i < raw.length; i++) {
+      var r = raw[i];
+      if (Array.isArray(r)) {
+        out.push([String(r[0] == null ? '' : r[0]), String(r[1] == null ? '' : r[1])]);
+      } else if (r && typeof r === 'object') {
+        out.push([
+          String(r.title == null ? (r.name == null ? '' : r.name) : r.title),
+          String(r.text == null ? (r.desc == null ? '' : r.desc) : r.text)
+        ]);
+      }
+    }
+    return out;
+  }
+  function townRumors() {
+    if (ui && ui.rumors) return ui.rumors;
+    return model().rumors;
+  }
+  function serviceCost(kind) {
+    var M = model();
+    var base = kind === 'temple' ? M.templeCost : M.innCost;
+    var b = ui && ui.business;
+    if (b && b.cost !== undefined && b.cost !== null && b.cost !== '' && isFinite(Number(b.cost))) {
+      return Math.max(0, Math.floor(Number(b.cost)));
+    }
+    return base;
+  }
+
   function innView(g) {
-    var cost = model().innCost;
+    var cost = serviceCost('inn');
     return {
       type: 'confirm', title: 'DRIFTWOOD INN', art: 'inn', cur: 0,
       lines: ['A WARM BED AND A HOT MEAL.', 'REST THE PARTY FOR ' + cost + ' GOLD?', 'YOU HAVE ' + intv(g.gold, 0) + ' GOLD.'],
       onYes: function () {
         if (!ui) return;
         var gg = ui.g;
-        var c = model().innCost;
-        if (intv(gg.gold, 0) < c) {
-          showMsg(['NOT ENOUGH GOLD.', 'THE INN COSTS ' + c + ' GOLD.'], 1);
+        if (intv(gg.gold, 0) < cost) {
+          showMsg(['NOT ENOUGH GOLD.', 'THE INN COSTS ' + cost + ' GOLD.'], 1);
           return;
         }
-        gg.gold = intv(gg.gold, 0) - c;
+        gg.gold = intv(gg.gold, 0) - cost;
         RPG.rest(gg);
         showMsg(['THE PARTY RESTS.', 'HP AND MP FULLY RESTORED.'], 0);
       }
@@ -871,6 +901,7 @@
   }
 
   function reviveConfirm(idx) {
+    var cost = serviceCost('temple');
     return {
       type: 'confirm', title: 'TEMPLE BLESSING', art: 'temple', cur: 0,
       lines: [],
@@ -878,12 +909,11 @@
         if (!ui) return;
         var gg = ui.g, hh = gg.heroes[idx];
         if (!hh) return;
-        var c = model().templeCost;
-        if (intv(gg.gold, 0) < c) {
-          showMsg(['NOT ENOUGH GOLD.', 'THE TEMPLE ASKS ' + c + ' GOLD.'], 1);
+        if (intv(gg.gold, 0) < cost) {
+          showMsg(['NOT ENOUGH GOLD.', 'THE TEMPLE ASKS ' + cost + ' GOLD.'], 1);
           return;
         }
-        gg.gold = intv(gg.gold, 0) - c;
+        gg.gold = intv(gg.gold, 0) - cost;
         RPG.revive(gg, idx);
         showMsg([String(hh.name).toUpperCase() + ' RETURNS TO THE LIGHT!'], 2);
       }
@@ -898,9 +928,39 @@
     return { type: 'temple', cur: cur };
   }
 
-  function shopList(kind) {
+  function resolveStock(id, kind) {
+    var M = model();
+    var gear = M.gear[id], item = M.items[id];
+    if (kind === 'smith') {
+      if (gear) return { id: gear.id, data: gear, gear: true };
+      if (item) return { id: item.id, data: item, gear: false };
+    } else {
+      if (item) return { id: item.id, data: item, gear: false };
+      if (gear) return { id: gear.id, data: gear, gear: true };
+    }
+    return null;
+  }
+  function stockPrice(raw, fallback) {
+    if (raw && raw.price !== undefined && raw.price !== null && raw.price !== '' && isFinite(Number(raw.price))) {
+      return Math.max(0, Math.floor(Number(raw.price)));
+    }
+    return Math.max(0, intv(fallback, 0));
+  }
+  function shopList(kind, business) {
     var M = model();
     var out = [], i;
+    var b = business !== undefined ? business : (ui && ui.business);
+    var raw = b && Array.isArray(b.stock) ? b.stock : null;
+    if (raw) {
+      for (i = 0; i < raw.length; i++) {
+        var e = raw[i];
+        if (!e || typeof e !== 'object' || e.id == null) continue;
+        var hit = resolveStock(String(e.id), kind);
+        if (!hit) continue;
+        out.push({ id: hit.id, name: hit.data.name, price: stockPrice(e, hit.data.price), gear: hit.gear, data: hit.data });
+      }
+      return out;
+    }
     if (kind === 'smith') {
       for (i = 0; i < M.gearOrder.length; i++) {
         var gr = M.gear[M.gearOrder[i]];
@@ -914,16 +974,71 @@
     }
     return out;
   }
-  function shopView(kind) { return { type: 'shop', kind: kind === 'smith' ? 'smith' : 'shop', cur: 0, top: 0 }; }
+  function merchantStockPrice(kind, business, id) {
+    var b = business !== undefined ? business : (ui && ui.business);
+    if (!b || !Array.isArray(b.stock)) return null;
+    var best = null;
+    for (var i = 0; i < b.stock.length; i++) {
+      var e = b.stock[i];
+      if (!e || typeof e !== 'object' || e.id == null) continue;
+      if (String(e.id) !== id) continue;
+      var hit = resolveStock(id, kind);
+      var p = stockPrice(e, hit ? hit.data.price : 0);
+      if (best === null || p < best) best = p;
+    }
+    return best;
+  }
+  function sellPrice(kind, business, entry, data) {
+    var base = Math.max(0, intv(data && data.price, 0));
+    var mp = merchantStockPrice(kind, business, entry.id);
+    var ref = mp === null ? base : Math.min(base, mp);
+    var price = Math.floor(ref / 2);
+    if (mp !== null) price = Math.min(price, Math.max(0, mp - 1));
+    return Math.max(0, price);
+  }
+  function sellList(kind, business) {
+    if (!ui) return [];
+    var g = ui.g, M = model(), out = [], i;
+    var b = business !== undefined ? business : ui.business;
+    var items = g.items && typeof g.items === 'object' ? g.items : {};
+    var gear = g.gear && typeof g.gear === 'object' ? g.gear : {};
+    function addItems() {
+      for (i = 0; i < M.itemOrder.length; i++) {
+        var iid = M.itemOrder[i], it = M.items[iid];
+        if (!it) continue;
+        var ic = intv(items[iid], 0);
+        if (ic <= 0) continue;
+        var ip = sellPrice(kind, b, { id: iid }, it);
+        if (ip <= 0) continue;
+        out.push({ id: iid, name: it.name, price: ip, gear: false, count: ic, data: it });
+      }
+    }
+    function addGear() {
+      for (i = 0; i < M.gearOrder.length; i++) {
+        var gid = M.gearOrder[i], gr = M.gear[gid];
+        if (!gr) continue;
+        var gc = intv(gear[gid], 0);
+        if (gc <= 0) continue;
+        var gp = sellPrice(kind, b, { id: gid }, gr);
+        if (gp <= 0) continue;
+        out.push({ id: gid, name: gr.name, price: gp, gear: true, count: gc, data: gr });
+      }
+    }
+    if (kind === 'smith') { addGear(); addItems(); }
+    else { addItems(); addGear(); }
+    return out;
+  }
+  function shopView(kind) {
+    return { type: 'shop', kind: kind === 'smith' ? 'smith' : 'shop', mode: 'buy', cur: 0, top: 0 };
+  }
 
-  function buyConfirm(kind, idx) {
+  function buyConfirm(kind, en) {
     return {
       type: 'confirm', title: kind === 'smith' ? 'FORGE PURCHASE' : 'BUY SUPPLIES', cur: 0,
       lines: [],
       onYes: function () {
-        if (!ui) return;
-        var gg = ui.g, list = shopList(kind), en = list[idx];
-        if (!en) return;
+        if (!ui || !en) return;
+        var gg = ui.g;
         if (intv(gg.gold, 0) < en.price) {
           showMsg(['NOT ENOUGH GOLD.'], 1);
           return;
@@ -937,6 +1052,29 @@
           gg.items[en.id] = intv(gg.items[en.id], 0) + 1;
         }
         showMsg(['BOUGHT ' + en.name + '.', 'GOLD LEFT: ' + gg.gold], 2);
+      }
+    };
+  }
+
+  function sellConfirm(en) {
+    return {
+      type: 'confirm', title: en && en.gear ? 'SELL GEAR' : 'SELL ITEM', cur: 0,
+      lines: [],
+      onYes: function () {
+        if (!ui || !en) return;
+        var gg = ui.g;
+        if (en.gear) {
+          gg.gear = gg.gear && typeof gg.gear === 'object' ? gg.gear : {};
+          if (intv(gg.gear[en.id], 0) <= 0) { showMsg(['NOT AVAILABLE.'], 1); return; }
+          gg.gear[en.id] = intv(gg.gear[en.id], 0) - 1;
+          if (gg.gear[en.id] <= 0) delete gg.gear[en.id];
+        } else {
+          gg.items = gg.items && typeof gg.items === 'object' ? gg.items : {};
+          if (intv(gg.items[en.id], 0) <= 0) { showMsg(['NOT AVAILABLE.'], 1); return; }
+          gg.items[en.id] = intv(gg.items[en.id], 0) - 1;
+        }
+        gg.gold = intv(gg.gold, 0) + Math.max(0, intv(en.price, 0));
+        showMsg(['SOLD ' + en.name + '.', 'GOLD LEFT: ' + gg.gold], 2);
       }
     };
   }
@@ -977,12 +1115,17 @@
     while (n > 0 && ui.stack.length) { ui.stack.pop(); n--; }
     if (!ui.stack.length) finish();
   }
-  function open(g, kind, close) {
+  function open(g, kind, close, business) {
     if (!g || typeof g !== 'object') return;
     if (ui) { var prev = ui; ui = null; if (prev && typeof prev.close === 'function') prev.close(); }
     kind = String(kind == null ? 'menu' : kind).toLowerCase();
     if (['menu', 'inn', 'temple', 'smith', 'shop', 'tavern'].indexOf(kind) < 0) kind = 'menu';
-    ui = { g: g, kind: kind, close: typeof close === 'function' ? close : null, stack: [], closed: false };
+    var bus = business && typeof business === 'object' ? business : null;
+    var rumors = bus && Array.isArray(bus.rumors) ? parseRumorList(bus.rumors) : null;
+    ui = {
+      g: g, kind: kind, business: bus, rumors: rumors,
+      close: typeof close === 'function' ? close : null, stack: [], closed: false
+    };
     ui.stack.push(rootView(kind, g));
   }
 
@@ -1141,7 +1284,7 @@
         } else {
           var cv = reviveConfirm(v.cur);
           var cname = String(th.name).toUpperCase();
-          cv.lines = ['REVIVE ' + cname + ' FOR ' + model().templeCost + ' GOLD?', 'YOU HAVE ' + intv(g.gold, 0) + ' GOLD.'];
+          cv.lines = ['REVIVE ' + cname + ' FOR ' + serviceCost('temple') + ' GOLD?', 'YOU HAVE ' + intv(g.gold, 0) + ' GOLD.'];
           push(cv);
         }
       }
@@ -1149,33 +1292,42 @@
     }
 
     if (v.type === 'shop') {
-      var list = shopList(v.kind);
+      if (v.mode !== 'sell') v.mode = 'buy';
+      if (k === 'left' || k === 'right') {
+        v.mode = v.mode === 'sell' ? 'buy' : 'sell';
+        v.cur = 0; v.top = 0;
+        return;
+      }
+      var list = v.mode === 'sell' ? sellList(v.kind) : shopList(v.kind);
       n = list.length;
-      if (k === 'up') { v.cur = (v.cur + n - 1) % n; syncTop(v, 8, n); return; }
-      if (k === 'down') { v.cur = (v.cur + 1) % n; syncTop(v, 8, n); return; }
+      if (n > 0 && v.cur >= n) v.cur = n - 1;
+      else if (!n) v.cur = 0;
+      if (k === 'up' && n > 0) { v.cur = (v.cur + n - 1) % n; syncTop(v, 8, n); return; }
+      if (k === 'down' && n > 0) { v.cur = (v.cur + 1) % n; syncTop(v, 8, n); return; }
       if (outClosed(k)) { finish(); return; }
       if (k === 'a') {
         var en = list[v.cur];
         if (!en) return;
-        var bc = buyConfirm(v.kind, v.cur);
-        bc.lines = ['BUY ' + en.name + ' FOR ' + en.price + ' GOLD?', 'YOU HAVE ' + intv(g.gold, 0) + ' GOLD.'];
-        push(bc);
+        var co = v.mode === 'sell' ? sellConfirm(en) : buyConfirm(v.kind, en);
+        co.lines = [(v.mode === 'sell' ? 'SELL ' : 'BUY ') + en.name + ' FOR ' + en.price + ' GOLD?', 'YOU HAVE ' + intv(g.gold, 0) + ' GOLD.'];
+        push(co);
       }
       return;
     }
 
     if (v.type === 'tavern') {
-      n = model().rumors.length;
+      var rumors = townRumors();
+      n = rumors.length;
+      if (outClosed(k)) { finish(); return; }
       if (!n) return;
       if (k === 'up') { v.cur = (v.cur + n - 1) % n; return; }
       if (k === 'down') { v.cur = (v.cur + 1) % n; return; }
-      if (outClosed(k)) { finish(); return; }
       if (k === 'a' || k === 'right') push({ type: 'rumor', cur: v.cur });
       return;
     }
 
     if (v.type === 'rumor') {
-      n = model().rumors.length;
+      n = townRumors().length;
       if (!n) { if (k === 'b' || k === 'start') back(); return; }
       if (k === 'a' || k === 'right' || k === 'down') { v.cur = (v.cur + 1) % n; return; }
       if (k === 'left' || k === 'up') { v.cur = (v.cur + n - 1) % n; return; }
@@ -1420,7 +1572,7 @@
   function drawTemple(ctx, v, t) {
     var g = ui.g, heroes = g.heroes || [], i;
     drawFrame(ctx, 'TEMPLE OF THE TIDE');
-    centerText(ctx, 'REVIVE THE FALLEN: ' + model().templeCost + ' GOLD', 29, C.goldDim);
+    centerText(ctx, 'REVIVE THE FALLEN: ' + serviceCost('temple') + ' GOLD', 29, C.goldDim);
     Pbox(ctx, 14, 40, 228, 118);
     for (i = 0; i < 4 && i < heroes.length; i++) {
       var h = heroes[i], d = heroDef(h, i), top = 52 + i * 24, sel = i === v.cur;
@@ -1439,9 +1591,13 @@
   }
 
   function drawShop(ctx, v, t) {
-    var g = ui.g, kind = v.kind, list = shopList(kind), n = list.length, i;
+    var g = ui.g, kind = v.kind, selling = v.mode === 'sell';
+    var list = selling ? sellList(kind) : shopList(kind), n = list.length, i;
+    if (n > 0 && v.cur >= n) v.cur = n - 1;
+    else if (!n) v.cur = 0;
     drawFrame(ctx, kind === 'smith' ? 'DRIFTWOOD SMITH' : 'APOTHECARY');
-    Ptext(ctx, kind === 'smith' ? 'WEAPONS & ARMOR' : 'ITEMS & REMEDIES', 20, 28, C.muted);
+    Ptext(ctx, 'BUY', 20, 28, selling ? C.muted : C.goldHi);
+    Ptext(ctx, 'SELL', 52, 28, selling ? C.goldHi : C.muted);
     rightText(ctx, 'GOLD ' + intv(g.gold, 0), 236, 28, C.gold);
     Pbox(ctx, 14, 40, 228, 104);
     syncTop(v, 8, n);
@@ -1449,35 +1605,47 @@
       var idx = v.top + i, en = list[idx], sel = idx === v.cur, top = 47 + i * 12;
       if (sel) { px(ctx, 17, top - 2, 222, 11, C.panelHi); drawPtr(ctx, 21, top - 1, C.goldHi); }
       Ptext(ctx, en.name, 34, top, sel ? C.goldHi : C.text);
-      if (en.gear) rightText(ctx, primaryBonus(en.data), 204, top, C.steel);
+      if (selling) rightText(ctx, 'X' + en.count, 204, top, C.steel);
+      else if (en.gear) rightText(ctx, primaryBonus(en.data), 204, top, C.steel);
       else rightText(ctx, 'X' + intv(g.items && g.items[en.id], 0), 204, top, C.steel);
       rightText(ctx, String(en.price), 236, top, C.gold);
     }
+    if (!n) centerText(ctx, selling ? 'NOTHING TO SELL.' : 'OUT OF STOCK.', 88, C.muted);
     Pbox(ctx, 14, 150, 228, 56);
     var cur = list[v.cur];
     if (cur) {
       Ptext(ctx, cur.name, 20, 155, C.gold);
-      rightText(ctx, 'OWNED ' + ownedTotal(g, cur), 236, 155, C.steel);
+      rightText(ctx, selling ? 'X' + cur.count + ' OWNED' : 'OWNED ' + ownedTotal(g, cur), 236, 155, C.steel);
       if (cur.gear) {
         Ptext(ctx, bonusText(cur.data), 20, 167, C.text);
-        Ptext(ctx, whoText(cur.data), 20, 179, C.steel);
-        Ptext(ctx, cur.data.desc, 20, 191, C.muted);
+        if (selling) Ptext(ctx, 'SELLS FOR ' + cur.price + ' GOLD.', 20, 191, C.goldDim);
+        else {
+          Ptext(ctx, whoText(cur.data), 20, 179, C.steel);
+          Ptext(ctx, cur.data.desc, 20, 191, C.muted);
+        }
       } else {
         Ptext(ctx, cur.data.effect, 20, 167, C.text);
-        var ll = wrap(cur.data.long, 27);
-        Ptext(ctx, ll[0] || '', 20, 179, C.muted);
-        if (ll[1]) Ptext(ctx, ll[1], 20, 190, C.muted);
+        if (selling) {
+          Ptext(ctx, 'SELLS FOR ' + cur.price + ' GOLD.', 20, 179, C.goldDim);
+          var sl = wrap(cur.data.long, 27);
+          Ptext(ctx, sl[0] || '', 20, 191, C.muted);
+        } else {
+          var ll = wrap(cur.data.long, 27);
+          Ptext(ctx, ll[0] || '', 20, 179, C.muted);
+          if (ll[1]) Ptext(ctx, ll[1], 20, 190, C.muted);
+        }
       }
     }
-    hint(ctx, 'A:BUY  B:BACK');
+    hint(ctx, selling ? 'A:SELL  L/R:BUY/SELL  B:BACK' : 'A:BUY  L/R:BUY/SELL  B:BACK');
   }
 
   function drawTavern(ctx, v, t) {
-    var i, rumors = model().rumors;
+    var i, rumors = townRumors();
     drawFrame(ctx, 'THE LANTERN TAVERN');
     centerText(ctx, 'WHAT WILL YOU HEAR?', 30, C.muted);
     Pbox(ctx, 14, 42, 228, 136);
-    for (i = 0; i < rumors.length; i++) {
+    if (!rumors.length) centerText(ctx, 'NO RUMORS TONIGHT.', 102, C.muted);
+    for (i = 0; i < rumors.length && i < 8; i++) {
       var top = 50 + i * 16, sel = i === v.cur;
       if (sel) { px(ctx, 18, top - 3, 220, 15, C.panelHi); drawPtr(ctx, 24, top, C.goldHi); }
       Ptext(ctx, rumors[i][0], 40, top, sel ? C.goldHi : C.text);
@@ -1487,7 +1655,7 @@
   }
 
   function drawRumor(ctx, v, t) {
-    var rumors = model().rumors;
+    var rumors = townRumors();
     if (!rumors.length) return;
     var r = rumors[((v.cur % rumors.length) + rumors.length) % rumors.length];
     drawFrame(ctx, 'TAVERN RUMOR');

@@ -3,33 +3,35 @@
   "profile": "local",
   "theme": "village",
   "rows": [
-    "################",
-    "#f............f#",
-    "#..............#",
-    "#..............#",
-    "#..............#",
-    "#..............#",
-    "#.....rrrr.....#",
-    "#.....rrrr.....#",
-    "#..............#",
-    "#..............#",
-    "#..............#",
-    "#######.########"
+    "####################",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "#......rrrrrr......#",
+    "#......rrrrrr......#",
+    "#......rrrrrr......#",
+    "#......rrrrrr......#",
+    "#......rrrrrr......#",
+    "#......rrrrrr......#",
+    "#..................#",
+    "#########.##########"
   ],
   "tiles": {
     "#": { "art": "wall", "walk": false },
     ".": { "art": "floor", "walk": true },
-    "r": { "art": "rug", "walk": true },
-    "f": { "art": "flowers", "walk": false }
+    "r": { "art": "rug", "walk": true }
   },
   "spawns": {
-    "south": { "x": 7, "y": 10, "facing": "up" }
+    "south": { "x": 9, "y": 12, "facing": "up" },
+    "return-inn-upstairs": { "x": 17, "y": 2, "facing": "down" }
   },
   "events": [
     {
       "id": "inn-exit",
-      "x": 7,
-      "y": 11,
+      "x": 9,
+      "y": 13,
       "art": "door",
       "cases": [
         { "effects": [ { "go": { "map": "village", "spawn": "return-inn" } } ] }
@@ -37,8 +39,8 @@
     },
     {
       "id": "inn-bed-left",
-      "x": 2,
-      "y": 2,
+      "x": 1,
+      "y": 1,
       "art": "bed",
       "cases": [
         {
@@ -51,21 +53,21 @@
     },
     {
       "id": "inn-bed-right",
-      "x": 13,
-      "y": 2,
+      "x": 1,
+      "y": 3,
       "art": "bed",
       "cases": [
         {
           "effects": [
             { "rest": true },
-            { "say": "You rest in the quiet corner room. HP and MP are fully restored." }
+            { "say": "You rest in the quiet corner nook. HP and MP are fully restored." }
           ]
         }
       ]
     },
     {
       "id": "inn-counter-left",
-      "x": 3,
+      "x": 13,
       "y": 3,
       "art": "counter",
       "cases": [
@@ -74,7 +76,7 @@
     },
     {
       "id": "inn-counter-mid",
-      "x": 4,
+      "x": 14,
       "y": 3,
       "art": "counter",
       "cases": [
@@ -83,7 +85,7 @@
     },
     {
       "id": "inn-counter-right",
-      "x": 5,
+      "x": 15,
       "y": 3,
       "art": "counter",
       "cases": [
@@ -92,49 +94,249 @@
     },
     {
       "id": "inn-innkeeper",
-      "x": 4,
+      "x": 14,
       "y": 4,
       "art": "npc",
       "name": "Innkeeper",
+      "style": "merchant",
+      "motion": { "kind": "working" },
+      "business": {
+        "cost": 10,
+        "rumors": [
+          ["WARM BEDS", "A NIGHT AT THE INN RESTORES HP AND MP FOR 10 GOLD. THE TEMPLE AND TAVERN STAND IN THEIR OWN HOUSES NOW."],
+          ["NORTH ROAD", "TAKE THE NORTH GATE TO THE ISLAND. THE OLD STONE BRIDGE STAYS BROKEN UNTIL THE WOODS SHRINE IS CALMED."]
+        ]
+      },
       "cases": [
         { "effects": [ { "service": "inn" } ] }
       ]
     },
     {
-      "id": "inn-priest",
-      "x": 8,
-      "y": 4,
-      "art": "npc",
-      "name": "Temple Priest",
+      "id": "inn-book",
+      "x": 16,
+      "y": 3,
+      "art": "prop",
+      "prop": "book",
       "cases": [
-        { "effects": [ { "service": "temple" } ] }
-      ]
-    },
-    {
-      "id": "inn-tavernkeeper",
-      "x": 12,
-      "y": 4,
-      "art": "npc",
-      "name": "Tavern Keeper",
-      "cases": [
-        { "effects": [ { "service": "tavern" } ] }
+        { "effects": [ { "say": "A guestbook is filled with travelers' thanks and a sketch of the harbor lighthouse." } ] }
       ]
     },
     {
       "id": "inn-sign",
-      "x": 11,
-      "y": 2,
+      "x": 18,
+      "y": 1,
       "art": "sign",
       "cases": [
-        { "effects": [ { "say": "DRIFTWOOD INN: beds for weary travelers, temple blessings, hot stew and fresh rumors. The innkeeper is at the counter." } ] }
+        { "effects": [ { "say": "DRIFTWOOD INN: BEDS FOR WEARY TRAVELERS AND HOT STEW BY THE FIRE. The innkeeper is at the counter. The tavern and temple are separate houses in the village." } ] }
+      ]
+    },
+    {
+      "id": "inn-stairs-up",
+      "x": 17,
+      "y": 1,
+      "art": "prop",
+      "prop": "stairUp",
+      "cases": [
+        { "effects": [ { "go": { "map": "inn-upstairs", "spawn": "south" } } ] }
+      ]
+    },
+    {
+      "id": "inn-fireplace",
+      "x": 2,
+      "y": 1,
+      "art": "prop",
+      "prop": "fireplace",
+      "cases": [
+        { "effects": [ { "say": "The hearth crackles cheerfully. A copper kettle steams above the embers." } ] }
+      ]
+    },
+    {
+      "id": "inn-painting",
+      "x": 4,
+      "y": 1,
+      "art": "prop",
+      "prop": "painting",
+      "cases": [
+        { "effects": [ { "say": "The painting shows Driftwood harbor under a bright golden beam of light." } ] }
+      ]
+    },
+    {
+      "id": "inn-shelf",
+      "x": 6,
+      "y": 1,
+      "art": "prop",
+      "prop": "shelf",
+      "cases": [
+        { "effects": [ { "say": "Clean bowls, mugs and a jar of sea salt sit neatly on the shelf." } ] }
+      ]
+    },
+    {
+      "id": "inn-bottle",
+      "x": 7,
+      "y": 1,
+      "art": "prop",
+      "prop": "bottle",
+      "cases": [
+        { "effects": [ { "say": "A row of herb cordials catches the lamplight." } ] }
+      ]
+    },
+    {
+      "id": "inn-lamp",
+      "x": 12,
+      "y": 1,
+      "art": "prop",
+      "prop": "lamp",
+      "cases": [
+        { "effects": [ { "say": "The wall lamp burns low and steady, keeping the corner warm." } ] }
+      ]
+    },
+    {
+      "id": "inn-candle",
+      "x": 13,
+      "y": 1,
+      "art": "prop",
+      "prop": "candle",
+      "cases": [
+        { "effects": [ { "say": "A little candle gutters in a saucer of wax." } ] }
+      ]
+    },
+    {
+      "id": "inn-table-left",
+      "x": 3,
+      "y": 6,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        { "effects": [ { "say": "A sturdy oak table with rings from a hundred mugs." } ] }
+      ]
+    },
+    {
+      "id": "inn-chair-left-a",
+      "x": 2,
+      "y": 6,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A cushioned chair waits by the table." } ] }
+      ]
+    },
+    {
+      "id": "inn-chair-left-b",
+      "x": 4,
+      "y": 6,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A high-backed chair creaks softly." } ] }
+      ]
+    },
+    {
+      "id": "inn-chair-left-c",
+      "x": 3,
+      "y": 5,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A spare chair is tucked in neatly." } ] }
+      ]
+    },
+    {
+      "id": "inn-table-lower",
+      "x": 3,
+      "y": 9,
+      "art": "prop",
+      "prop": "table",
+      "cases": [
+        { "effects": [ { "say": "A bowl of apples and a half-eaten loaf sit on the table." } ] }
+      ]
+    },
+    {
+      "id": "inn-chair-lower-a",
+      "x": 2,
+      "y": 9,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "The chair is still warm from the last guest." } ] }
+      ]
+    },
+    {
+      "id": "inn-chair-lower-b",
+      "x": 4,
+      "y": 9,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A knitted cushion rests on the seat." } ] }
+      ]
+    },
+    {
+      "id": "inn-chair-lower-c",
+      "x": 3,
+      "y": 10,
+      "art": "prop",
+      "prop": "chair",
+      "cases": [
+        { "effects": [ { "say": "A guest has carved a tiny boat into the chair back." } ] }
+      ]
+    },
+    {
+      "id": "inn-barrel",
+      "x": 1,
+      "y": 11,
+      "art": "prop",
+      "prop": "barrel",
+      "cases": [
+        { "effects": [ { "say": "A barrel of crisp harbor cider, cold to the touch." } ] }
+      ]
+    },
+    {
+      "id": "inn-lostCrate",
+      "x": 2,
+      "y": 12,
+      "art": "prop",
+      "prop": "crate",
+      "cases": [
+        {
+          "when": { "unset": "innCrateClaimed" },
+          "effects": [
+            { "give": "potion" },
+            { "gold": 5 },
+            { "set": "innCrateClaimed" },
+            { "say": "Inside a forgotten lost-and-found crate you find a POTION and 5 gold. The innkeeper waves for you to keep it." }
+          ]
+        },
+        { "effects": [ { "say": "The lost-and-found crate is empty now." } ] }
+      ]
+    },
+    {
+      "id": "inn-sack",
+      "x": 3,
+      "y": 12,
+      "art": "prop",
+      "prop": "sack",
+      "cases": [
+        { "effects": [ { "say": "A plump sack of flour leans against the wall." } ] }
+      ]
+    },
+    {
+      "id": "inn-plant",
+      "x": 18,
+      "y": 11,
+      "art": "prop",
+      "prop": "plant",
+      "cases": [
+        { "effects": [ { "say": "A leafy fern loves the warm inn air." } ] }
       ]
     },
     {
       "id": "inn-patron",
       "x": 5,
-      "y": 7,
+      "y": 8,
       "art": "npc",
       "name": "Patron",
+      "style": "villager",
+      "motion": { "kind": "seated" },
       "cases": [
         {
           "when": { "flag": "crystalRestored" },
@@ -158,10 +360,12 @@
     },
     {
       "id": "inn-sailor",
-      "x": 10,
-      "y": 7,
+      "x": 11,
+      "y": 9,
       "art": "npc",
       "name": "Sailor",
+      "style": "sailor",
+      "motion": { "kind": "seated" },
       "cases": [
         {
           "when": { "flag": "crystalRestored" },
@@ -181,6 +385,36 @@
             { "say": "The fisher down at the pier lost a cat somewhere along that eastern shore." }
           ]
         }
+      ]
+    },
+    {
+      "id": "inn-server",
+      "x": 11,
+      "y": 7,
+      "art": "npc",
+      "name": "Server",
+      "style": "worker",
+      "motion": {
+        "kind": "patrol",
+        "points": [
+          { "x": 8, "y": 7 },
+          { "x": 12, "y": 10 }
+        ]
+      },
+      "cases": [
+        { "effects": [ { "say": "Fresh bread, hot stew and a clean room are ready whenever you are. The tavern is a separate house for rumors." } ] }
+      ]
+    },
+    {
+      "id": "inn-cat",
+      "x": 16,
+      "y": 10,
+      "art": "npc",
+      "name": "Inn Cat",
+      "style": "cat",
+      "motion": { "kind": "wander", "radius": 2 },
+      "cases": [
+        { "effects": [ { "say": "The inn cat purrs from a patch of lamplight, watching the hearth." } ] }
       ]
     }
   ],
